@@ -105,6 +105,18 @@ Alternatively, choose 发布剧本 in CoC7 and expand 工作室剧本（选填�
 3. Submit the form. Hosts can check 本桌固定版本 under 当前章节. Each new table starts on that edition's first chapter; **resume the original table to continue**. Players see only the current public text and public resource descriptions after play starts. Never use a complete bookshelf file as a handout. [Two releases, three tables](scenario-resources.md#replay).
 4. For maps, **before starting play** wait for players to join with cards. As host, open 发布地图与事件 → 当前章节, choose the map, assign a different card to each slot and review what will be replaced. Tick the confirmation and select 确认发布地图与事件. Neither opening a table nor changing chapters installs a map. See the [two-player jail walkthrough](scenario-resources.md).
 
+## Stopping for the night vs. ending a table
+
+While a table is active, the Generic Troupe host, CoC7 Keeper or Triangle Agency field host can choose 今晚先停. Check your role, title and table suffix. Leave an optional note (400 characters) and either stay or return to the lobby. **This is a bookmark, not a pause command.** Players can still act, and timers and presentations keep running. Save other edits first. An unsent main chat draft blocks this exit. If local storage fails, copy the note manually.
+
+On the same site, account and browser profile use 继续上次跑团 or re-enter the original table from the list. While still host, open 续团提示 · 今晚先停 to see the note. Save it empty to clear it. It is not sent to players or stored on the server. Each account has one recent table. Visiting another resumable table replaces it. Do not store secrets on shared devices.
+
+Ending a table does not end a campaign. Check the live module and deployment settings before confirming:
+
+- Generic tables retain read-only chat and rolls by permission, without a full-table export. Maps become read-only; hosts can still clear the clue board. Rulebooks are deleted by default. With `AGENCY_KEEP_RULEBOOKS_AFTER_END=true` they remain readable and hosts can delete them. Back them up if an older server does not report the policy.
+- Only the final Keeper and seated players can revisit a sealed CoC7 investigation. Live exports exclude whispers. After sealing, the Keeper can export all whispers; players only their own conversations. Text exports exclude image files. Use the offline ZIP where supported. See [CoC7 play](coc7-play.md).
+- Ending a Triangle Agency field mission makes the room read-only. Authorized TXT and JSON exports reference images rather than embedding them. Reports and review precede settlement; ending the mission does not grant awards.
+
 ## Local saves
 
 Autosave checks for changes every ten seconds and stores changes locally in IndexedDB. Ctrl / Cmd + S saves manually. Switching projects saves the current draft. Local drafts are shared by users of the same site and browser profile. Export before clearing site data or changing devices or origins.
@@ -119,7 +131,19 @@ Upload a complete studio project and an optional cover in Profile → Bookshelf,
 
 Sharing requires a completed work, distribution permission, credit, summary and license. Signed-in users can download all resources and host secrets. Withdrawing a share cannot revoke downloaded copies. Export the submission ZIP for separate repository review. Opening a copy preserves the original. There are no payments.
 
-Set `AGENCY_SCENARIO_STORE` to the root of a read-only checkout of `Slintchen/AgencyOS-Scenario-Store`. Each `scenarios/<slug>/` contains `manifest.json`, `project.json` and optionally `cover.png`. Missing or invalid covers show the centered platform logo. After updating the checkout, allow 30 seconds for catalog refresh. Without a configured checkout only local shares appear.
+### Submit, update or withdraw across sites
+
+1. In your shared book's 管理 dialog, choose 导出 GitHub 投稿包. Check credit, license and summary and confirm cross-site distribution rights. Send the ZIP to the repository maintainer for review. No upload is automatic. Keep the listing slug.
+2. Upload and share the new manuscript separately. Choose 更新收录 and enter the old listing's slug. After checking ownership and rights, the maintainer replaces that whole directory, removing any obsolete cover. The ID stays the same. Even a license-only change requires readers to refresh. Imported copies and live tables do not update.
+3. Choose 下载下架申请 on a repository listing to generate a text request without the manuscript. Supply proof of rights and send it to the maintainer. After verification they remove the listing directory. **Withdraw local shares separately.** Changes reach each site when it updates its checkout, not retroactively in downloads or Git history.
+
+Set `AGENCY_SCENARIO_STORE` to the root of a read-only checkout of `Slintchen/AgencyOS-Scenario-Store`. Each `scenarios/<slug>/` contains `manifest.json` (`format: 1`, `author`, `summary`, `license`), `project.json` and optionally `cover.png`. Use 1–64 lowercase ASCII letters, digits or hyphens. Missing or invalid covers show the centered logo. Refresh the store after updating the checkout. Unchanged metadata may be reused for up to 30 seconds. Without a checkout only local shares appear.
+
+### Short story walkthrough (RC-01 / STORE-01)
+
+Use [The Fourth Ferry Bell](../examples/studio/fourth-bell.agency-studio.json), a Chinese project with two endings for 1–3 players. Build the server and Web app and provide local MongoDB, Python Playwright and Chromium. Set `TEST_MONGODB_URI=mongodb://127.0.0.1:27017` and `AGENCY_VALIDATE_CONTRACT=1`, then run `node scripts/verify-studio.mjs --rc-store`. This uses a random database, a temporary checkout and loopback port 5367.
+
+2026-12-26 built Web run: four isolated accounts; 50 MiB default, 64 MiB GM override, unauthorized quota and share attempts refused. The fallback logo was centered at 320, 768 and 1366 pixels. A license-only change invalidated the previous download; same-ID updates, local withdrawal and simulated repository removal were independent. The host published a copy to Generic Troupe. The player received the ticket before the logbook. An unsent draft blocked exit; the host returned via the lobby to chapter two and a new player message. Ending at 灯火靠岸 preserved read-only chat and removed the test rulebook as configured. This did not exercise the keep setting, alternative ending, other modules, live players or an actual repository submission.
 
 ## Personal backups
 
