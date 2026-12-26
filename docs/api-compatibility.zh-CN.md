@@ -7,7 +7,8 @@
 ## 1.52.0
 
 - [CoC7 发起调查](coc7-play.zh-CN.md#studio)：仅在运行模块声明 `coc7.scenario-studio-v1` 且 `studio.launch` 为 `module` 时提供选版。不要把绑定请求发给可能忽略新字段的旧服。不绑定仍可省略两个新字段，旧桌无需迁移。
-- `POST /coc7/scenarios` 提交 `scenarioReleaseId` 时必须带 UUID `operationId`。新建返回 201；同一创建人同号同参（含原密码）重放返回 200 和原桌的当前视图。丢响应或 `409 COC_BUSY` 时原样重试；同号异参返回 `409 COC_OPERATION_CONFLICT`。编辑招募的 PATCH 不接受这两个字段（`400 COC_STUDIO_LOCKED`）。
+- `POST /coc7/scenarios` 提交 `scenarioReleaseId` 时必须带 UUID `operationId`。新建返回 201；同一创建人同号同参（含原密码）重放返回 200 和原桌的当前视图。丢响应或 `409 COC_BUSY` 时原样重试；同号异参返回 `409 COC_OPERATION_CONFLICT`。
+- `PATCH /coc7/scenarios/{id}` 只编辑招募。为兼容旧客户端，空白桌和已绑定桌均忽略且不保存额外的 `operationId`、`scenarioReleaseId`，不按操作号重放。仍须通过权限、招募状态和 `version` 校验。**200 仅表示招募已更新**，不会新增、更换或解除绑定，也不会改变章节进度。仅当请求包含 `scenarioReleaseId`（含 `null`）时，成功响应附带 `Agency-Ignored-Fields: scenarioReleaseId`，不回显字段值。客户端应提示选版未生效；若要改用其他版本，请新建调查。
 - `hasScenario` 是随身份变化的可选提示。章节从 `GET /tables/{id}/scenario` 单独读取，不从列表或推送提取。权限失效时清空旧视图；旁观的平台 GM 不是本桌 KP。
 
 ## 1.51.0

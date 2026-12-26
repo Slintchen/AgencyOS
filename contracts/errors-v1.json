@@ -812,11 +812,6 @@
       "message": "请填写购点属性。"
     },
     {
-      "code": "COC_STUDIO_LOCKED",
-      "status": 400,
-      "message": "只能在新建调查时选择工作室发布版和操作编号。"
-    },
-    {
       "code": "COC_WEAPON_SKILL",
       "status": 400,
       "message": "武器所选技能与类型不符，请重新选择对应技能。"

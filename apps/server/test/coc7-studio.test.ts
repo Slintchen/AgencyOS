@@ -4,6 +4,7 @@ import test, { type TestContext } from "node:test";
 import { strFromU8, unzipSync } from "fflate";
 import { io, type Socket } from "socket.io-client";
 import { buildApp } from "../src/app.js";
+import { contractAjv } from "../src/contract-validator.js";
 import { hashPassword, type UserDoc } from "../src/platform/accounts.js";
 
 type Account = { token: string; user: { id: string } };
@@ -44,13 +45,14 @@ function story() {
   return { manuscript, first, second, opening, letter };
 }
 
-async function serve(t: TestContext, openHosting = false) {
+async function serve(t: TestContext, openHosting = false, origin?: string) {
   const dbName = "coc7_studio_" + randomUUID().replaceAll("-", "");
   const { app, db } = await buildApp({
     dbName,
     mongoUri: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017",
     logger: false,
     openHosting,
+    webOrigin: origin,
   });
   let socket: Socket | undefined;
   t.after(async () => {
@@ -66,7 +68,7 @@ async function serve(t: TestContext, openHosting = false) {
     app.inject({
       method,
       url: "/api/v1" + path,
-      headers: who ? { authorization: `Bearer ${who.token}` } : {},
+      headers: { ...(origin && { origin }), ...(who && { authorization: `Bearer ${who.token}` }) },
       ...(payload && { payload }),
     });
   // Neither the manuscript nor its private identifiers belong in ordinary CoC7 views.
@@ -188,6 +190,85 @@ async function serve(t: TestContext, openHosting = false) {
   };
 }
 
+test("CoC7 F1：招募 PATCH 兼容旧客户端的额外字段，不能绑定、换版或推进章节", async (t) => {
+  const origin = "https://client.example";
+  const { db, request, inject, kp, player, create, start, noManuscript } = await serve(
+    t,
+    true,
+    origin,
+  );
+  const spec = (await inject("GET", "/openapi.json")).json();
+  const patch = spec.paths["/coc7/scenarios/{id}"].patch;
+  const valid = contractAjv().compile(patch.requestBody.content["application/json"].schema);
+  assert.doesNotMatch(patch["x-request-idempotency"], /operationId/);
+  const { manuscript, opening } = story();
+  const draft = await request("POST", studio, kp, manuscript, 201);
+  const release = await request("POST", `${studio}/${draft.id}/releases`, kp, { revision: 1 });
+  const other = await request("POST", studio, kp, story().manuscript, 201);
+  const target = await request("POST", `${studio}/${other.id}/releases`, kp, { revision: 1 });
+  const blank = await request("POST", scenarios, kp, { title: "旧客户端空白桌", capacity: 4 }, 201);
+  const bound = await create("已绑定桌", release.id);
+  const extras = [
+    {},
+    { operationId: randomUUID() },
+    { scenarioReleaseId: randomUUID() },
+    { operationId: randomUUID(), scenarioReleaseId: target.id },
+    { operationId: "legacy", scenarioReleaseId: null },
+    { operationId: null, scenarioReleaseId: { id: target.id }, _studio: { releaseId: target.id } },
+  ];
+  for (const table of [blank, bound]) {
+    const path = `${scenarios}/${table.id}`;
+    let version = table.version;
+    for (const extra of extras) {
+      const title = `修改后的启事 ${version}`;
+      const payload = { title, capacity: 4, version, ...extra };
+      assert.equal(valid(payload), true);
+      const response = await inject("PATCH", path, kp, payload);
+      assert.equal(response.statusCode, 200, response.body);
+      assert.equal(
+        response.headers["agency-ignored-fields"],
+        "scenarioReleaseId" in extra ? "scenarioReleaseId" : undefined,
+      );
+      if ("scenarioReleaseId" in extra) {
+        assert.equal(response.headers["access-control-allow-origin"], origin);
+        assert.match(
+          String(response.headers["access-control-expose-headers"]),
+          /Agency-Ignored-Fields/i,
+        );
+      }
+      noManuscript(response.body);
+      const edited = response.json().data;
+      assert.equal(edited.title, title);
+      version += 1;
+      assert.equal(edited.version, version);
+      assert.equal(edited.hasScenario, table.hasScenario);
+      if (table === bound)
+        assert.deepEqual(await request("GET", progress(table.id), kp), { ...opening, release });
+      else await request("GET", progress(table.id), kp, undefined, 404);
+    }
+    const payload = { title: "不能写入", version, capacity: 4, scenarioReleaseId: target.id };
+    const denied = async (who: Account, body: object, status: number, code: string) => {
+      const response = await inject("PATCH", path, who, body);
+      assert.equal(response.statusCode, status);
+      assert.equal(response.json().error.code, code);
+      assert.equal(response.headers["agency-ignored-fields"], undefined);
+    };
+    await denied(player, payload, 403, "COC_KEEPER");
+    await denied(kp, { ...payload, capacity: 0 }, 400, "VALIDATION_ERROR");
+    await denied(kp, { ...payload, version: 0 }, 409, "COC_STALE");
+    assert.equal((await request("GET", path, kp)).version, version);
+    const started = await start(table.id);
+    await denied(kp, { ...payload, version: started.version }, 409, "COC_STARTED");
+  }
+  const stored = db.collection("coc7Scenarios");
+  assert.equal(await stored.countDocuments({ operationId: { $exists: true } }), 0);
+  assert.equal(await stored.countDocuments({ scenarioReleaseId: { $exists: true } }), 0);
+  assert.equal(await db.collection("coc7ScenarioLaunches").countDocuments(), 1);
+  const header = patch.responses[200].headers["Agency-Ignored-Fields"];
+  assert.equal(header.schema.const, "scenarioReleaseId");
+  assert.notEqual(header.required, true);
+});
+
 test("CoC7 F1：本人两版开三桌，旧请求仍可自由开团，编辑招募不能改版", async (t) => {
   const { request, kp, gm, player, create, start } = await serve(t);
   const { modules } = await request("GET", "/modules", kp);
@@ -206,10 +287,6 @@ test("CoC7 F1：本人两版开三桌，旧请求仍可自由开团，编辑招�
   const r1 = await publish(1);
   const a = await create("甲桌", r1.id);
   const edit = { title: "甲桌公开启事", summary: "公开简介", capacity: 2, version: a.version };
-  for (const extra of [{ scenarioReleaseId: randomUUID() }, { operationId: randomUUID() }]) {
-    const error = await request("PATCH", `${scenarios}/${a.id}`, kp, { ...edit, ...extra }, 400);
-    assert.equal(error.code, "COC_STUDIO_LOCKED");
-  }
   const edited = await request("PATCH", `${scenarios}/${a.id}`, kp, edit);
   assert.equal(edited.title, edit.title);
   assert.equal(edited.summary, edit.summary);

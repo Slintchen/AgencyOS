@@ -4,7 +4,7 @@ import { branchRoutes } from "./ta/branches.js";
 import { bridgeContract } from "./platform/dice-bridge.js";
 import { shelfRoutes } from "./platform/bookshelf.js";
 import { adminRoutes } from "./platform/admin-contract.js";
-import { completeContract, contractFor, movedTo, operationOf } from "./contract.js";
+import { completeContract, contractFor, dataResponse, movedTo, operationOf } from "./contract.js";
 import { z } from "zod";
 import { sendMailSchema } from "./mail.js";
 import { announcementSchema } from "./announcements.js";
@@ -737,8 +737,17 @@ const entries: RouteContract[] = [
     method: "patch",
     summary: "CoC7：发布守密人修改招募中的剧本",
     description:
-      "不能增加、更改或移除工作室绑定。提交 scenarioReleaseId 或 operationId 返回 400 COC_STUDIO_LOCKED。",
-    response: ref("Scenario"),
+      "仅编辑招募。兼容旧客户端，忽略且不保存额外的 operationId 和 scenarioReleaseId，不按操作号重放。200 仅表示招募已更新，不能增加、更改或移除工作室绑定，也不改变章节进度。需要其他版本时请新建调查。",
+    rawResponse: {
+      ...dataResponse(ref("Scenario")),
+      headers: {
+        "Agency-Ignored-Fields": {
+          description:
+            "仅当请求包含 scenarioReleaseId（含 null）时返回，提示已忽略该字段，不回显其值。",
+          schema: { type: "string", const: "scenarioReleaseId" },
+        },
+      },
+    },
   },
   {
     path: "/coc7/scenarios/{id}/join",

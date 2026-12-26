@@ -27,7 +27,7 @@ function jsonBody(input: ZodType, method: string, path: string) {
     schema.$id ??= `urn:agencyos:request:${protocolInfo.contractVersion}:${method}:${encodeURIComponent(path)}`;
   return { required: true, content: { "application/json": { schema } } };
 }
-const data = (schema: Schema) => ({
+export const dataResponse = (schema: Schema) => ({
   description: "Successful response. Fields depend on authenticated viewer permissions.",
   content: { "application/json": { schema: obj({ data: schema }, ["data"]) } },
 });
@@ -118,7 +118,7 @@ function complete(
     ? "operationId; replay identical body only"
     : "No generic automatic retry; reconcile server state first";
   if (!op.requestBody && ["post", "put", "patch"].includes(method)) op["x-request-body"] = "none";
-  const success = route.rawResponse ?? data(route.response!);
+  const success = route.rawResponse ?? dataResponse(route.response!);
   op.responses = Object.fromEntries((route.status ?? ["200"]).map((code) => [code, success]));
   for (const code of ["400", "401", "403", "404", "409", "413", "415", "429", "500", "503"])
     op.responses[code] = { $ref: "#/components/responses/Error" };

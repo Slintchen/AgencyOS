@@ -5,6 +5,7 @@
 ## 1.52.0 — 2026-12-25 — Optional Studio releases for CoC7
 
 - CoC7 `1.19.0` uses SDK `0.3.9` and advertises `coc7.scenario-studio-v1`. `POST /coc7/scenarios` can pin a private release with a retryable operation ID. Eligible callers receive an optional `hasScenario` flag and read the current chapter through the existing table API. [Compatibility and retries](api-compatibility.md#1520).
+- `PATCH /coc7/scenarios/{id}` still ignores `operationId` and `scenarioReleaseId`, leaving the binding and chapter progress unchanged. If `scenarioReleaseId` is present, successful responses now include `Agency-Ignored-Fields: scenarioReleaseId`.
 
 ## 1.51.0 — 2026-12-25 — Scenario Studio adapters
 

@@ -1049,16 +1049,11 @@ export async function registerCoc7(
   app.get("/api/v1/coc7/scenarios/:id", async (req) => ({
     data: await scenarioView(await loadScenario(id(req)), req),
   }));
-  app.patch("/api/v1/coc7/scenarios/:id", async (req) => {
+  app.patch("/api/v1/coc7/scenarios/:id", async (req, reply) => {
     const s = await loadScenario(id(req));
     ownedScenario(s, req);
+    // Only parsed recruitment fields are writable. v1 clients may send arbitrary launch extras.
     const b = cocRequestSchemas["PATCH /coc7/scenarios/{id}"].parse(req.body);
-    // Do not quietly discard a requested rebind, or reject unrelated legacy fields.
-    if (
-      Object.hasOwn(req.body as object, "scenarioReleaseId") ||
-      Object.hasOwn(req.body as object, "operationId")
-    )
-      fail("COC_STUDIO_LOCKED", "只能在新建调查时选择工作室发布版和操作编号。", 400);
     if (s.status !== "recruiting") fail("COC_STARTED", "开场后不能修改剧本规则。");
     if (s.participants.length > b.capacity) fail("COC_CAPACITY", "人数上限不能低于当前报名人数。");
     for (const p of s.participants) {
@@ -1086,7 +1081,14 @@ export async function registerCoc7(
     if (!updated) fail("COC_STALE", "剧本已被更新，请刷新。");
     await syncTable(updated);
     push.listed(updated._id);
-    return { data: await scenarioView(updated, req) };
+    const data = await scenarioView(updated, req);
+    if (Object.hasOwn(req.body as object, "scenarioReleaseId")) {
+      reply.header("Agency-Ignored-Fields", "scenarioReleaseId");
+      const exposed = reply.getHeader("Access-Control-Expose-Headers");
+      if (exposed)
+        reply.header("Access-Control-Expose-Headers", `${exposed}, Agency-Ignored-Fields`);
+    }
+    return { data };
   });
   app.post("/api/v1/coc7/scenarios/:id/resubmit", async (req) => {
     const b = cocRequestSchemas["POST /coc7/scenarios/{id}/resubmit"].parse(req.body);
