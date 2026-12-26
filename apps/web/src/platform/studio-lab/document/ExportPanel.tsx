@@ -1,6 +1,11 @@
 import { useMemo, useState } from "react";
 import { BookOpen, LockKeyhole } from "lucide-react";
 import {
+  adaptedRules,
+  ruleKey,
+  ruleLabel,
+} from "../../../../../../packages/studio-core/adaptations.js";
+import {
   projectDocument,
   type ProjectDocument,
 } from "../../../../../../packages/studio-core/projectDocument.js";
@@ -32,22 +37,29 @@ type Audience = ProjectDocument["audience"];
 
 export function ExportPanel({ draft, currentId }: { draft: Draft; currentId: string }) {
   const [audience, setAudience] = useState<Audience>("player");
+  const [ruleId, setRuleId] = useState("");
   const [selected, setSelected] = useState(() => new Set([currentId]));
   const [confirmAll, setConfirmAll] = useState(false);
   const [error, setError] = useState("");
   const player = audience === "player";
   const total = draft.chapters.length;
+  const rules = useMemo(() => (player ? [] : adaptedRules(draft)), [draft, player]);
+  const adaptation = rules.find((rule) => ruleKey(rule) === ruleId);
 
   // Compute the preview and every export from the same immutable selection.
   // Never fall back to the last successful document (it may have been private).
   const doc = useMemo(() => {
     if (!selected.size) return;
     try {
-      return projectDocument(draft, { audience, chapterIds: [...selected] });
+      return projectDocument(draft, {
+        audience,
+        chapterIds: [...selected],
+        ...(adaptation ? { adaptation } : {}),
+      });
     } catch {
       return undefined;
     }
-  }, [draft, audience, selected]);
+  }, [draft, audience, selected, adaptation]);
 
   function select(ids: Set<string>) {
     setError("");
@@ -57,6 +69,7 @@ export function ExportPanel({ draft, currentId }: { draft: Draft; currentId: str
   function switchAudience(next: Audience) {
     if (audience === next) return;
     setAudience(next);
+    setRuleId("");
     select(new Set([currentId]));
   }
   function selectAll() {
@@ -95,6 +108,26 @@ export function ExportPanel({ draft, currentId }: { draft: Draft; currentId: str
             <strong>仅供主持人使用，请勿发给玩家。</strong>
             包含主持笔记、分支去向、大纲、附录和资源索引。全选时还包括未关联资源。
           </p>
+        )}
+        {!player && rules.length > 0 && (
+          <label className="edition-rule">
+            <strong>规则适配</strong>
+            <select
+              value={adaptation ? ruleId : ""}
+              onChange={(event) => {
+                setError("");
+                setRuleId(event.target.value);
+              }}
+            >
+              <option value="">不附适配</option>
+              {rules.map((rule) => (
+                <option key={ruleKey(rule)} value={ruleKey(rule)}>
+                  {ruleLabel(rule)}
+                </option>
+              ))}
+            </select>
+            {adaptation && <small>仅附所选章及关联人物的适配原文，未做规则校验。</small>}
+          </label>
         )}
         <div className="edition-count">
           <strong>选择章节</strong>

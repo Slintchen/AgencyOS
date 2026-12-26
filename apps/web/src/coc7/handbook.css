@@ -45,8 +45,21 @@
   border-top: 3px double var(--rule);
 }
 .abyss-handbook-private > strong,
+.abyss-handbook-private .chapter-rules h4,
 .abyss-handbook-confirm > strong {
   color: var(--blood-ink);
+}
+.abyss-handbook-private .chapter-rules h4 {
+  margin: 8px 0 0;
+}
+.abyss-handbook-private .chapter-rule-entry {
+  margin-block: 8px;
+  padding-left: 8px;
+  border-left: 2px solid var(--rule-strong);
+}
+.abyss-handbook-private .chapter-rule-entry dt {
+  color: var(--brass-ink);
+  font-weight: 700;
 }
 .abyss-handbook-private > button {
   width: 100%;

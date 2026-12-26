@@ -1,4 +1,5 @@
 import * as React from "react";
+import { chapterRuleReader, HostChapterRules, type ChapterRules } from "./chapter-rules";
 import type { GenericTableStatus } from "./types";
 
 type Resource = { id: string; kind: "地图" | "人物" | "线索"; name: string; detail: string };
@@ -11,6 +12,7 @@ export type ChapterView = Heading & {
     edition?: { title: string; revision: number };
     notes: string;
     secrets: Resource[];
+    rules?: ChapterRules;
     maps: BoundMap[];
     version: number;
     chapters: Heading[];
@@ -91,12 +93,14 @@ export function chapterView(data: unknown, host: boolean): ChapterView {
       slots: slots.length,
     });
   }
+  const rules = chapterRuleReader(release)?.(current, byId);
   return {
     ...view,
     host: {
       ...(edition && { edition }),
       notes: current.hostNotes,
       secrets,
+      ...(rules && { rules }),
       maps,
       version,
       chapters: chapters.map(heading),
@@ -145,6 +149,7 @@ export function ChapterContent({ current, status, change, openMap }: ContentProp
           )}
           <p className="chapter-text">{host.notes || "本章暂无主持笔记。"}</p>
           {host.secrets.length > 0 && <Resources items={host.secrets} />}
+          <HostChapterRules rules={host.rules} />
           {host.maps.length > 0 && (
             <div className="chapter-maps">
               <h4>本章绑定的地图快照</h4>

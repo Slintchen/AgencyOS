@@ -1,3 +1,5 @@
+import { adaptationIssue, findAdaptation, ruleLabel } from "./adaptations.js";
+
 // The Studio preview is interactive and includes IDs and destinations. A document
 // is a one-way projection: build new blocks from individual text fields only.
 const publicKinds = new Map([
@@ -71,7 +73,50 @@ function entry(title, paragraphs) {
   return { level: 3, title, paragraphs };
 }
 
-function hostHeader(project, t) {
+// A local manuscript can show the author's literal values, not interpret a module's rules.
+function manuscriptNotes(rules, choice, t) {
+  const rule = rules.find((r) => r.module === choice.module && r.edition === choice.edition);
+  if (!rule) return;
+  const name = plain(ruleLabel(rule));
+  let count = 0;
+  return {
+    rule,
+    summary() {
+      const matches = count
+        ? t(`${count} 处`, count === 1 ? "1 annotation" : `${count} annotations`)
+        : t("所选章节及关联人物无匹配内容", "No matches in selected chapters or linked characters");
+      const status = t("仅供参考，未做规则校验", "For reference only; rules not validated");
+      return `${name} · ${matches} · ${status}`;
+    },
+    add(blocks, item, scope, context) {
+      const data = findAdaptation(item, rule);
+      if (!data) return;
+      check(!adaptationIssue(data, scope));
+      const lines = [];
+      const field = (label, value) => {
+        if (value !== undefined) lines.push(label + t("：", ": ") + plain(String(value)));
+      };
+      if (scope === "blocks") {
+        field(t("检定", "Check"), data.check);
+        field(t("难度", "Difficulty"), data.difficulty);
+        field(t("成功", "Success"), data.success);
+        field(t("失败", "Failure"), data.failure);
+      } else field(t("人物数值", "Stats"), data.stats);
+      for (const { key, value } of data.fields ?? []) {
+        field(t("扩展 · ", "Field · ") + plain(key), value);
+      }
+      const version = `v${data.version}`;
+      const title = `${t("仅主持", "GM only")} · ${context} · ${name} · ${version}`;
+      if (data.version !== 1) {
+        lines.unshift(t("未知适配版本，仅展示原文。", "Unknown adaptation version. Text only."));
+      }
+      blocks.push(entry(title, lines));
+      count++;
+    },
+  };
+}
+
+function hostHeader(project, notes, t) {
   const { info, rules } = project;
   const blocks = [];
   const facts = [];
@@ -82,11 +127,12 @@ function hostHeader(project, t) {
   fact(t("作者", "Author"), info.author);
   fact(t("版本", "Version"), info.version);
   fact(t("语言", "Language"), info.language);
-  for (const rule of rules) {
+  for (const rule of notes ? [notes.rule] : rules) {
     const label = rule.primary ? t("主规则", "Primary rules") : t("规则", "Rules");
     const name = rule.name ? `${plain(rule.name)} (${plain(rule.module)})` : plain(rule.module);
     fact(label, rule.edition ? `${name} · ${plain(rule.edition)}` : name);
   }
+  if (notes) fact(t("规则适配", "Rule adaptation"), notes.summary());
   if (facts.length) blocks.push(entry(t("剧本信息", "Manuscript details"), facts));
   const description = paragraphs(info.description ?? "");
   if (description.length) blocks.push(entry(t("简介", "Synopsis"), description));
@@ -101,10 +147,10 @@ function chapterTitle({ number, item }, host, t) {
   return host ? t(`第 ${number} 章 · `, `Chapter ${number} · `) + title : title;
 }
 
-function chapterText(chapter, chapters, host, t) {
+function chapterText(chapter, chapters, host, notes, t) {
   const blocks = [];
   check(Array.isArray(chapter.blocks));
-  for (const block of chapter.blocks) {
+  for (const [index, block] of chapter.blocks.entries()) {
     const kind = block?.kind;
     const visible = publicKinds.has(kind);
     check(visible || privateKinds.has(kind));
@@ -114,6 +160,12 @@ function chapterText(chapter, chapters, host, t) {
     const access = visible ? t("公开", "Public") : t("仅主持", "GM only");
     const markAccess = host && kind !== "公开描述";
     if (body.length) blocks.push(entry(markAccess ? `${access} · ${label}` : label, body));
+    notes?.add(
+      blocks,
+      block,
+      "blocks",
+      t(`第 ${index + 1} 块 · ${label}`, `Block ${index + 1} · ${label}`),
+    );
     if (host && kind === "分支选择" && (body.length || block.target)) {
       const target = chapters.get(block.target);
       blocks.push(
@@ -170,12 +222,14 @@ export function projectDocument(project, options) {
   check(selected.size);
   const library = index(project.library);
   const used = new Set();
-  const blocks = host ? hostHeader(project, t) : [];
+  const choice = host && Object.hasOwn(options, "adaptation") ? options.adaptation : undefined;
+  const notes = choice ? manuscriptNotes(project.rules, choice, t) : undefined;
+  const blocks = [];
   for (const [id, chapter] of chapters) {
     if (!selected.has(id)) continue;
     const chapterSection = section(chapterTitle(chapter, host, t));
     blocks.push(chapterSection);
-    const text = chapterText(chapter.item, chapters, host, t);
+    const text = chapterText(chapter.item, chapters, host, notes, t);
     const resources = chapterResources(chapter.item, library, host, used, t);
     if (!text.length && !resources.length) {
       chapterSection.paragraphs.push(
@@ -203,6 +257,9 @@ export function projectDocument(project, options) {
       if (!full && !used.has(id)) continue;
       const prefix = used.has(id) ? "" : t("未关联 · 未授权 · ", "Unlinked · Not shared · ");
       blocks.push(entry(prefix + catalogTitle(resource, t), paragraphs(resource.item.detail)));
+      if (used.has(id) && resource.item.kind === "人物") {
+        notes?.add(blocks, resource.item, "people", assetName(resource.item, t));
+      }
     }
   } else if (appendix.length) blocks.push(section(t("附录", "Appendix"), appendix));
   const label = t("主持稿", "GM manuscript");
@@ -220,6 +277,6 @@ export function projectDocument(project, options) {
       "GM only. Contains spoilers. Do not share with players.",
     ),
     fileStem: `${label} - ${safe.trim()}`,
-    blocks,
+    blocks: hostHeader(project, notes, t).concat(blocks),
   };
 }

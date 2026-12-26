@@ -1,4 +1,5 @@
 import { chapterView, type ChapterView } from "../platform/chapter-resources";
+import { chapterRuleReader, type ChapterRules } from "../platform/chapter-rules";
 
 type Resource = ChapterView["resources"][number];
 export type HandbookReaderProps = Readonly<{
@@ -20,6 +21,7 @@ export type HandbookActionsProps = Readonly<{
 type Page = Pick<ChapterView, "id" | "title" | "text" | "resources"> & {
   notes: string;
   secrets: Resource[];
+  rules?: ChapterRules;
   branches: { text: string; target: string }[];
 };
 export type Handbook = {
@@ -67,6 +69,7 @@ export function handbookView(data: unknown, live = chapterView(data, true)): Han
     assets.set(id, { id, kind, name, detail });
   }
 
+  const previewRules = chapters.length > 1 ? chapterRuleReader(data.release) : undefined;
   const pages = chapters.map((entry, index): Page => {
     check(record(entry));
     const { id, title } = host.chapters[index];
@@ -89,6 +92,7 @@ export function handbookView(data: unknown, live = chapterView(data, true)): Han
         notes: host.notes,
         resources: live.resources,
         secrets: host.secrets,
+        ...(host.rules && { rules: host.rules }),
         branches,
       };
     }
@@ -103,7 +107,8 @@ export function handbookView(data: unknown, live = chapterView(data, true)): Han
       else secrets.push(item);
     }
     check(!visible.size);
-    return { id, title, text, notes: hostNotes, resources, secrets, branches };
+    const rules = previewRules?.(entry, assets);
+    return { id, title, text, notes: hostNotes, resources, secrets, branches, ...(rules && { rules }) };
   });
   const current = pages.find((page) => page.id === live.id);
   check(current);

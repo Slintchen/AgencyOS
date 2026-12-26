@@ -50,6 +50,16 @@
 .edition-warning strong {
   display: block;
 }
+.edition-rule {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+}
+.edition-rule small {
+  grid-column: 1 / -1;
+  color: var(--os-muted);
+}
 .edition-count,
 .edition-shortcuts,
 .edition-actions {

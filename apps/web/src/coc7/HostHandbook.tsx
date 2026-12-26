@@ -1,4 +1,5 @@
 import * as React from "react";
+import { HostChapterRules } from "../platform/chapter-rules";
 import { canChangeChapter, type ChapterChange, type Handbook } from "./handbookView";
 
 type Selection = ChapterChange & { confirming: boolean };
@@ -124,6 +125,7 @@ export function HandbookPages({
           <strong>主持笔记 · 仅守密人可见</strong>
           <p>{page.notes || "本章暂无主持笔记。"}</p>
           <Resources items={page.secrets} />
+          <HostChapterRules rules={page.rules} />
           {page.branches.map(({ text, target }, i) => (
             <button
               key={i}
