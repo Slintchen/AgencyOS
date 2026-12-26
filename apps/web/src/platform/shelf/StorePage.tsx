@@ -112,9 +112,23 @@ function Collection({ personal = false }: { personal?: boolean }) {
   const [panel, show] = useState<Panel>();
   const [busy, work] = useState(false);
   const [error, fail] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [notice, note] = useState("");
   const [search, filter] = useState("");
   const [version, reload] = useState(0);
+  // Keep an open detail panel pinned to the edition the reader reviewed.
+  useEffect(() => {
+    if (personal) return;
+    const refresh = () => {
+      if (!document.hidden) reload((v) => v + 1);
+    };
+    const timer = window.setInterval(refresh, 5 * 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [personal]);
   useEffect(() => {
     const controller = new AbortController();
     void api<Shelf>(personal ? "/bookshelf" : "/scenario-store", {
@@ -122,10 +136,26 @@ function Collection({ personal = false }: { personal?: boolean }) {
       signal: controller.signal,
     })
       .then((r) => {
-        if (!controller.signal.aborted && isCurrentSession(sessionGen)) set(r);
+        if (!controller.signal.aborted && isCurrentSession(sessionGen)) {
+          setLoadError("");
+          // Unchanged covers can be large. Preserve their objects across polls.
+          set((previous) => {
+            if (!previous || personal) return r;
+            const byId = new Map(previous.items.map((b) => [b.id, b]));
+            return {
+              ...r,
+              items: r.items.map((b) => {
+                const old = byId.get(b.id);
+                return old && b.repository && old.repository?.revision === b.repository.revision
+                  ? old
+                  : b;
+              }),
+            };
+          });
+        }
       })
       .catch((e) => {
-        if (!controller.signal.aborted) fail(message(e));
+        if (!controller.signal.aborted && isCurrentSession(sessionGen)) setLoadError(message(e));
       });
     return () => controller.abort();
   }, [personal, version, sessionGen]);
@@ -293,9 +323,9 @@ function Collection({ personal = false }: { personal?: boolean }) {
           </button>
         </div>
       )}
-      {error && !panel && (
+      {(error || loadError) && !panel && (
         <p className="p-alert error" role="alert">
-          {error}
+          {error || loadError}
         </p>
       )}
       {notice && (
@@ -303,7 +333,7 @@ function Collection({ personal = false }: { personal?: boolean }) {
           {notice}
         </p>
       )}
-      {!data && !error && <p>正在读取剧本…</p>}
+      {!data && !error && !loadError && <p>正在读取剧本…</p>}
       {items && (!personal || data?.enabled) && (
         <>
           <div className="shelf-rule">
@@ -324,15 +354,15 @@ function Collection({ personal = false }: { personal?: boolean }) {
               <article className="shelf-item" key={b.id + (b.repository?.revision ?? b.updatedAt)}>
                 <button className="book-face" onClick={() => open("剧本详情", b)}>
                   <Cover book={b} />
-                  <strong>{b.title}</strong>
+                  <strong title={b.title}>{b.title}</strong>
                 </button>
-                <small>
+                <small title={personal ? undefined : b.publication?.author}>
                   {personal ? (b.publication ? "已分享" : "仅自己可见") : b.publication?.author} ·{" "}
                   {b.chapters} 章 · {size(b.bytes)}
                 </small>
                 {!personal && (
                   <>
-                    <small>
+                    <small title={b.publication?.license}>
                       {b.source === "repository" ? "仓库收录" : "本站分享"} ·{" "}
                       {b.publication?.license}
                     </small>

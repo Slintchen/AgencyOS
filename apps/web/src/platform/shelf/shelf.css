@@ -139,6 +139,26 @@
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+.store .shelf-item :is(.book-face strong, p) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.store .book-face strong {
+  line-height: 1.35;
+  height: 2.7em;
+  -webkit-line-clamp: 2;
+}
+.store .shelf-item > small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.store .shelf-item > p {
+  height: 4.95em;
+  -webkit-line-clamp: 3;
+}
 .shelf-cover {
   display: grid;
   aspect-ratio: 3/4;

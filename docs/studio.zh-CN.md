@@ -143,6 +143,8 @@
 
 部署端可将 `AGENCY_SCENARIO_STORE` 指向 `Slintchen/AgencyOS-Scenario-Store` 的只读工作副本根目录。只接收 `scenarios/<slug>/` 下的 `manifest.json`（`format: 1`、`author`、`summary`、`license`）、`project.json` 和可选 `cover.png`。编号为 1–64 位小写英文字母、数字或短横线。维护者按仓库约定审核合并，站点更新副本后刷新商店即可重读目录；未变内容最多复用 30 秒。没有配置时只显示本站分享，不影响私人书架。商店没有交易流程。
 
+商店卡片标题最多两行，简介最多三行，在「查看剧本」内可读完整标题、许可和简介。前台商店列表每五分钟刷新，切回标签页时也会刷新，不替换正在核对的详情。部署者可另行启用[五分钟仓库同步](../scripts/store-sync/README.md)，只跟随审核后的 `main`；同步失败继续使用上次成功的目录。
+
 ### 一次短剧本复验（RC-01 / STORE-01）
 
 使用[《第四声渡铃》完整工程](../examples/studio/fourth-bell.agency-studio.json)，1–3 名玩家，两种结局。先构建服务端与 Web，准备本机 MongoDB、Python Playwright 和 Chromium，设 `TEST_MONGODB_URI=mongodb://127.0.0.1:27017` 和 `AGENCY_VALIDATE_CONTRACT=1`，执行 `node scripts/verify-studio.mjs --rc-store`。仅使用随机库、临时收录目录和本地端口 5367。

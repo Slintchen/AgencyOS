@@ -1,0 +1,19 @@
+[Unit]
+Description=Validate and atomically refresh the AgencyOS scenario store
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=agency-store-sync
+Group=agency-store-sync
+UMask=0027
+Environment="GIT_SSH_COMMAND=ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/agency-store-sync/known_hosts -o ConnectTimeout=15 -i /etc/agency-store-sync/id_ed25519"
+ExecStart=/usr/local/lib/agency-store-sync/node /usr/local/lib/agency-store-sync/sync.cjs ssh://git@ssh.github.com:443/Slintchen/AgencyOS-Scenario-Store.git /var/lib/agency-store-sync/store.git /var/lib/agency-store-catalog
+TimeoutStartSec=240
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/agency-store-sync /var/lib/agency-store-catalog
+MemoryMax=1G

@@ -139,6 +139,8 @@ Sharing requires a completed work, distribution permission, credit, summary and 
 
 Set `AGENCY_SCENARIO_STORE` to the root of a read-only checkout of `Slintchen/AgencyOS-Scenario-Store`. Each `scenarios/<slug>/` contains `manifest.json` (`format: 1`, `author`, `summary`, `license`), `project.json` and optionally `cover.png`. Use 1–64 lowercase ASCII letters, digits or hyphens. Missing or invalid covers show the centered logo. Refresh the store after updating the checkout. Unchanged metadata may be reused for up to 30 seconds. Without a checkout only local shares appear.
 
+Store cards show up to two title lines and three summary lines. Open the details for the full title, license and summary. The visible store refreshes every five minutes and on returning to the tab, without replacing an open edition. Operators may enable the separate [five-minute repository sync](../scripts/store-sync/README.md) to follow reviewed `main` commits and keep the last good catalog on failure.
+
 ### Short story walkthrough (RC-01 / STORE-01)
 
 Use [The Fourth Ferry Bell](../examples/studio/fourth-bell.agency-studio.json), a Chinese project with two endings for 1–3 players. Build the server and Web app and provide local MongoDB, Python Playwright and Chromium. Set `TEST_MONGODB_URI=mongodb://127.0.0.1:27017` and `AGENCY_VALIDATE_CONTRACT=1`, then run `node scripts/verify-studio.mjs --rc-store`. This uses a random database, a temporary checkout and loopback port 5367.

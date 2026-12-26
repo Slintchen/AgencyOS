@@ -100,6 +100,51 @@ def submit(author, story, root, existing=None):
     return slug, path
 
 
+def check_store_grid(host, root):
+    # Drive just the store timer; don't advance auth expiry or other clocks.
+    host.add_init_script('''const interval = window.setInterval.bind(window);
+        window.setInterval = (fn, delay, ...args) => {
+            if (delay === 300000) window.refreshStore = fn;
+            return interval(fn, delay, ...args);
+        };''')
+    host.goto(ORIGIN + '/workspace/store')
+    shop = host.locator('.book-shelf.store')
+    rows = shop.locator('.shelf-item')
+    expect(rows).to_have_count(1)
+    search = shop.get_by_label('搜索剧本')
+    search.fill('渡铃')
+    summary = '浓雾中的船票。' * 50
+    folder = root / 'long-sample'
+    folder.mkdir()
+    (folder / 'manifest.json').write_text(json.dumps({
+        'format': 1, 'author': '长署名' * 20, 'license': '仅供免费带团' * 20, 'summary': summary,
+    }), encoding='utf8')
+    (folder / 'project.json').write_text(json.dumps({**STORY, 'title': '渡铃' * 24}), encoding='utf8')
+    button(rows, '查看剧本').click()
+    dialog = shop.get_by_role('dialog')
+    host.evaluate('window.refreshStore()')
+    expect(rows).to_have_count(2)
+    expect(search).to_have_value('渡铃')
+    expect(dialog).to_contain_text('雾港剧社')
+    button(dialog, '关闭').click()
+    for width in [320, 768, 1531]:
+        host.set_viewport_size({'width': width, 'height': 900})
+        heights = rows.evaluate_all('''els => els.map(el => ['strong','small','p','.shelf-actions'].map(sel=>{
+            const node=el.querySelector(sel); return [node.offsetHeight, node.getBoundingClientRect().top-el.getBoundingClientRect().top];
+        }))''')
+        assert all(abs(a-b) <= 2 for left,right in zip(*heights) for a,b in zip(left,right)), heights
+        assert shop.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+        assert rows.filter(has_text=summary).locator('p').evaluate('''p =>
+            p.scrollHeight > p.clientHeight && Math.abs(p.clientHeight - 3*parseFloat(getComputedStyle(p).lineHeight)) < 1''')
+    button(rows.filter(has_text=summary), '查看剧本').click()
+    expect(dialog).to_contain_text(summary)
+    button(dialog, '关闭').click()
+    folder.rename(root.parent / 'long-sample')
+    host.evaluate('window.refreshStore()')
+    expect(rows).to_have_count(1)
+    print('PASS five-minute refresh, preserved search/detail, equal card positions and full detail at 320/768/1531')
+
+
 def store_run(gm, author, host, root):
     api(gm, '/admin/cloud-storage', {'enabled': True}, 'PUT')
     assert api(author, '/bookshelf')['limitBytes'] == 50 * 1024 ** 2
@@ -117,6 +162,7 @@ def store_run(gm, author, host, root):
     book = '/bookshelf/' + first['id']
     rev = '?revision=' + first['repository']['revision']
     assert json.loads(api(host, book + rev)['payload']) == old
+    check_store_grid(host, root)
     host.goto(ORIGIN + '/workspace/store')
     shop = host.locator('.book-shelf.store')
     row = shop.locator('.shelf-item')
