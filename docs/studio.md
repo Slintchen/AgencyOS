@@ -72,6 +72,8 @@ In a regular Edge window, open the HTTPS site or local preview and use the addre
 
 **Module-managed CoC7:** prepare a disposable local MongoDB instance, Python Playwright and Chromium. Leave port 5347 free. With project dependencies in place, run `node --import tsx scripts/verify-coc7-studio.mjs` from the repository root. It defaults to `mongodb://127.0.0.1:27017`; use `TEST_MONGODB_URI` for another local test port (no database name). The temporary source preview simulates a lost first launch response, checks the keeper, seated player and observing GM views, and tests 375/320 px layouts. Expect exactly three grants spent and no generic table. The script removes its random database and closes the preview on exit.
 
+**CoC7 keeper handbook:** with the same prerequisites, leave port 5352 free and run `node --import tsx scripts/verify-coc7-studio.mjs --handbook`. Two tables share one frozen edition. Separate sessions for the keeper, two players and an observing GM check chapter changes, narration retries, NPC injuries and equipment, private receipts, table delivery and separate board confirmation. This includes 375/320 px layouts and night mode. Do not run the Python script directly against an existing investigation.
+
 **Generic tables:**
 
 Install the project dependencies and run `npm run build` at the repository root. Prepare a disposable local MongoDB instance, Python Playwright and Chromium. Leave port 5309 free. Set `TEST_MONGODB_URI` to `mongodb://127.0.0.1:PORT` for that test instance only, then run `node scripts/verify-studio.mjs`. Set `PYTHON` to override the default `python` executable.

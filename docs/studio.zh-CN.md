@@ -86,6 +86,8 @@
 
 **CoC7 自管桌**：准备独立的本机测试 MongoDB、Python Playwright 和 Chromium，留出端口 5347。在已装项目依赖的仓库根目录运行 `node --import tsx scripts/verify-coc7-studio.mjs`。默认使用 `mongodb://127.0.0.1:27017`，可用 `TEST_MONGODB_URI` 指定本机测试端口（不含库名）。脚本从源码启动临时预览，模拟首次开桌响应丢失，对照 KP、在席玩家和旁观 GM 的视图，检查 375/320 像素布局。两版三桌应只使用三次开桌授权，不创建通用桌。退出时清理随机测试库和预览。
 
+**CoC7 主持手册**：沿用上述环境，留出端口 5352，运行 `node --import tsx scripts/verify-coc7-studio.mjs --handbook`。同一发布版开两桌，分别用 KP、两位玩家和旁观 GM 的独立会话，核对切章与朗读重试、人物伤势和装备、私密收件、全桌发放和单独确认上板。覆盖 375/320 像素及夜间模式。不要直接对已有调查运行 Python 脚本。
+
 **通用桌**：
 
 在仓库根目录安装项目依赖并运行 `npm run build`。准备独立的本机测试 MongoDB、Python Playwright 和 Chromium，留出端口 5309。将 `TEST_MONGODB_URI` 设置为 `mongodb://127.0.0.1:端口`（仅使用临时测试实例），运行 `node scripts/verify-studio.mjs`。默认调用 `python`，可用 `PYTHON` 指定解释器。
