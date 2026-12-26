@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.53.0",
+    "version": "1.54.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -30146,6 +30146,11 @@
                 "characterName": {
                   "type": "string"
                 },
+                "copied": {
+                  "type": "boolean",
+                  "const": true,
+                  "description": "An independent investigator, not the original sheet."
+                },
                 "currentCardVersion": {
                   "type": "integer"
                 },
@@ -35921,6 +35926,114 @@
           "announcements",
           "missions",
           "tasks"
+        ],
+        "additionalProperties": true
+      },
+      "ChapterMaps": {
+        "type": "object",
+        "properties": {
+          "progress": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "string"
+          },
+          "running": {
+            "type": "integer"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "resourceId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "new",
+                    "restore",
+                    "active"
+                  ]
+                },
+                "paused": {
+                  "type": "integer"
+                },
+                "slots": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "required": [
+                "resourceId",
+                "name",
+                "mode",
+                "paused",
+                "slots"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "progress",
+          "version",
+          "revision",
+          "active",
+          "running",
+          "choices",
+          "cards"
         ],
         "additionalProperties": true
       },
@@ -50217,7 +50330,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.53.0:post:%2Fscenario-studio"
+                "$id": "urn:agencyos:request:1.54.0:post:%2Fscenario-studio"
               }
             }
           }
@@ -52388,7 +52501,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.53.0:post:%2Fscenario-studio%2Fcheck"
+                "$id": "urn:agencyos:request:1.54.0:post:%2Fscenario-studio%2Fcheck"
               }
             }
           }
@@ -54774,7 +54887,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.53.0:put:%2Fscenario-studio%2F%7Bid%7D"
+                "$id": "urn:agencyos:request:1.54.0:put:%2Fscenario-studio%2F%7Bid%7D"
               }
             }
           }
@@ -67778,6 +67891,7 @@
     "/coc7/scenarios/{id}/join": {
       "post": {
         "summary": "CoC7：玩家使用本人调查员报名，检查随机来源、购点与容量",
+        "description": "省略 copy 默认使用原卡。仅在 coc7.copy-enrollment-v1 下可用 copy:true，并提交来源卡 cardVersion 和 UUID operationId。同号同参重试；响应不明或 409 COC_BUSY 时保留请求，不能换号。读取 participants 中实际 characterId 和 copied 标志；副本需重新审核，退出不删除、不回写原卡。",
         "security": [
           {
             "bearerAuth": []
@@ -67850,27 +67964,69 @@
             "application/json": {
               "schema": {
                 "$schema": "https://json-schema.org/draft/2020-12/schema",
-                "type": "object",
-                "properties": {
-                  "characterId": {
-                    "type": "string",
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "characterId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "password": {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      "copy": {
+                        "type": "boolean",
+                        "const": false
+                      }
+                    },
+                    "required": [
+                      "characterId"
+                    ]
                   },
-                  "password": {
-                    "type": "string",
-                    "maxLength": 64
+                  {
+                    "type": "object",
+                    "properties": {
+                      "characterId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "password": {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      "copy": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "cardVersion": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "operationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "characterId",
+                      "copy",
+                      "cardVersion",
+                      "operationId"
+                    ]
                   }
-                },
-                "required": [
-                  "characterId"
                 ]
               }
             }
           }
         },
         "operationId": "post_coc7_scenarios_id_join",
-        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+        "x-request-idempotency": "operationId; replay identical body only"
       }
     },
     "/coc7/scenarios/{id}/leave": {
@@ -77914,6 +78070,231 @@
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       }
     },
+    "/tables/{id}/chapter-maps": {
+      "get": {
+        "summary": "现任主持预览本章可部署或恢复的地图和原桌手工图",
+        "description": "需 tables.chapter-maps-v1 和模块 <id>.chapter-maps-v1。仅已绑定、开场且仍在进行中的桌；progress 是阅读章版本，version 是活动图版本，revision 是事件版本。只列当前章含模板的资源，null 表示原桌。slots 为待指定的本桌玩家卡位。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ChapterMaps"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_tables_id_chapter_maps",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      },
+      "post": {
+        "summary": "主持确认保存活动图、暂停未完演出，再切入目标图",
+        "description": "保持阅读章不动。使用预览的三个版本、resourceId、每个待绑定位置对应的不同玩家卡及 confirm:true。原图按桌、冻结版、章和资源独立保存；折返不重播，需手动续播。战斗期间不可切换。409 或结果不明先重新预览，不能自动重发。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ChapterMaps"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "progress": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "resourceId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "bindings": {
+                    "maxItems": 128,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "slotId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 96,
+                          "pattern": "^[a-zA-Z0-9_:-]+$"
+                        },
+                        "cardId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 96,
+                          "pattern": "^[a-zA-Z0-9_:-]+$"
+                        }
+                      },
+                      "required": [
+                        "slotId",
+                        "cardId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "progress",
+                  "version",
+                  "revision",
+                  "resourceId",
+                  "bindings",
+                  "confirm"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_tables_id_chapter_maps",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
     "/tables/{id}/tactical-setup": {
       "put": {
         "summary": "招募中一次安装地图、事件、变量和本桌玩家角色位",
@@ -79972,7 +80353,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.53.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
+                "$id": "urn:agencyos:request:1.54.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
               }
             }
           }
@@ -82537,7 +82918,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.53.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
+                "$id": "urn:agencyos:request:1.54.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
               }
             }
           }
@@ -83961,6 +84342,14 @@
                     "data"
                   ],
                   "additionalProperties": true
+                }
+              }
+            },
+            "headers": {
+              "X-Channel-Scope": {
+                "description": "当前章图的可选频道范围标记。变化或消失时清除旧频道缓存。",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -96556,7 +96945,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created is scoped by recipient and company; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.53.0",
+    "contractVersion": "1.54.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

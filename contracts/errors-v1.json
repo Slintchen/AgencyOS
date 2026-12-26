@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.53.0",
+  "contractVersion": "1.54.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -409,7 +409,7 @@
     {
       "code": "COC_MESSAGE",
       "status": 404,
-      "message": "未找到可用的掷骰记录。"
+      "message": "消息不存在。"
     },
     {
       "code": "COC_MUSIC_ACCESS",
@@ -794,7 +794,7 @@
     {
       "code": "COC_STALE",
       "status": 409,
-      "message": "角色或战斗状态已变化，请刷新后重新裁定。"
+      "message": "报名期间角色卡已变化，请刷新后重试。"
     },
     {
       "code": "COC_START",
@@ -804,7 +804,7 @@
     {
       "code": "COC_STARTED",
       "status": 409,
-      "message": "仅招募期间可以清退报名。"
+      "message": "该剧本已停止招募。"
     },
     {
       "code": "COC_STATS",

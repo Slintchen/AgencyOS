@@ -1186,6 +1186,7 @@ test(
       [gt + "/tactical-variables", "/tables/{id}/tactical-variables"],
       [`${gt}/channels`, "/tables/{id}/channels"],
       [`/tables/${scenario.id}/tactical`, "/tables/{id}/tactical"],
+      [`/tables/${scenario.id}/chapter-maps`, "/tables/{id}/chapter-maps"],
       [gt + "/board?since=0", "/tables/{id}/board"],
       [`${gt}/rulebooks/${rulebook.id}/content`, "/tables/{id}/rulebooks/{rulebookId}/content"],
       [ft, "/tables/{id}"],
