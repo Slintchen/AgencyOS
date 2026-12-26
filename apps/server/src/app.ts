@@ -91,6 +91,7 @@ import {
   type SceneChat,
 } from "./platform/scene-chat.js";
 import { createTableBoards, registerTableBoardRoutes } from "./platform/table-board.js";
+import { legacyMusicContext } from "./platform/music/service.js";
 import { legacySheetCollection, migrateLegacySheets } from "./platform/sheet-migration.js";
 import {
   createSheetRouter,
@@ -105,7 +106,7 @@ import {
   companyRoom,
   prepareCommunications,
 } from "./company-communications.js";
-import { bundledModules, companyDirectory } from "./modules.js";
+import { bundledModules, companyDirectory, legacyMusicOwner } from "./modules.js";
 import { contractFor } from "./contract.js";
 import {
   createModuleRegistry,
@@ -1100,6 +1101,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   // A module gets the grant service's methods, never its collection: a module keeps its own data
   // in `ctx.storage` and reads the platform's only through services.
   const { collection: _grantRecords, ...moduleGrants } = grants;
+  const musicContext = legacyMusicContext(legacyMusicOwner, running, tables.seats);
   /** The most tables `ctx.tables.involving` lists and `ctx.tables.find` looks up at once. */
   const moduleTableLimit = 1000;
   // Every module starts at once. Its context fills in what its manifest declares; the dice and
@@ -1115,6 +1117,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       app: started.appFor(module),
       storage,
       options,
+      ...musicContext(module),
       ...(module.capabilities.includes(`${module.id}.scenario-studio-v1`)
         ? {
             studio: {

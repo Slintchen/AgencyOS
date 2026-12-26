@@ -5,12 +5,15 @@ import Fastify from "fastify";
 import { MongoClient } from "mongodb";
 import { ZodError } from "zod";
 import { ApiError } from "../src/platform/errors.js";
+import { moduleStorage } from "../src/platform/storage.js";
 import {
   allowedMusicSource,
   musicPosition,
   neteaseSongId,
   registerCocMusic,
 } from "../src/coc7/music.js";
+import { musicTestRegistration } from "./fixtures/coc7-music.js";
+import { createCoc7Push } from "../src/coc7/push.js";
 
 test("CoC7 BGM：网易云ID与链接解析、CDN白名单及播放时间", () => {
   assert.equal(neteaseSongId("1963390642"), "1963390642");
@@ -61,7 +64,7 @@ test("CoC7 BGM：KP权限、持久队列、CAS去重与匿名来源约束", { ti
     if (error instanceof ApiError)
       return reply.code(error.status).send({ error: { code: error.code, message: error.message } });
     if (error instanceof ZodError) return reply.code(400).send({ error: { code: "VALIDATION" } });
-    return reply.code(500).send({ message: error.message });
+    return reply.code(500).send({ message: error instanceof Error ? error.message : "INTERNAL" });
   });
   let answer: any = {
       data: [
@@ -85,7 +88,18 @@ test("CoC7 BGM：KP权限、持久队列、CAS去重与匿名来源约束", { ti
       headers: { "Content-Type": "application/json" },
     });
   }) as typeof fetch;
-  await registerCocMusic(app, db, {
+  const notices: unknown[] = [];
+  const storage = moduleStorage(db, { id: "coc7" });
+  await registerCocMusic(app, storage, {
+    register: musicTestRegistration(storage),
+    push: createCoc7Push({
+      toTable: async (id, audience, event, payload) => {
+        notices.push({ id, audience, event, payload });
+      },
+      broadcast: () => {
+        assert.fail("music must not broadcast globally");
+      },
+    }),
     apiUrl: "http://127.0.0.1:3004",
     fetcher,
   });
@@ -135,8 +149,13 @@ test("CoC7 BGM：KP权限、持久队列、CAS去重与匿名来源约束", { ti
     assert.equal(state.tracks.length, 1);
     assert.equal(state.version, 1);
     assert.equal(state._ops, undefined);
+    assert.equal(state.queueVersion, undefined);
+    assert.deepEqual(Object.keys(state.tracks[0]).sort(), ["id", "songId", "title"]);
     assert.equal(data(await req("PATCH", "kp", add)).version, 1);
     assert.equal((await req("PATCH", "kp", { ...add, title: "different" })).statusCode, 409);
+    assert.deepEqual(notices, [
+      { id, audience: "table", event: "coc7:changed", payload: { tableId: id, topic: "music" } },
+    ]);
     const source = path + "/tracks/" + state.tracks[0].id + "/source";
     assert.equal(
       data(await req("GET", "player", undefined, source)).url,
@@ -193,6 +212,7 @@ test("CoC7 BGM：KP权限、持久队列、CAS去重与匿名来源约束", { ti
     state = data(paused[0]);
     assert.equal(state.version, 3);
     assert.equal(state.playing, false);
+    assert.equal(notices.length, 3);
     assert.equal(
       (
         await req("PATCH", "kp", {

@@ -26,6 +26,30 @@ export type MusicAdapter = {
 export type MusicControls = ReturnType<typeof createMusicControls>;
 export type RegisterMusic = (adapter: MusicAdapter) => MusicControls;
 
+/** One server, one approved legacy owner. Never select compatibility storage by id alone. */
+export function legacyMusicContext(
+  owner: { id: string },
+  running: (id: string) => object | undefined,
+  seats: MusicSeats,
+) {
+  let registered = false;
+  const register: RegisterMusic = (adapter) => {
+    if (registered) throw new MusicError("unavailable");
+    registered = true;
+    return createMusicControls(
+      owner.id,
+      async (tableId) => {
+        if (running(owner.id) !== owner) throw new MusicError("unavailable");
+        const live = await seats(tableId);
+        if (running(owner.id) !== owner) throw new MusicError("unavailable");
+        return live;
+      },
+      adapter,
+    );
+  };
+  return (module: object) => (module === owner ? { legacyMusic: register } : {});
+}
+
 /** Trusted, module-scoped controls. These results are internal: project before responding. */
 export function createMusicControls(module: string, seats: MusicSeats, adapter: MusicAdapter) {
   const { store, catalog } = adapter;

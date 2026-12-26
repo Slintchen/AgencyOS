@@ -322,6 +322,7 @@ export type Coc7Context = Pick<
   | "dice"
   | "tables"
   | "grants"
+  | "legacyMusic"
   | "realtime"
   | "autoCombat"
   | "tactical"
@@ -1690,6 +1691,7 @@ export async function registerCoc7(
   await registerRecovery(app, storage, playAccess);
   await registerWhispers(app, storage, dice, push);
   await registerCocMusic(app, storage, {
+    register: ctx.legacyMusic,
     canKeepAccount: (user) => grants.canHostIn(user, "coc7"),
     push,
   });

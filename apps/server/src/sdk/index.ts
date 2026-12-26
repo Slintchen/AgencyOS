@@ -19,6 +19,7 @@ import type { AuthUser } from "../platform/accounts.js";
 import type { DiceModuleOptions, ModuleDice } from "../platform/dice/index.js";
 import type { GenericTable, GenericTableEntry } from "../platform/generic-tables.js";
 import type { GrantService } from "../platform/grants.js";
+import type { RegisterMusic } from "../platform/music/service.js";
 import type { TableAudience } from "../platform/realtime.js";
 import type { ChannelBody, ChannelFields, ChannelReader } from "../platform/scene-chat.js";
 import type { TableModuleOptions, TableProjection, TableService } from "../platform/tables.js";
@@ -121,6 +122,7 @@ export type { TableAccess, TableProjection, TableStatus } from "../platform/tabl
 /** Internal helpers for a bundled module's existing music collection. No platform store,
  * account access or table feature is granted by these helpers. */
 export { musicCollection, type MusicDocument } from "../platform/music/store.js";
+export type { MusicControls, RegisterMusic } from "../platform/music/service.js";
 export {
   MusicError,
   musicPosition,
@@ -497,6 +499,8 @@ export type ModuleContext = {
   dice: ModuleDiceService;
   /** The table service; `openHosting` comes from the manifest. */
   tables: ModuleTables;
+  /** Internal: binds the approved bundled module's pre-existing music store once. */
+  legacyMusic?: RegisterMusic;
   /** SDK 0.3.9. Module-scoped release resolution for `<id>.scenario-studio-v1`;
    * SDK 0.3.10 adds the current host's chapter snapshot. */
   studio?: ModuleStudio;

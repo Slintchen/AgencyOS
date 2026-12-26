@@ -278,7 +278,7 @@ export async function registerMusicAccounts(
     return { data: status(a) };
   });
   // The compatibility route receives only a checked result, never a credential or raw reply.
-  async function legacySource(owner: string, songId: string) {
+  async function legacySource(owner: string, songId: string, recheck: () => Promise<void>) {
     if (!source.configured) return `https://music.163.com/song/media/outer/url?id=${songId}.mp3`;
     let login;
     try {
@@ -300,6 +300,7 @@ export async function registerMusicAccounts(
       await invalidate(owner, login.revision);
       throw new ApiError(409, "COC_MUSIC_LOGIN_EXPIRED", "守密人的网易云登录已失效，请重新登录。");
     }
+    await recheck();
     if (login && !(await current(owner, login.revision)))
       throw new ApiError(409, "COC_MUSIC_ACCOUNT_CHANGED", "网易云登录已变化，请重新连接音源。");
     const entry = Array.isArray(result?.data)

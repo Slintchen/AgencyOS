@@ -6,6 +6,7 @@ import Fastify from "fastify";
 import { registerCocMusic } from "../apps/server/src/coc7/music.ts";
 import { createCoc7Push } from "../apps/server/src/coc7/push.ts";
 import { ApiError } from "../apps/server/src/platform/errors.ts";
+import { musicTestRegistration } from "../apps/server/test/fixtures/coc7-music.ts";
 
 const spec = JSON.parse(await readFile(new URL("../contracts/openapi-v1.json", import.meta.url)));
 const music = "/coc7/scenarios/{id}/music";
@@ -68,6 +69,7 @@ const packet = (name, payload) => 2 + bytes([name, payload]); // Socket.IO event
 
 try {
   await registerCocMusic(app, storage, {
+    register: musicTestRegistration(storage),
     apiUrl: "https://provider.invalid",
     cookieKey: "",
     // A player may host a different table. This does not make them this table's keeper.

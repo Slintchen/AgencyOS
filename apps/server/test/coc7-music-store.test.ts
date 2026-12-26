@@ -3,7 +3,11 @@ import { createHash, randomUUID } from "node:crypto";
 import test from "node:test";
 import type { Db } from "mongodb";
 import { cocMusicStore, legacyMusicDigest, musicCommand } from "../src/coc7/music-store.js";
-import { createMusicControls, type MusicAdapter } from "../src/platform/music/service.js";
+import {
+  createMusicControls,
+  legacyMusicContext,
+  type MusicAdapter,
+} from "../src/platform/music/service.js";
 import { moduleStorage } from "../src/platform/storage.js";
 import { host, musicDatabase, testMusicStore } from "./fixtures/music-store.js";
 
@@ -16,6 +20,34 @@ const adapter = (db: Db): MusicAdapter => ({
   legacyDigest: legacyMusicDigest,
 });
 testMusicStore("coc7", adapter);
+
+test("music: one registration for the bundled instance only; disabled or replaced modules fail closed", async (t) => {
+  const db = await musicDatabase(t);
+  const owner = { id: "coc7" },
+    replacement = { ...owner };
+  let current: typeof owner | undefined = owner;
+  const context = legacyMusicContext(
+    owner,
+    () => current,
+    async (id) => ({
+      module: owner.id,
+      table: { id, module: owner.id, status: "active", hostIds: [host.id] },
+      of: () => ({ host: true, member: false }),
+    }),
+  );
+  assert.equal(context(replacement).legacyMusic, undefined);
+  const register = context(owner).legacyMusic!;
+  const music = register(adapter(db));
+  assert.throws(() => register(adapter(db)), { reason: "unavailable" });
+  current = replacement;
+  await assert.rejects(music.read(randomUUID(), host), { reason: "unavailable" });
+  current = undefined;
+  await assert.rejects(
+    music.control(randomUUID(), host, () => assert.fail("no parse when down")),
+    { reason: "unavailable" },
+  );
+  assert.deepEqual(await db.listCollections().toArray(), []);
+});
 
 test("CoC7 music: legacy receipts and anchors survive an in-place write; no platform copy", async (t) => {
   const db = await musicDatabase(t);

@@ -41,10 +41,13 @@ test("CoC7 music: catalog is public metadata only; no raw account or upstream me
   assert.deepEqual(Object.keys(source.catalog).sort(), ["describe", "parse"]);
   const ref = source.catalog.parse("123")!;
   assert.deepEqual(await source.catalog.describe(ref), { title: "fixture" });
-  await assert.rejects(source.legacySource("fixture", ref.ref), {
-    code: "COC_MUSIC_UNAVAILABLE",
-    status: 503,
-  });
+  await assert.rejects(
+    source.legacySource("fixture", ref.ref, async () => {}),
+    {
+      code: "COC_MUSIC_UNAVAILABLE",
+      status: 503,
+    },
+  );
   assert.deepEqual(requests, ["/song/detail", "/song/url/v1"]);
 });
 
@@ -62,9 +65,12 @@ test("CoC7 music: temporary failure preserves manual controls and returns no ups
   assert.deepEqual(await source.catalog.describe(source.catalog.parse("123")!), {
     title: "网易云歌曲 123",
   });
-  await assert.rejects(source.legacySource("fixture", "123"), {
-    status: 503,
-    code: "COC_MUSIC_PROVIDER",
-    message: "音乐服务暂时不可用，请稍后重试。",
-  });
+  await assert.rejects(
+    source.legacySource("fixture", "123", async () => {}),
+    {
+      status: 503,
+      code: "COC_MUSIC_PROVIDER",
+      message: "音乐服务暂时不可用，请稍后重试。",
+    },
+  );
 });
