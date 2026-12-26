@@ -22,6 +22,7 @@ import { jailSetup, type TacticalSetup } from "../tactical-map/setup";
 import { readMapSource } from "../tactical-map/projectFile";
 import { putResource, type MapEdit } from "./mapEdits";
 import { downloadProject } from "./MapWorkspace";
+import { AdaptationEditor } from "./AdaptationEditor";
 import cell from "./cell.svg";
 import type { Chapter, Draft } from "./local";
 import { setResourceLink, validRequirement } from "./resources";
@@ -374,6 +375,7 @@ export function ResourceEditor({
   const [setup, setSetup] = useState(resource?.setup);
   const [mapUse, setMapUse] = useState<MapEdit["use"]>(resource?.mapUse ?? "reference");
   const [detail, setDetail] = useState(resource?.detail ?? "");
+  const [adaptations, setAdaptations] = useState(resource?.adaptations);
   const [dependencies, setDependencies] = useState(resource?.requires?.join("\n") ?? "");
   const alive = useRef(false);
   useEffect(() => {
@@ -414,6 +416,7 @@ export function ResourceEditor({
       throw Error("最多填写 64 项必需依赖，每项不超过 256 个字符。");
     if (new Set(requires).size !== requires.length)
       throw Error("必需依赖中有重复项，请删除后再保存。");
+    if (adaptations?.length && kind !== "人物") throw Error("请先处理人物的规则适配再切换类型。");
     const item: Resource = {
       id: resource?.id ?? crypto.randomUUID(),
       name: name.trim() || fallback,
@@ -423,6 +426,7 @@ export function ResourceEditor({
       ...(resource?.mapSource && { mapSource: resource.mapSource, mapUse }),
       ...(image && { image }),
       ...(requires.length && { requires }),
+      ...(adaptations?.length && { adaptations }),
     };
     if (!item.name || item.name.length > 256) throw Error("请填写不超过 256 个字符的资源名称。");
     return item;
@@ -495,7 +499,7 @@ export function ResourceEditor({
               aria-label="资源类型"
               name="kind"
               value={kind}
-              disabled={!!setup || !!resource?.mapSource}
+              disabled={!!setup || !!resource?.mapSource || !!adaptations?.length}
               onChange={(e) => setKind(e.target.value as Resource["kind"])}
             >
               {kinds.map((k) => (
@@ -558,6 +562,21 @@ export function ResourceEditor({
             </p>
           )}
         </div>
+        {kind === "人物" && (!!draft.rules.length || !!resource?.adaptations?.length) && (
+          <div>
+            <AdaptationEditor
+              scope="people"
+              name={name.trim() || "新人物"}
+              rules={draft.rules}
+              value={adaptations}
+              change={setAdaptations}
+            />
+            {adaptations !== resource?.adaptations && (
+              <p role="status">适配改动已暂存，保存人物后会同步到所有引用章节。</p>
+            )}
+            {!!adaptations?.length && <p>如需切换资源类型，请先逐版确认删除人物适配。</p>}
+          </div>
+        )}
         {kind === "地图" && (
           <SetupFields
             setup={setup}
@@ -627,6 +646,11 @@ export function ResourceEditor({
             className="destructive"
             disabled={busy}
             onClick={() => {
+              if (
+                adaptations !== resource.adaptations &&
+                !confirm("解除本章关联会放弃未保存的适配改动，资源库中的原件不变。继续？")
+              )
+                return;
               update({
                 ...draft,
                 chapters: replaceChapter(draft, setResourceLink(chapter, resource.id, false)),
@@ -643,7 +667,10 @@ export function ResourceEditor({
             className="destructive"
             disabled={busy}
             onClick={() => {
-              if (!confirm(`从本机工程删除「${resource.name}」及其附图和地图？此操作无法撤销。`))
+              const extra = resource.adaptations?.length
+                ? `附图及全部 ${resource.adaptations.length} 版适配（含已解除标记的数据）`
+                : "附图和地图";
+              if (!confirm(`从本机工程删除「${resource.name}」及其${extra}？此操作无法撤销。`))
                 return;
               update({ ...draft, library: draft.library.filter((r) => r !== resource) });
               close();

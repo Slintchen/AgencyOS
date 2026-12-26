@@ -87,7 +87,7 @@ def edit_rules(page):
     expect(panel.get_by_label("主规则").last).to_be_checked()
     expect(panel.get_by_label("作者")).to_have_value("离线作者")
     assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
-    button(panel, "删除规则 2").click()
+    button(panel, "移除规则标记 2").click()
     expect(panel.get_by_label("主规则")).to_be_checked()
     button(panel, "取消").click()
     page.set_viewport_size({"width": 1366, "height": 860})

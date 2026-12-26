@@ -79,16 +79,24 @@ export function importStudioFile(name: string, text: string): Draft {
   if (!/\.(md|txt)$/i.test(name)) throw Error("请选择 .json 剧本工程或 .md、.txt 正文文件。");
   return { ...draft(), title: name.replace(/\.[^.]+$/, ""), chapters: importMarkdown(text) };
 }
-// Plain text exchanges use a section per block. Unknown headers stop import instead of exposing notes.
+// An opaque marker keeps the private data in the project, never in a Markdown exchange.
+const marker = (id: string) => encodeURIComponent(JSON.stringify(id));
 export function toSource(blocks: Block[]) {
   return blocks
-    .map((b) => `<!-- AgencyOS ${b.kind}${b.target ? " " + b.target : ""} -->\n${b.text}`)
+    .map((b) => {
+      const target = b.target ? " " + b.target : "";
+      const link = b.adaptations?.length ? " @" + marker(b.id) : "";
+      return `<!-- AgencyOS ${b.kind}${target}${link} -->\n${b.text}`;
+    })
     .join("\n\n");
 }
-export function fromSource(text: string, chapters: Chapter[]) {
+export function fromSource(text: string, chapters: Chapter[], original: Block[] = []): Block[] {
+  const retained = new Map(
+    original.filter((b) => b.adaptations?.length).map((b) => [marker(b.id), b]),
+  );
   const parts = text.replace(/\r\n/g, "\n").split(/\n\n(?=<!-- AgencyOS )/);
-  return parts.map((part) => {
-    const header = /^<!-- AgencyOS (\S+)(?: ([\w-]+))? -->\n/.exec(part);
+  const result = parts.map((part) => {
+    const header = /^<!-- AgencyOS (\S+)(?: ([\w-]+))?(?: @(\S+))? -->\n/.exec(part);
     if (
       !header ||
       !kinds.includes(header[1] as Kind) ||
@@ -96,8 +104,17 @@ export function fromSource(text: string, chapters: Chapter[]) {
       part.slice(header[0].length).includes("<!-- AgencyOS ")
     )
       throw Error("请保留每块的起始标记和块间空行，检查分支目标。");
-    return { ...block(header[1] as Kind, part.slice(header[0].length)), target: header[2] };
+    const content = part.slice(header[0].length);
+    const ref = header[3];
+    if (!ref) return { ...block(header[1] as Kind, content), target: header[2] };
+    const prior = retained.get(ref);
+    if (!prior || prior.kind !== header[1])
+      throw Error("适配标记重复、不属于本章或内容块类型已改变，请保留原始标记。");
+    retained.delete(ref);
+    return { ...prior, text: content, target: header[2] };
   });
+  if (retained.size) throw Error("缺少带规则适配的内容块。请恢复 @ 标记，或先在编辑器中确认删除。");
+  return result;
 }
 export function importMarkdown(text: string) {
   // Refuse JSON object prefixes (also inside arrays) even for truncated or renamed backups.
@@ -127,12 +144,7 @@ export function playerChapters(chapters: Chapter[], library: Resource[] = []) {
     return {
       id: chapter.id,
       title: chapter.title,
-      blocks: visible(chapter.blocks).map(({ id, kind, text, target }) => ({
-        id,
-        kind,
-        text,
-        ...(kind === "分支选择" && target ? { target } : {}),
-      })),
+      blocks: visible(chapter.blocks).map(({ id, kind, text }) => ({ id, kind, text })),
       ...(disclosed.length ? { resources: disclosed } : {}),
     };
   });

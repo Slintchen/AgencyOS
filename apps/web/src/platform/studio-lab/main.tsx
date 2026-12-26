@@ -62,6 +62,8 @@ import {
   type Draft,
 } from "./local";
 import { resources as legacyResources, type Resource } from "./sample";
+import { ruleExample } from "./ruleExample";
+import { hasAdaptations } from "../../../../../packages/studio-core/adaptations.js";
 import "../base.css";
 import "../themes/agency-tokens.css";
 import "./studio.css";
@@ -345,7 +347,7 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
   }
   const close = () => open(undefined);
   function update(next: Draft) {
-    setDraft(next);
+    setDraft(next.formatVersion !== 4 && hasAdaptations(next) ? { ...next, formatVersion: 4 } : next);
   }
   function edit(patch: Partial<Chapter>) {
     update({
@@ -481,7 +483,7 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
             id,
             title: chapter.title.slice(0, 95) + " · 副本",
             publicResources: [],
-            blocks: chapter.blocks.map((b) => ({
+            blocks: structuredClone(chapter.blocks).map((b) => ({
               ...b,
               id: crypto.randomUUID(),
               target: b.target === chapter.id ? id : b.target,
@@ -504,7 +506,8 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
   function remove() {
     if (draft.chapters.some((c) => c !== chapter && c.blocks.some((b) => b.target === chapter.id)))
       return alert("其他章节仍有分支指向本章，请先调整目标。");
-    if (!confirm(`删除「${chapter.title}」及其笔记？其他章节和资源不受影响。`)) return;
+    const note = chapter.blocks.some((b) => b.adaptations?.length) ? "、全部规则适配" : "";
+    if (!confirm(`删除「${chapter.title}」及其笔记${note}？其他章节和资源不受影响。`)) return;
     const chapters = draft.chapters.filter((c) => c.id !== chapter.id);
     update({ ...draft, chapters });
     select(Math.min(index, chapters.length - 1));
@@ -513,7 +516,15 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
     return (
       <div className="agency-workspace studio" data-platform-theme={isDark ? "dark" : "light"}>
         <Modal side="preview" title="玩家预览" close={close}>
-          <Player first={index} chapters={playerChapters(draft.chapters, draft.library)} />
+          <Player
+            first={index}
+            chapters={playerChapters(draft.chapters, draft.library)}
+            resolveChoice={(chapterId, blockId) => {
+              const source = draft.chapters.find((c) => c.id === chapterId);
+              const choice = source?.blocks.find((b) => b.id === blockId && b.kind === "分支选择");
+              return choice?.target ? draft.chapters.findIndex((c) => c.id === choice.target) : -1;
+            }}
+          />
         </Modal>
       </div>
     );
@@ -778,6 +789,7 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
                   key={chapter.id}
                   chapter={chapter}
                   chapters={draft.chapters}
+                  rules={draft.rules}
                   change={(blocks) => edit({ blocks })}
                 />
                 <footer>
@@ -838,6 +850,7 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
                   blocks: fromSource(
                     String(new FormData(e.currentTarget).get("text")),
                     draft.chapters,
+                    chapter.blocks,
                   ),
                 });
                 close();
@@ -848,6 +861,8 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
           >
             <p>
               保留每块的标记。此文本含主持秘密，请仅与合作作者交换。点击「应用到本章」后才写入草稿。
+              {chapter.blocks.some((b) => b.adaptations?.length) &&
+                "含 @ 的标记关联本机规则适配，调序时请整块移动。此文本不含适配值。"}
             </p>
             <button
               type="button"
@@ -873,7 +888,7 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
                   if (!file || !field) return;
                   try {
                     const text = await file.text();
-                    fromSource(text, draft.chapters);
+                    fromSource(text, draft.chapters, chapter.blocks);
                     field.value = text;
                   } catch (err) {
                     report(err);
@@ -933,7 +948,7 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
             ) : (
               <p>
                 复制剧本信息、规则标记、全部 {draft.chapters.length}{" "}
-                章、主持笔记和本地资源。副本与原稿可分别修改。
+                章、主持笔记、规则适配（含已解除标记的内容）和本地资源。副本与原稿可分别修改。
               </p>
             )}
             {bookError && (
@@ -981,6 +996,9 @@ function Studio({ initial, replace }: { initial: Saved; replace: (s: Saved) => v
                 复制当前剧本
               </button>
             </div>
+            <button className="outline" disabled={switching} onClick={() => void openProject(ruleExample())}>
+              新建多规则示例 · 铁门与看守
+            </button>
             <p>切换前会在本机保存当前工程。清除站点数据前请先导出完整工程。</p>
             <div className="project-heading">
               <h3>最近保存</h3>

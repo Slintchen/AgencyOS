@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ArrowUp, ArrowDown, Trash2, LockKeyhole, Eye, Plus } from "lucide-react";
+import { AdaptationEditor } from "./AdaptationEditor";
 import {
   block,
   kinds,
@@ -10,6 +11,7 @@ import {
   type Chapter,
   type PlayerChapter,
   type Kind,
+  type RuleTag,
 } from "./local";
 export function Render({ text }: { text: string }) {
   return (
@@ -34,7 +36,15 @@ export function Render({ text }: { text: string }) {
     </div>
   );
 }
-export function Player({ first, chapters }: { first: number; chapters: PlayerChapter[] }) {
+export function Player({
+  first,
+  chapters,
+  resolveChoice,
+}: {
+  first: number;
+  chapters: PlayerChapter[];
+  resolveChoice: (chapterId: string, blockId: string) => number;
+}) {
   const [current, go] = useState(chapters[first]);
   return (
     <article>
@@ -42,7 +52,7 @@ export function Player({ first, chapters }: { first: number; chapters: PlayerCha
       {!current.blocks.length && !current.resources?.length && <p>本章暂无公开内容。</p>}
       {current.blocks.map((b) => {
         if (b.kind === "分支选择") {
-          const next = chapters.find((c) => c.id === b.target);
+          const next = chapters[resolveChoice(current.id, b.id)];
           return next ? (
             <button
               key={b.id}
@@ -110,10 +120,12 @@ export function Text({
 export function Blocks({
   chapter,
   chapters,
+  rules,
   change,
 }: {
   chapter: Chapter;
   chapters: Chapter[];
+  rules: RuleTag[];
   change: (blocks: Block[]) => void;
 }) {
   const [kind, setKind] = useState<Kind>("公开描述");
@@ -158,7 +170,11 @@ export function Blocks({
                     title="删除内容块"
                     disabled={rows.length === 1}
                     onClick={() => {
-                      if (!b.text || confirm("删除此内容块？")) change(rows.filter((r) => r !== b));
+                      const count = b.adaptations?.length;
+                      const prompt = count
+                        ? `删除此内容块及其全部 ${count} 版规则适配（包括已解除标记的数据）？此操作无法撤销。`
+                        : "删除此内容块？";
+                      if ((!count && !b.text) || confirm(prompt)) change(rows.filter((r) => r !== b));
                     }}
                   >
                     <Trash2 />
@@ -184,6 +200,15 @@ export function Blocks({
               <Render text={b.text} />
             ) : (
               <Text name={b.kind} value={b.text} change={(text) => patch(b, { text })} />
+            )}
+            {!preview && (
+              <AdaptationEditor
+                scope="blocks"
+                name={`第 ${i + 1} 块 · ${b.kind}`}
+                rules={rules}
+                value={b.adaptations}
+                change={(adaptations) => patch(b, { adaptations })}
+              />
             )}
           </div>
         );

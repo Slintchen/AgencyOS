@@ -1,0 +1,107 @@
+.studio .adapt-open {
+  width: fit-content;
+  max-width: 100%;
+  gap: 5px;
+  min-height: 34px;
+  color: var(--os-navy);
+  font-size: 13px;
+  text-align: left;
+}
+.writing .adapt-open {
+  margin-top: 6px;
+}
+.adapt-open svg,
+.adapt-choices svg {
+  width: 15px;
+}
+.studio .adapt-dialog {
+  width: min(540px, 94vw);
+  padding: clamp(14px, 3vw, 22px);
+  overscroll-behavior: contain;
+  font-size: 14px;
+}
+.adapt-dialog p {
+  margin: 0;
+  color: var(--os-muted);
+  font-size: 13px;
+}
+.adapt-choices,
+.adapt-version,
+.adapt-fields,
+.adapt-fields label,
+.adapt-readonly {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.adapt-choices,
+.adapt-version {
+  margin-top: 16px;
+}
+.adapt-choices button {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--os-line);
+  text-align: left;
+}
+.adapt-choices span:last-of-type {
+  margin-left: auto;
+  flex: none;
+  font-size: 13px;
+  color: var(--os-navy);
+}
+.adapt-dialog strong,
+.adapt-dialog span {
+  min-width: 0;
+}
+.adapt-fields label {
+  gap: 5px;
+  font-weight: 600;
+}
+.studio .adapt-fields :is(input, select, textarea) {
+  border: 1px solid var(--os-line);
+  padding: 8px;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.studio .adapt-fields textarea {
+  min-height: 2.7em;
+  max-height: 30dvh;
+  resize: vertical;
+  overflow-y: auto;
+}
+.adapt-fields :is(select, textarea):focus-visible {
+  outline: 2px solid var(--os-red);
+  outline-offset: 2px;
+}
+.studio .adapt-fields .primary {
+  margin-top: 4px;
+}
+.adapt-fields [role="alert"] {
+  color: var(--os-red);
+}
+.adapt-readonly {
+  padding: 10px;
+  background: var(--wash);
+  margin: 0;
+}
+.adapt-readonly dt {
+  font-weight: 600;
+}
+.adapt-readonly dd {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+.adapt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 12px;
+  margin-top: 14px;
+  border-top: 1px solid var(--os-line);
+}
+.adapt-actions .destructive {
+  margin-right: auto;
+}
