@@ -22,6 +22,17 @@ Format 2 adds `formatVersion: 2`, `info` and `rules` to full project JSON. The f
 2. New links are host-only. Check 本章玩家可见 only if players may read the ID, name, type and **entire description** here. Put secrets in host notes. Unlinking and relinking resets visibility to private. Check the player preview in each chapter. In a new copy of 雾港来信, chapters one and three reuse the guard, but the brass key is public only in chapter three.
 3. For maps, 本章玩家可见 also exposes only those text fields, not the editable map, table setup or illustration. Public Markdown excludes map projects. This visibility setting does not decide whether a release includes a table setup.
 
+## Make a player handout or GM manuscript
+
+Open 工程 and choose 文档出版 under 导入与导出. The default is a **player handout for the current chapter only**. Switching audiences resets the selection to that chapter. Check additional chapters as needed; they appear in manuscript order. For a multi-chapter handout, 全选章节 (select all) requires 确认全选 (confirm). Select at least one chapter and check 文档预览 before exporting. If there’s no preview, check the selection and resource permissions.
+
+- **Player handout (玩家讲义).** Includes only the selected chapter titles, public descriptions, dialogue, choice text and the names and descriptions of resources linked and marked 本章玩家可见 in each chapter. It omits project details, GM notes, staging cues, branch destinations and internal IDs. The handout uses a generic title, but **chapter titles are public**. Check for spoilers before sharing: secrets, URLs or IDs you type into titles or public fields remain as literal text.
+- **GM manuscript (主持稿). Never give this to players.** It opens with a confidentiality warning. Even a single chapter includes project details, rules, the outline and appendix, plus the chapter’s GM notes, staging cues, branch destinations and linked resource catalog. Selecting every chapter also includes unlinked resources.
+
+Choose 导出 Markdown or 导出 Word to download an editable `.md` or `.docx` file. For PDF, use 打印 / 另存 PDF rather than printing the editor page. In the browser’s print dialog, select A4 and Save as PDF. Turn off headers and footers and check the preview for a page title or URL.
+
+Once Studio loads, keep the page open to work offline. Export requires no sign-in and does not upload the manuscript. All three formats are text-only: they embed no images, editable maps or table setups and fetch no external links. These documents cannot restore a project. Export the full project JSON separately for backup.
+
 ## Make a map in a chapter
 
 1. In Web Studio, open 关联资源 → 新建本地资源, choose a map and fill in its name and description. Select 新建地图 to start from scratch or 导入地图工程 to read an `.agency-map.json` file. The editor fills the current page. Import leaves the file untouched. Reopen an editable map from its resource form or export it separately for the standalone editor or another manuscript. The copies do not sync.
@@ -90,6 +101,10 @@ Set `AGENCY_SCENARIO_STORE` to the root of a read-only checkout of `Slintchen/Ag
 - To use GitHub, [create an empty private repository](https://github.com/new). If the first write fails to initialize the branch, add a README. [Create a fine-grained token](https://github.com/settings/personal-access-tokens/new) with an expiry date, select only this repository, and grant Contents read and write with default Metadata access. In Profile or the sync panel, enter `owner/repository`, the token and a separate local passphrase of at least ten characters. Connect and save. The browser encrypts the token locally and requests GitHub directly. Unlock each time you open the panel. Configure the same repository on the next device to retrieve `AgencyOS/studio.json` and `AgencyOS/map.json`. The prototype limits each file to 32 MiB. Files are plaintext and Git history retains past versions. Keep the repository private. Removing a local connection neither revokes the token nor deletes files. Revoke exposed tokens on GitHub.
 
 In a regular Edge window, open the HTTPS site or local preview and use the address bar installation action. The workspace also displays an install button when the browser offers one. The standalone window still needs access to the site on startup.
+
+## Developer check: document export
+
+Run `npm run build --workspace @triangle-agency/web` at the repository root. With Python Playwright, Chromium and Python assertions enabled, run `node scripts/verify-studio-documents.mjs`. It briefly uses `127.0.0.1:5317` to check offline chapter selection, handout privacy and all three formats. No API, database or account is needed. Set `PYTHON` to select the interpreter. Optionally set `STUDIO_OFFICE_PYTHON` to an interpreter with `python-docx` and `pypdf` to edit and reopen Word files and cross-check PDFs.
 
 ## Developer check: two releases, three tables
 
