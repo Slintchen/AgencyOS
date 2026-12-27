@@ -166,6 +166,8 @@ export type Scenario = {
   _id: string;
   /** The keeper: its creator, or the grantee a "host this table" grant moved it to. */
   keeperId: string;
+  /** Private music authorization term. Absent until the first hand-over. */
+  musicHostTerm?: number;
   /** Who started the scenario. Older scenarios have none; their keeper started them. */
   createdBy?: string;
   /** Private, immutable binding with an independent per-investigation cursor. */
@@ -356,6 +358,7 @@ export async function registerCoc7(
     status: s.status === "completed" ? "ended" : s.status,
     ...(s.status === "completed" && { privateSeats: true }),
     hostIds: [s.keeperId],
+    musicHostTerm: s.musicHostTerm ?? 0,
     participantIds: (s.participants ?? []).map((p) => p.userId),
     version: s.version,
     playedIds: s.playedBy,
@@ -406,7 +409,7 @@ export async function registerCoc7(
             },
             {
               $set: { keeperId: user.id, keeperName: user.displayName, updatedAt: new Date() },
-              $inc: { version: 1 },
+              $inc: { version: 1, musicHostTerm: 1 },
             },
             { returnDocument: "after" },
           )) ?? (await scenarios.findOne({ _id: tableId }));

@@ -16,14 +16,18 @@ import type { TableAccess, TableService } from "./tables.js";
  */
 export type TableAudience = "table" | "secrets" | { users: readonly string[] };
 
+/** Platform events only. Do not expose this audience through the module SDK. */
+type ChannelAudience = TableAudience | "seats";
+
 export const tableRoom = (tableId: string) => `table:${tableId}`;
 
 /** A table's channel: its hosts and players; observers only where its module allows them. */
 export const admitted = (access: TableAccess, spectators: boolean) =>
   access.host || access.member || (spectators && access.viewer);
 
-export function receives(audience: TableAudience, access: TableAccess, userId: string) {
+export function receives(audience: ChannelAudience, access: TableAccess, userId: string) {
   if (audience === "table") return true;
+  if (audience === "seats") return access.host || access.member;
   if (audience === "secrets") return access.secrets;
   return audience.users.includes(userId);
 }
@@ -96,7 +100,7 @@ export function createTableChannel(
   async function deliver(
     module: string,
     tableId: string,
-    audience: TableAudience,
+    audience: ChannelAudience,
     event: string,
     payload: unknown,
   ) {
@@ -112,12 +116,33 @@ export function createTableChannel(
       );
       return;
     }
-    const spectators = options.spectators(module) ?? false;
+    const spectators = options.spectators(module);
+    if (
+      audience === "seats" &&
+      (!event.startsWith("table:") ||
+        spectators === undefined ||
+        seats.table.module !== module ||
+        seats.table.id !== tableId)
+    )
+      return;
+    if (event === "table:music") {
+      // A queued playing summary must not start audio after settlement. A stop is still useful.
+      const music = payload as { module?: unknown; tableId?: unknown; playing?: unknown } | null;
+      if (
+        audience !== "seats" ||
+        music?.module !== module ||
+        music.tableId !== tableId ||
+        typeof music.playing !== "boolean" ||
+        seats.table.status === "recruiting" ||
+        (music.playing && seats.table.status !== "active")
+      )
+        return;
+    }
     for (const socket of sockets) {
       const user = socket.data.user as AuthUser;
       const access = seats.of(user);
       // Someone who is no longer at the table (left, or lost a host grant's table) is dropped.
-      if (!admitted(access, spectators)) socket.leave(room);
+      if (!admitted(access, spectators ?? false)) socket.leave(room);
       else if (receives(audience, access, user.id)) socket.emit(event, payload);
     }
   }
@@ -126,7 +151,7 @@ export function createTableChannel(
   function emit(
     module: string,
     tableId: string,
-    audience: TableAudience,
+    audience: ChannelAudience,
     event: string,
     payload: unknown,
     onFailure: "log" | "throw" = "log",
