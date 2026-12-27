@@ -16,11 +16,11 @@ import { useAuth } from "../../Auth";
 import logo from "../../assets/run/logo.webp";
 import { completeProjectNotice, shelfProjectLimit, uploadShelfProject } from "../studio-lab/backup";
 import { prepareCover } from "./cover";
+import { displayCover, pruneStoreCovers } from "./storeCovers";
 import {
   checkSession,
   download,
   readBook,
-  readCover,
   shelfPath as path,
   slugPattern,
   submission,
@@ -37,7 +37,7 @@ type Panel = {
 const size = (v: number) =>
   v >= 1048576 ? `${+(v / 1048576).toFixed(2)} MiB` : v ? `${Math.ceil(v / 1024)} KiB` : "0 MiB";
 const message = (e: unknown) => (e instanceof Error ? e.message : "操作未完成，请稍后重试。");
-function Cover({ book }: { book: Book }) {
+function Cover({ book, viewer }: { book: Book; viewer?: string }) {
   const [url, setUrl] = useState("");
   const face = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -47,7 +47,7 @@ function Cover({ book }: { book: Book }) {
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
         observer.disconnect();
-        void readCover(book, controller.signal)
+        void displayCover(viewer, book, controller.signal)
           .then((png) => {
             if (png && !controller.signal.aborted) setUrl("data:image/png;base64," + png);
           })
@@ -60,7 +60,7 @@ function Cover({ book }: { book: Book }) {
       observer.disconnect();
       controller.abort();
     };
-  }, [book]);
+  }, [book, viewer]);
   return (
     <span ref={face} className={"shelf-cover" + (url ? "" : " blank")}>
       <img
@@ -108,6 +108,7 @@ function Dialog({
 }
 function Collection({ personal = false }: { personal?: boolean }) {
   const { user, sessionGen } = useAuth();
+  const viewer = personal ? undefined : user?.id;
   const [data, set] = useState<Shelf>();
   const [panel, show] = useState<Panel>();
   const [busy, work] = useState(false);
@@ -138,6 +139,7 @@ function Collection({ personal = false }: { personal?: boolean }) {
       .then((r) => {
         if (!controller.signal.aborted && isCurrentSession(sessionGen)) {
           setLoadError("");
+          if (viewer) void pruneStoreCovers(viewer, r.items).catch(() => {});
           // Unchanged covers can be large. Preserve their objects across polls.
           set((previous) => {
             if (!previous || personal) return r;
@@ -146,7 +148,11 @@ function Collection({ personal = false }: { personal?: boolean }) {
               ...r,
               items: r.items.map((b) => {
                 const old = byId.get(b.id);
-                return old && b.repository && old.repository?.revision === b.repository.revision
+                return old &&
+                  old.source === b.source &&
+                  (b.repository
+                    ? old.repository?.revision === b.repository.revision
+                    : old.updatedAt === b.updatedAt && old.hasCover === b.hasCover)
                   ? old
                   : b;
               }),
@@ -158,7 +164,7 @@ function Collection({ personal = false }: { personal?: boolean }) {
         if (!controller.signal.aborted && isCurrentSession(sessionGen)) setLoadError(message(e));
       });
     return () => controller.abort();
-  }, [personal, version, sessionGen]);
+  }, [personal, version, sessionGen, viewer]);
   const selected = panel?.book;
   const close = () => {
     show(undefined);
@@ -353,7 +359,7 @@ function Collection({ personal = false }: { personal?: boolean }) {
             {items.map((b) => (
               <article className="shelf-item" key={b.id + (b.repository?.revision ?? b.updatedAt)}>
                 <button className="book-face" onClick={() => open("剧本详情", b)}>
-                  <Cover book={b} />
+                  <Cover book={b} viewer={viewer} />
                   <strong title={b.title}>{b.title}</strong>
                 </button>
                 <small title={personal ? undefined : b.publication?.author}>
@@ -410,7 +416,7 @@ function Collection({ personal = false }: { personal?: boolean }) {
           {panel.action === "剧本详情" && selected ? (
             <>
               <div className="shelf-info">
-                <Cover book={selected} />
+                <Cover book={selected} viewer={viewer} />
                 <div>
                   <h3>{selected.title}</h3>
                   <small>

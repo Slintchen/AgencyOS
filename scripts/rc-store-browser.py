@@ -1,4 +1,5 @@
 """One complete short story through the built Web app. See verify-studio.mjs --rc-store."""
+import base64
 import json
 import os
 import re
@@ -29,7 +30,8 @@ def api(page, path, body=None, method='GET', status=200):
 
 
 def account(browser, errors, name=None, login=None):
-    page = browser.new_page(locale='zh-CN', viewport={'width': 1366, 'height': 850})
+    context = browser.new_context(locale='zh-CN', viewport={'width': 1366, 'height': 850})
+    page = context.new_page()
     page.set_default_timeout(12000)
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto(ORIGIN + '/api/v1/protocol')
@@ -145,6 +147,76 @@ def check_store_grid(host, root):
     print('PASS five-minute refresh, preserved search/detail, equal card positions and full detail at 320/768/1531')
 
 
+def check_cover_cache(host, folder, author, community):
+    def picture(color):
+        return base64.b64decode(host.evaluate('''color => {
+            const c = document.createElement('canvas'); c.width=300; c.height=400;
+            const ctx=c.getContext('2d'); ctx.fillStyle=color; ctx.fillRect(0,0,300,400);
+            return c.toDataURL().split(',')[1];
+        }''', color))
+
+    cover = folder / 'cover.png'
+    cover.write_bytes(picture('red'))
+    loads = []
+
+    def record(response):
+        if re.search(r'/bookshelf/[^/]+/cover(?:\?|$)', response.url):
+            loads.append(response)
+
+    def visit(color, page=host):
+        page.goto(ORIGIN + '/workspace/store')
+        page.wait_for_function('''red => [...document.querySelectorAll('.shelf-item img')].some(img => {
+            if (!img.complete || img.naturalWidth !== 300) return false;
+            const ctx=document.createElement('canvas').getContext('2d'); ctx.drawImage(img,0,0);
+            return ctx.getImageData(0,0,1,1).data[0] === red;
+        })''', arg=color)
+
+    host.on('response', record)
+    visit(255)
+    assert len(loads) == 1
+    first = len(loads[0].body())
+    visit(255)
+    print('Cover: first fetch', first, 'bytes; revisit', len(loads)-1, 'responses,',
+          sum(len(r.body()) for r in loads[1:]), 'body bytes')
+    assert len(loads) == 1, 'unchanged cover downloaded again'
+    button(host, '查看剧本').click()
+    dialog = host.locator('.book-shelf.store').get_by_role('dialog')
+    expect(dialog.get_by_alt_text('剧本封面')).to_be_visible()
+    assert len(loads) == 1, 'details downloaded the same cover'
+    button(dialog, '关闭').click()
+    cover.write_bytes(picture('blue'))
+    visit(0)
+    assert len(loads) == 2, 'replaced cover did not refresh exactly once'
+    # Same browser storage but a different signed-in reader, in an independent tab.
+    other = host.context.new_page()
+    other.goto(ORIGIN + '/api/v1/protocol')
+    auth = api(other, '/auth/register', {
+        'email': uuid4().hex + '@studio.test', 'displayName': '新读者', 'password': uuid4().hex,
+    }, 'POST', 201)
+    other.evaluate("token => sessionStorage.setItem('triangle.agency.session',token)", auth['token'])
+    other.on('response', record)
+    visit(0, other)
+    assert len(loads) == 3, 'another reader reused the first reader’s cache'
+    other.add_init_script("Object.defineProperty(window, 'caches', {value: undefined})")
+    visit(0, other)
+    assert len(loads) == 4, 'blocked storage should fall back to the network'
+    other.close()
+    cover.unlink()
+    api(author, community + '/cover', {'cover': base64.b64encode(picture('red')).decode()}, 'PUT')
+    api(author, community + '/sharing', {'shared': True, 'author': '雾港剧社', 'license': 'CC0',
+        'summary': '本站封面', 'consent': True, 'completed': True}, 'PUT')
+    visit(255)
+    visit(255)
+    assert len(loads) == 5, 'site share was not cached'
+    api(author, community + '/sharing', {'shared': False}, 'PUT')
+    host.goto(ORIGIN + '/workspace/store')
+    expect(host.locator('.shelf-item')).to_have_count(1)
+    expect(host.get_by_alt_text('AgencyOS 默认封面')).to_be_visible()
+    assert len(loads) == 5
+    host.remove_listener('response', record)
+    print('PASS store and detail reuse, replaced PNG, account isolation, blocked storage, site share and withdrawal')
+
+
 def store_run(gm, author, host, root):
     api(gm, '/admin/cloud-storage', {'enabled': True}, 'PUT')
     assert api(author, '/bookshelf')['limitBytes'] == 50 * 1024 ** 2
@@ -157,6 +229,7 @@ def store_run(gm, author, host, root):
     old['info']['version'] = '1.0'
     slug, community = submit(author, old, root)
     api(host, community, status=404)
+    check_cover_cache(host, root / slug, author, community)
     first, = api(host, '/scenario-store')['items']
     assert first['repository']['slug'] == slug and first['source'] == 'repository'
     book = '/bookshelf/' + first['id']
