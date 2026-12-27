@@ -8,6 +8,7 @@ import { MongoClient } from "mongodb";
 import { buildApp } from "../src/app.js";
 import { coc7Module } from "../src/coc7/module.js";
 import { statKeys } from "../src/coc7/rules.js";
+import { packageModule } from "../src/platform/module-packages.js";
 import { moduleStorage, ownsCollection, platformCollections } from "../src/platform/storage.js";
 import {
   createModuleRegistry,
@@ -68,6 +69,8 @@ test("ctx.storage：模块只能用自己 id 加大写名字的集合", async (t
   // Platform names that would pass for a module's are refused by name.
   assert.throws(() => moduleStorage(db, { id: "dice" }).collection("diceRolls"));
   assert.throws(() => moduleStorage(db, { id: "host" }).collection("hostGrants"));
+  for (const name of ["tableMusicStates", "tableMusicEpochs"])
+    assert.throws(() => moduleStorage(db, { id: "table" }).collection(name));
   assert.equal(
     moduleStorage(db, { id: "dice" }).collection("diceTables").collectionName,
     "diceTables",
@@ -127,6 +130,36 @@ test("SDK 版本：同一 minor 内向下兼容，模块需要的补丁版本更
   if (major === 0 && minor > 0) assert.equal(accepts(`0.${minor - 1}.0`), false);
   // CoC7's declared minimum SDK is accepted by this server (higher versions remain rejected above).
   assert.equal(accepts(coc7Module.sdk), true);
+  const music = (sdk: string, enabled: boolean) => ({
+    ...manifest(sdk),
+    tables: { openHosting: false, features: { music: enabled } },
+  });
+  assert.doesNotThrow(() => createModuleRegistry([music("0.3.13", false)]));
+  assert.throws(() => createModuleRegistry([music("0.3.13", true)]), /SDK 0\.3\.14/);
+  assert.doesNotThrow(() => createModuleRegistry([music("0.3.14", true)]));
+  const packaged = (sdk: string, music: unknown) =>
+    packageModule(
+      JSON.stringify({
+        format: 1,
+        id: "example",
+        name: "Example",
+        version: "1.0.0",
+        sdk,
+        tables: { generic: {}, features: { music } },
+        dice: { freeRolls: false },
+      }),
+    );
+  assert.throws(() => packaged(sdkVersion, "true"), { code: "PACKAGE_MANIFEST" });
+  assert.throws(() => createModuleRegistry([packaged("0.3.13", true)]), /SDK 0\.3\.14/);
+  assert.doesNotThrow(() => createModuleRegistry([packaged(sdkVersion, true)]));
+  assert.throws(
+    () => createModuleRegistry([{ ...manifest(sdkVersion), capabilities: ["tables.music-v1"] }]),
+    /declared twice/,
+  );
+  assert.throws(
+    () => createModuleRegistry([{ ...manifest(sdkVersion), routePrefixes: ["/me/music"] }]),
+    /overlaps/,
+  );
 });
 
 test("CoC7 只用清单声明的上下文：不碰 ctx.db，全部集合都经 ctx.storage", async (t) => {

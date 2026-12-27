@@ -18,6 +18,7 @@ export const platformRoutePrefixes = [
   "/announcements",
   "/notifications",
   "/offline",
+  "/me/music",
   "/modules",
   "/tables",
   "/scenario-studio",
@@ -250,6 +251,11 @@ export function createModuleRegistry(
         "MODULE_SDK_UNSUPPORTED",
         `Module ${m.id} needs SDK ${m.sdk}; this server has ${sdkVersion}`,
       );
+    if (m.tables.features?.music && version(m.sdk)[2] < 14)
+      throw new ModuleRefused(
+        "MODULE_SDK_UNSUPPORTED",
+        `Module ${m.id} must declare SDK 0.3.14 or later for tables.features.music`,
+      );
     try {
       version(m.version);
     } catch (error) {
@@ -289,7 +295,11 @@ export function createModuleRegistry(
     }
     const declared = new Set<string>();
     for (const capability of m.capabilities) {
-      if (capabilities.has(capability) || declared.has(capability))
+      if (
+        capability === "tables.music-v1" ||
+        capabilities.has(capability) ||
+        declared.has(capability)
+      )
         throw new ModuleRefused(
           "MODULE_CONFLICT",
           `Capability ${capability} is declared twice (module ${m.id})`,

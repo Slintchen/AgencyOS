@@ -30,6 +30,7 @@ export const platformCollections: ReadonlySet<string> = new Set([
   "tableLaunches",
   "tableMessages",
   "tableMusicStates",
+  "tableMusicEpochs",
   "diceBridgeBots",
   "diceBridgeIdentities",
   "diceBridgeBindings",

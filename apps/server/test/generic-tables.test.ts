@@ -6,6 +6,7 @@ import { io, type Socket } from "socket.io-client";
 import { buildApp, type AppOptions } from "../src/app.js";
 import { hashPassword } from "../src/platform/accounts.js";
 import { coc7Module } from "../src/coc7/module.js";
+import { resolveTableFeatures, tableFeaturesSchema } from "../src/sdk/table-features.js";
 import {
   ApiError,
   defineModule,
@@ -2050,6 +2051,17 @@ test(
   },
 );
 
+test("桌音乐声明：自管桌和通用桌都须显式开启，不继承通用组件的默认值", () => {
+  for (const generic of [undefined, {}]) {
+    assert.equal(resolveTableFeatures({ generic }).music, false);
+    for (const music of [false, true]) {
+      const features = tableFeaturesSchema.parse({ music });
+      assert.equal(resolveTableFeatures({ generic, features }).music, music);
+    }
+  }
+  assert.equal(tableFeaturesSchema.safeParse({ music: "true" }).success, false);
+});
+
 test("独立组件：自管桌复用聊天、规则书、线索板和 NPC 自律，通用桌可单独关闭", async (t) => {
   let own!: ModuleContext;
   let plain!: ModuleContext;
@@ -2093,7 +2105,7 @@ test("独立组件：自管桌复用聊天、规则书、线索板和 NPC 自律
       ...[
         { board: "false" },
         { unknown: true },
-        { music: true },
+        { music: "true" },
         { tacticalMap: "true" },
         null,
         [],

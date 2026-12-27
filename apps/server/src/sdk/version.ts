@@ -1,2 +1,2 @@
 /** The SDK version. A manifest names the version it was written against in `sdk`. */
-export const sdkVersion = "0.3.13";
+export const sdkVersion = "0.3.14";
