@@ -2,6 +2,11 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.58.0 — 2026-12-28 — Table music candidate
+
+- SDK `0.3.14` accepts explicit `tables.features.music`. Only opted-in test instances expose `tables.music-v1`: eight [HTTP operations and a seat-only summary event](client-development.md#table-music). No Web switch or production source is included.
+- CoC7 `1.24.0` shares its existing queue and operation receipts with the candidate. Sealed investigations now refuse source requests even on the old endpoint. See [compatibility](api-compatibility.md#1580).
+
 ## 1.56.0 — 2026-12-26 — CoC7 rule suggestions and recaps
 
 - CoC7 `1.23.0` adds `coc7.studio-suggestions-v1`: optional `adaptation.mapEffects` and [Keeper rulings](client-development.md#studio-suggestions) via `GET` and `POST /coc7/scenarios/{id}/studio/suggestions`. SDK `0.3.13` adds the optional [read-only map execution API](module-sdk.md#studio-executions).

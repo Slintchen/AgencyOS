@@ -91,7 +91,12 @@ import {
   type SceneChat,
 } from "./platform/scene-chat.js";
 import { createTableBoards, registerTableBoardRoutes } from "./platform/table-board.js";
-import { legacyMusicContext } from "./platform/music/service.js";
+import { registerTableMusic, omitMusicCandidate } from "./platform/music/http.js";
+import {
+  createTableMusic,
+  type MusicCandidate,
+  type TableMusic,
+} from "./platform/music/runtime.js";
 import { legacySheetCollection, migrateLegacySheets } from "./platform/sheet-migration.js";
 import {
   createSheetRouter,
@@ -140,6 +145,8 @@ export interface AppOptions extends ModuleOptions {
   sessionDays?: number;
   /** Test delivery transport. Production always uses TLS SMTP. */
   mailDelivery?: MailDelivery;
+  /** Only explicitly opted-in test instances advertise the M2 music operations. */
+  tableMusicCandidate?: MusicCandidate;
   /** The standalone server schedules an orderly rebuild after acknowledging an SDK install. */
   reloadApi?: () => void;
   /**
@@ -215,7 +222,8 @@ export async function buildApp(options: AppOptions = {}) {
   }
 }
 
-async function assembleApp(options: AppOptions, opened: Opened) {
+async function assembleApp({ tableMusicCandidate, ...options }: AppOptions, opened: Opened) {
+  const candidate = process.env.NODE_ENV === "test" ? tableMusicCandidate : undefined;
   const client = new MongoClient(
     options.mongoUri ?? process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/triangle_agency",
     { serverSelectionTimeoutMS: 5000 },
@@ -299,6 +307,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     registry.modules.every((m, i) => m === bundledModules[i])
       ? published
       : await contractFor(published, registry.modules);
+  if (!candidate) omitMusicCandidate(openapi);
   const app = Fastify({
     logger: options.logger ?? true,
     bodyLimit: 128 * 1024,
@@ -581,7 +590,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     }
   }
 
-  const protocol = protocolFor(registry.modules);
+  const protocol = protocolFor(registry.modules, !!candidate);
   const webFiles = (id: string) => (ready(id) ? sdk.webFiles(id, registry) : undefined);
   registerSdkWeb(app, webFiles);
   app.get("/api/v1/protocol", async () => {
@@ -708,6 +717,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     sheets?: SheetRouter;
     rulebooks?: TableRulebooks;
     scenes?: SceneChat;
+    music?: TableMusic;
   } = {};
   const dice = await createDiceService(db, {
     // A dice route touching a module that did not initialize answers like that module's routes.
@@ -727,6 +737,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   registerDiceRoutes(app, dice, () => late.scenes!);
   const tables = await createTableService(db, {
     ready,
+    musicChanged: async (id, module) => late.music?.changed(id, module),
     // Every table owner syncs a final projection, not just the generic lifecycle.
     ended: async (id, module) => {
       // Startup replays all historical projections. recoverOwn and the onReady rulebook
@@ -765,6 +776,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   app.get("/api/v1/modules", async () => ({
     data: moduleList(registry, {
       ready: started.ready,
+      musicCandidate: !!candidate,
       studio: studio.enabled,
       openHosting,
       policies: await policies.all(),
@@ -908,7 +920,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   late.scenes = scenes;
   registerSceneChatRoutes(app, scenes);
   const component =
-    (feature: "chat" | "rulebooks" | "board") =>
+    (feature: "chat" | "rulebooks" | "board" | "music") =>
     (id: string): "down" | "on" | "off" => {
       const module = registry.get(id);
       if (!module || !started.ready(module)) return "down";
@@ -964,6 +976,21 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     log: (err, message) => app.log.error({ err }, message),
   });
   registerTableBoardRoutes(app, boards);
+  const music = createTableMusic(db, {
+    tables,
+    owner: legacyMusicOwner,
+    running,
+    candidate,
+    available: component("music"),
+    async push(summary) {
+      pushed("table:music", summary);
+      await tableChannel.emit(summary.module, summary.tableId, "seats", "table:music", summary);
+    },
+    failed: () =>
+      app.log.warn("Table music reconciliation or notification failed; a later read will recheck"),
+  });
+  late.music = music;
+  if (candidate) registerTableMusic(app, music);
   // Each account's token catalog: the pawn looks it keeps for the tactical map.
   registerTokenLibraryRoutes(app, await createTokenLibrary(db));
   const notifyTactical = (module: string, tableId: string) =>
@@ -1082,15 +1109,17 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   };
   const realtimeFor = (module: AnyModule): ModuleContext["realtime"] => ({
     broadcast: (event, payload) => {
+      if (event === "table:music") throw new Error("Only the platform may publish table music");
       pushed(event, payload);
       io.emit(event, payload);
     },
     toRoom: (roomId, event, payload) => {
+      if (event === "table:music") throw new Error("Only the platform may publish table music");
       pushed(event, payload);
       io.to(roomOf(roomId)).emit(event, payload);
     },
     toTable: (tableId, audience, event, payload) => {
-      if (!event.startsWith(module.id + ":"))
+      if (event === "table:music" || !event.startsWith(module.id + ":"))
         throw new Error(
           `Module ${module.id} may push only events named ${module.id}:…, not ${event}`,
         );
@@ -1101,7 +1130,6 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   // A module gets the grant service's methods, never its collection: a module keeps its own data
   // in `ctx.storage` and reads the platform's only through services.
   const { collection: _grantRecords, ...moduleGrants } = grants;
-  const musicContext = legacyMusicContext(legacyMusicOwner, running, tables.seats);
   /** The most tables `ctx.tables.involving` lists and `ctx.tables.find` looks up at once. */
   const moduleTableLimit = 1000;
   // Every module starts at once. Its context fills in what its manifest declares; the dice and
@@ -1117,7 +1145,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
       app: started.appFor(module),
       storage,
       options,
-      ...musicContext(module),
+      ...music.context(module),
       ...(module.capabilities.includes(`${module.id}.scenario-studio-v1`)
         ? {
             studio: {
@@ -1253,6 +1281,7 @@ async function assembleApp(options: AppOptions, opened: Opened) {
   // Only now, with every module through its onReady hooks, do host grants reach module adapters:
   // a module that failed on the way is not running and is left out.
   await grants.reconcile((err, message) => app.log.error({ err }, message));
+  await music.recover(registry.modules.map((m) => m.id));
   await tableChat.recoverOwn();
   // Free rolls a stop left on generic tables are recorded (in the background, retried).
   for (const module of registry.modules)

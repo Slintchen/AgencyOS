@@ -86,6 +86,16 @@ test("CoC7 music: application wiring uses the same legacy record and projects on
   assert.equal((await read()).json().data.playing, false);
   assert.equal((await write()).json().data.playing, false);
   assert.ok(!app.hasRoute({ method: "GET", url: "/api/v1/tables/:id/music" }));
+  const get = async (path: string) =>
+    (await app.inject({ url: `/api/v1/${path}`, headers })).json();
+  assert.equal((await get("modules")).data.modules[0].tables.features.music, false);
+  assert.ok(!(await get("protocol")).data.capabilities.includes("tables.music-v1"));
+  const spec = await get("openapi.json");
+  assert.ok(spec.paths["/coc7/scenarios/{id}/music"]);
+  assert.ok(!Object.keys(spec.paths).some((path) => /^\/(tables\/\{id\}|me)\/music/.test(path)));
+  assert.equal(spec.components.schemas.TableMusicSummary, undefined);
+  assert.equal(spec["x-socket-io"].serverEvents["table:music"], undefined);
+  assert.equal(spec["x-socket-io"].tables.audiences.seats, undefined);
 });
 
 test("CoC7 music: lost seat, handover or removed track invalidates in-flight results; missing adapter never falls back", async (t) => {

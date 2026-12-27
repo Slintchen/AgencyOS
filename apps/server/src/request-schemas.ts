@@ -27,6 +27,7 @@ import {
   tacticalVariableDefinitionRequest,
 } from "./platform/tactical-events.js";
 import { tableBoardRequestSchemas } from "./platform/table-board.js";
+import { musicBindingSchema, musicCommandSchema } from "./platform/music/contract.js";
 import { sheetRequestSchemas } from "./platform/sheets.js";
 import { bundledModules } from "./modules.js";
 import type { ModuleContract } from "./sdk/index.js";
@@ -47,6 +48,8 @@ const platformRequestSchemas: Record<string, ZodType> = {
   ...tableRulebookRequestSchemas,
   ...tokenLibraryRequestSchemas,
   ...tableBoardRequestSchemas,
+  "PATCH /tables/{id}/music": musicCommandSchema,
+  "PATCH /tables/{id}/music/binding": musicBindingSchema,
   "POST /tables/{id}/tactical": tacticalRequest,
   "PUT /tables/{id}/tactical-setup": tacticalSetupRequest,
   "POST /tables/{id}/chapter-maps": chapterMapRequest,

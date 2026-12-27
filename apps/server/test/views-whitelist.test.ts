@@ -6,6 +6,8 @@ import { buildApp } from "../src/app.js";
 import diceChat from "../../../examples/modules/dice-chat/index.js";
 import { hashPassword } from "../src/platform/accounts.js";
 import { qualityIds } from "../src/ta/domain.js";
+import { data, fakeUrl, startCandidate } from "./fixtures/music-candidate.js";
+import { command } from "./fixtures/music-client.js";
 import ExcelJS from "exceljs";
 
 /** A CoC7 sheet in the layout the importer reads, without APP, occupation and Luck. */
@@ -163,6 +165,58 @@ const exempt: Record<string, string> = {
   "/themes/{id}/files/{name}": "a theme's file, read from its folder",
   "/coc7/scenarios/{id}/music/tracks/{trackId}/source": "asks the external music provider",
 };
+
+// Default instances deliberately omit the candidate routes, so exercise their GETs separately.
+test("music candidate: GET whitelists exclude private table, account and listener fields", async (t) => {
+  const { actor, db, investigation, mock } = await startCandidate(t);
+  const host = await actor("keeper");
+  const player = await actor("listener");
+  const id = await investigation(host.id, [player.id]);
+  const controls = host.at(id),
+    reader = player.at(id);
+  mock.connected.set(host.id, TOKEN);
+  mock.permitted.set(player.id, TOKEN);
+  data(await controls.command(command(0, "add", { input: "123", title: "fixture" })));
+  data(await controls.consent(command(1, "bind", { provider: "fixture" })));
+  data(await controls.command(command(2, "play")));
+  const records = (name: string) => db.collection<{ _id: string } & Record<string, unknown>>(name);
+  await records("coc7MusicAccounts").insertOne({
+    _id: host.id,
+    revision: TOKEN,
+    nickname: TOKEN,
+    encrypted: { data: TOKEN },
+  });
+  await records("coc7Music").updateOne(
+    { _id: id },
+    {
+      $set: { [TOKEN]: TOKEN, [`tracks.0.${TOKEN}`]: TOKEN, [`binding.${TOKEN}`]: TOKEN },
+    },
+  );
+  const current = data(await reader.read());
+  const old = `/coc7/scenarios/${id}/music`;
+  const legacy = data(await player.request("GET", old));
+  const source = data(await reader.source(current.currentId));
+  assert.equal(legacy.sourceRevision, current.sourceRevision);
+  assert.equal(source.sourceRevision, current.sourceRevision);
+  assert.equal(source.url, fakeUrl);
+  const views = [
+    current,
+    legacy,
+    data(await controls.queue()),
+    data(await controls.binding()),
+    data(await host.accounts()),
+    data(await player.accounts()),
+  ];
+  assert.ok(!JSON.stringify([...views, source]).includes(TOKEN));
+  assert.doesNotMatch(
+    JSON.stringify(views),
+    /audio\.invalid|_ops|hostTerm|moduleRevision|accountRevision/,
+  );
+  data(await controls.consent(command(3, "unbind")));
+  const revoked = data(await reader.read(3));
+  assert.notEqual(revoked.sourceRevision, current.sourceRevision);
+  assert.equal(data(await host.request("GET", old)).sourceRevision, revoked.sourceRevision);
+});
 
 test(
   "对外视图是字段白名单：存储里新增的字段不会出现在任何读取接口",

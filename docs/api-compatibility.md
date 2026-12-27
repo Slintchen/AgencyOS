@@ -2,7 +2,12 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.56.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.58.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.58.0
+
+- Minimum client contract: `1.0.0`. The bundled snapshot includes [table music](client-development.md#table-music) for testing. Ordinary servers omit its routes and event from live OpenAPI and do not advertise `tables.music-v1`. Check the live capability and module flag, not the version number.
+- CoC7 retains its six legacy operations, queue IDs, retry receipts and content-free `coc7:changed` notice. While active, the old endpoint can still resolve paused and non-current queue entries; the candidate table endpoint requires the current playing entry. **Sealed investigations reject legacy source requests with `409 COC_MUSIC_CLOSED`**. Discard cached links and stop playback. A candidate denial is not a reason to retry with a different person's login.
 
 ## 1.56.0
 

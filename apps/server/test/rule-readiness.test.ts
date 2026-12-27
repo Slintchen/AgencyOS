@@ -4,11 +4,14 @@ import { readFile } from "node:fs/promises";
 import test, { type TestContext } from "node:test";
 import { MongoClient } from "mongodb";
 import { buildApp, type AppOptions } from "../src/app.js";
+import { omitMusicCandidate } from "../src/platform/music/http.js";
 
 const mongoUri = process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017";
 const contract = JSON.parse(
   await readFile(new URL("../../../contracts/openapi-v1.json", import.meta.url), "utf8"),
 );
+// The static snapshot also describes the opt-in test candidate. These are default instances.
+omitMusicCandidate(contract);
 const registerBody = {
   displayName: "模块启动测试",
   email: "readiness@example.test",

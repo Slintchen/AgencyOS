@@ -2,7 +2,7 @@
 
 **English** | [简体中文](module-sdk.zh-CN.md)
 
-**Current SDK version**: `0.3.13` · **Public API contract**: `1.56.0` · [Documentation index](README.md)
+**Current SDK version**: `0.3.14` · **Public API contract**: `1.58.0` · [Documentation index](README.md)
 
 The AgencyOS Module SDK lets rules modules plug into the platform. The platform owns accounts, sessions, the generic table lifecycle, table chat, the roll log, table rulebooks, the shared clue board, host grants and realtime transport; a module owns its rules, character sheet semantics, check evaluation and custom routes.
 
@@ -40,7 +40,7 @@ export default defineModule<{ chat: ModuleChat }>({
   id: "my-rules",
   name: "My Rules Module",
   version: "0.1.0",
-  sdk: "0.3.13",
+  sdk: "0.3.14",
   routePrefixes: ["/my-rules"],
   capabilities: ["my-rules"],
   tables: {
@@ -131,7 +131,7 @@ Declare manifests with `defineModule(manifest)` to share the `Instance` returned
 | `id` | Yes | Stable unique identifier (lowercase letters, digits, `-`). Scopes tables, grants, dice records, rate-limit buckets and storage collection prefixes. |
 | `name` | Yes | Display name used in messages and default lobby cards. |
 | `version` | Yes | Module semver version (e.g. `"0.5.0"`). |
-| `sdk` | Yes | SDK version the module targets (currently `"0.3.13"`). See [Versioning & boundaries](#8-sdk-versioning-and-security-boundaries). |
+| `sdk` | Yes | SDK version the module targets (currently `"0.3.14"`). See [Versioning & boundaries](#8-sdk-versioning-and-security-boundaries). |
 | `studioRules` | No | [Edition-specific Studio fields](#studio-rules), paired with the module's `scenario-rules-v1` capability. |
 | `routePrefixes` | Yes | Prefixes under `/api/v1` owned by the module; third-party modules should use only `["/{id}"]`. Must not claim reserved platform prefixes. |
 | `capabilities` | Yes | Capability identifiers exposed by `GET /api/v1/protocol`; name them `{id}` or `{id}.…`. |
@@ -275,7 +275,8 @@ tables: {
 - `tables.tactical.exhaust: true` (SDK 0.3.6) allows hosts and events to use `manage` with `exhaust: true` in shared or ordered rounds. This spends only the token’s remaining movement for the round. It is independent of the downed override and never writes to a sheet. Omit the flag or set it to `false` to disallow this action.
 - `tables.tacticalEventAction` (SDK 0.3.5) receives a committed event step and a stable `idempotencyKey`. Deduplicate that key in the same durable write as the module's rule-state change. The handler owns adjudication and sheet writes, so event actions cannot bypass module rules. See [Tactical maps](tactical-map.md#table-events).
 - `sceneChat` (SDK 0.3.4) gives each scene, and each faction while players are in at least two, its own chat channel once the host turns it on. Modules with the tactical map and the platform chat take part by default; declare `false` to opt out. The platform handles `scene` and `faction` for its chat, free rolls and sheet actions. If a route of your module rolls or posts system messages, accept the SDK export `channelBody` in its body, check it with `ctx.tactical.scenes.tag(tableId, user, body)`, then run the work in `ctx.tactical.scenes.speakIn(tableId, fields, task)`; its rolls and system messages go to that channel. Modules with their own chat must declare `true` and apply `tag`, `reader` and `audiences`, plus the SDK exports `readerFilter`, `seesChannel`, `channelQuery`, `channelFilter` and `channelView`, to writes, reads and push. See the [CoC7 module](../apps/server/src/coc7/api.ts) for a full example.
-- Omit `music` or set it to `false`; CoC7 music is private to that module. Unknown keys, non-booleans or enabling a reserved component yield `MODULE_INVALID`. Clients check `state` and `tables.features` in `GET /modules`, not `generic`.
+- `music` defaults off for both table types. Setting `tables.features.music: true` requires SDK `0.3.14` or later, including in a declarative package. It is effective only on a [table music candidate](client-development.md#table-music). Modules cannot claim `tables.music-v1`, emit `table:music` or install a source through this flag. Unknown feature keys and non-booleans are invalid.
+- For a custom lifecycle, expose `musicHostTerm` in the authoritative projection, starting at `0`. Increment it in the same write that changes hosts, even when a previous host returns. Without a term the service refuses account binding. The platform manages the queue, receipts and source checks; never copy private accounts into the table.
 
 ---
 
@@ -399,14 +400,14 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 | `hashPassword` / `verifyPassword` | Salted `scrypt` password hashing matching platform account standards. |
 | `publicDoc(doc)` | Maps MongoDB `_id` to `id`; does not filter other fields. Build or project a safe response first. |
 | `facesOf(roll)` | Extracts raw die faces from a recorded dice roll for rules evaluation. |
-| `sdkVersion` | Current server SDK version constant (`"0.3.13"`). |
+| `sdkVersion` | Current server SDK version constant (`"0.3.14"`). |
 
 ---
 
 ## 8. SDK versioning and security boundaries
 
-- **Version compatibility**: before `1.0.0`, minor versions may introduce breaking changes. A server runs a module only when the major and minor versions match and the module's patch version is `<=` the server's. A `0.3.13` server accepts `0.3.12` and earlier `0.3.x` modules unchanged. A `0.3.12` server refuses modules declaring `0.3.13` with `MODULE_SDK_UNSUPPORTED`. See [sheet migration](sheet-migration.md) for upgrading from `0.2.x`.
-- **Reserved platform prefixes**: `/auth`, `/health`, `/protocol`, `/openapi.json`, `/grants`, `/dice`, `/mail`, `/announcements`, `/notifications`, `/offline`, `/modules`, `/tables` and `/sheets` belong to the platform and cannot be claimed by modules.
+- **Version compatibility**: before `1.0.0`, minor versions may introduce breaking changes. A server runs a module only when the major and minor versions match and the module's patch version is `<=` the server's. A `0.3.14` server accepts `0.3.13` and earlier `0.3.x` modules unchanged. A `0.3.13` server refuses modules declaring `0.3.14` with `MODULE_SDK_UNSUPPORTED`. See [sheet migration](sheet-migration.md) for upgrading from `0.2.x`.
+- **Reserved platform prefixes**: `/auth`, `/admin`, `/health`, `/protocol`, `/openapi.json`, `/grants`, `/dice`, `/mail`, `/announcements`, `/notifications`, `/offline`, `/me/music`, `/modules`, `/tables`, `/scenario-studio` and `/sheets` belong to the platform and cannot be claimed by modules.
 - **Porting from 0.2.x**: replace `ctx.tables.collection` and `ctx.grants.collection` with SDK service calls. Use `ctx.sheets` for module-owned sheets and review the migration and rollback guide before upgrading live data.
 - **Storage naming**: `ctx.storage` enforces `{id}CapitalizedName` for collections and GridFS buckets. Never target other collections via MongoDB aggregation stages (`$lookup`, `$out`, `$merge`).
 - **Upload validation**: routes accepting uploaded images should combine Fastify route `bodyLimit`, byte-size caps and binary magic-byte + structural checks using `detectImage(buffer)` (see the 5 MB template background validator in `examples/modules/dice-chat/index.ts`).
