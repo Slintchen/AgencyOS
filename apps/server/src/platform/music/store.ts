@@ -6,7 +6,9 @@ type Receipt = { operationId: string; digest: string };
 export type MusicStore = {
   read(tableId: string, operationId?: string): Promise<{ state: MusicState; receipt?: string }>;
   /** Commit exactly version - 1 → version, including the receipt, or change nothing. */
-  commit(next: MusicState, receipt: Receipt): Promise<boolean>;
+  commit(next: MusicState, receipt?: Receipt): Promise<boolean>;
+  /** Only active playback and consents need recovery. Never load full playlists in a sweep. */
+  pending(account?: { owner: string; provider: string }): AsyncIterable<string>;
 };
 
 export type MusicDocument<T> = Omit<
@@ -30,7 +32,15 @@ export function musicCollection<T>(
   codec: { decode(track: T): MusicTrack; encode(track: MusicTrack): T },
   shared = false,
 ): MusicStore {
+  const owner = shared ? { module } : { $or: [{ module: { $exists: false } }, { module }] };
   return {
+    async *pending(account) {
+      const match = account
+        ? { "binding.owner": account.owner, "binding.provider": account.provider }
+        : { $or: [{ playing: true }, { "binding.owner": { $exists: true } }] };
+      for await (const row of rows.find({ $and: [owner, match] }, { projection: { _id: 1 } }))
+        yield row._id;
+    },
     async read(tableId, operationId) {
       const key = operationId === undefined ? null : operation.parse(operationId);
       const row = await rows.findOne(
@@ -47,6 +57,11 @@ export function musicCollection<T>(
             startedAt: 1,
             position: 1,
             updatedAt: 1,
+            hostTerm: 1,
+            moduleRevision: 1,
+            sourceRevision: 1,
+            binding: 1,
+            closed: 1,
             ...(key && { [`_ops.${key}`]: 1 }),
           },
         },
@@ -68,13 +83,18 @@ export function musicCollection<T>(
           startedAt,
           position,
           updatedAt,
+          hostTerm: row.hostTerm ?? 0,
+          moduleRevision: row.moduleRevision ?? null,
+          ...(row.sourceRevision && { sourceRevision: row.sourceRevision }),
+          binding: row.binding ?? null,
+          closed: row.closed ?? false,
         },
         receipt: key ? row._ops?.[key] : undefined,
       };
     },
     async commit(next, receipt) {
       if (module !== next.module || next.version < 1) throw new MusicError("unavailable");
-      const key = `_ops.${operation.parse(receipt.operationId)}`;
+      const key = receipt ? `_ops.${operation.parse(receipt.operationId)}` : undefined;
       const {
         tableId,
         version,
@@ -86,10 +106,14 @@ export function musicCollection<T>(
         startedAt,
         updatedAt,
       } = next;
-      const owner = shared ? { module } : { $or: [{ module: { $exists: false } }, { module }] };
       try {
         const result = await rows.updateOne(
-          { _id: tableId, ...owner, version: version - 1, [key]: { $exists: false } },
+          {
+            _id: tableId,
+            ...owner,
+            version: version - 1,
+            ...(key && { [key]: { $exists: false } }),
+          },
           {
             $set: {
               queueVersion,
@@ -100,11 +124,16 @@ export function musicCollection<T>(
               position,
               startedAt,
               updatedAt,
-              [key]: receipt.digest,
+              hostTerm: next.hostTerm ?? 0,
+              moduleRevision: next.moduleRevision ?? null,
+              ...(next.sourceRevision && { sourceRevision: next.sourceRevision }),
+              binding: next.binding ?? null,
+              closed: next.closed ?? false,
+              ...(key && receipt && { [key]: receipt.digest }),
             },
             $inc: { version: 1 },
           },
-          { upsert: version === 1 },
+          { upsert: !!receipt && version === 1 },
         );
         return result.matchedCount === 1 || result.upsertedCount === 1;
       } catch (error) {

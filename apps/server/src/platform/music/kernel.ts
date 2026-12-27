@@ -7,6 +7,13 @@ export type MusicTrack = MusicReference & {
   /** Seconds, only when known to the server. Never inferred from a listener's player. */
   duration?: number;
 };
+/** Private to the store. This is consent to look up metadata, never a playback grant. */
+export type MusicBinding = {
+  owner: string;
+  provider: string;
+  scope: "catalog";
+  accountRevision: string;
+};
 export type MusicState = {
   module: string;
   tableId: string;
@@ -19,7 +26,16 @@ export type MusicState = {
   position: number;
   startedAt: Date | null;
   updatedAt: Date;
+  hostTerm?: number;
+  /** A module can be removed between two starts, even with no account bound. */
+  moduleRevision?: string | null;
+  sourceRevision?: string;
+  binding?: MusicBinding | null;
+  closed?: boolean;
 };
+export type BindingCommand = { version: number; operationId: string } & (
+  { action: "bind"; provider: string } | { action: "unbind" }
+);
 export type MusicCommand = {
   version: number;
   operationId: string;
@@ -51,6 +67,11 @@ export class MusicError extends Error {
       | "selection"
       | "loop"
       | "conflict"
+      | "unsupported"
+      | "account"
+      | "denied"
+      | "current"
+      | "rate"
       | "stale",
   ) {
     super(reason);
@@ -63,6 +84,10 @@ export function emptyMusic(module: string, tableId: string, now = Date.now()): M
     tableId,
     version: 0,
     queueVersion: 0,
+    hostTerm: 0,
+    moduleRevision: null,
+    binding: null,
+    closed: false,
     tracks: [],
     currentId: null,
     playing: false,
@@ -77,10 +102,21 @@ export function emptyMusic(module: string, tableId: string, now = Date.now()): M
 export function musicReceipt(
   scope: Pick<MusicState, "module" | "tableId">,
   userId: string,
-  command: MusicCommand,
+  command: MusicCommand | BindingCommand,
 ) {
-  const { version, operationId, action, input, title, trackId, loop } = command;
-  const body = { version, operationId, action, input, title, trackId, loop };
+  const { version, operationId, action } = command;
+  const body =
+    action === "bind" || action === "unbind"
+      ? { version, operationId, action, provider: action === "bind" ? command.provider : undefined }
+      : {
+          version,
+          operationId,
+          action,
+          input: command.input,
+          title: command.title,
+          trackId: command.trackId,
+          loop: command.loop,
+        };
   const digest = createHash("sha256")
     .update(JSON.stringify([scope.module, scope.tableId, userId, body]))
     .digest("hex");
@@ -132,6 +168,27 @@ export function musicSummary(state: MusicState, sourceRevision: string, now = Da
     startedAt,
     serverTime: new Date(now),
     sourceRevision,
+  };
+}
+
+/** Initial generation of old and empty tables. No user, provider or account identifier. */
+export const revisionOf = (state: MusicState) =>
+  state.sourceRevision ?? "00000000-0000-4000-8000-000000000000";
+
+/** Freeze time and invalidate earlier listener results, without touching the queue or receipts. */
+export function stopMusic(state: MusicState, hostTerm: number, now = Date.now()): MusicState {
+  const current = musicAt(state, now);
+  return {
+    ...current,
+    version: state.version + 1,
+    hostTerm,
+    moduleRevision: null,
+    sourceRevision: randomUUID(),
+    binding: null,
+    position: musicPosition(current, now),
+    playing: false,
+    startedAt: null,
+    updatedAt: new Date(now),
   };
 }
 

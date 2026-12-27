@@ -126,6 +126,7 @@ export type { MusicControls, RegisterMusic } from "../platform/music/service.js"
 export {
   MusicError,
   musicPosition,
+  revisionOf as musicSourceRevision,
   type MusicCatalog,
   type MusicCommand,
   type MusicState,
