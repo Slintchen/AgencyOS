@@ -261,9 +261,8 @@ export async function registerMusicAccounts(
       return { data: status(saved) };
     },
   );
-  app.delete("/api/v1/coc7/music/account", async (req) => {
-    const owner = await keeper(req);
-    const a = await accounts.findOneAndUpdate(
+  function clear(owner: string) {
+    return accounts.findOneAndUpdate(
       { _id: owner },
       {
         $set: {
@@ -275,7 +274,9 @@ export async function registerMusicAccounts(
       },
       { upsert: true, returnDocument: "after" },
     );
-    return { data: status(a) };
+  }
+  app.delete("/api/v1/coc7/music/account", async (req) => {
+    return { data: status(await clear(await keeper(req))) };
   });
   // The compatibility route receives only a checked result, never a credential or raw reply.
   async function legacySource(owner: string, songId: string, recheck: () => Promise<void>) {
@@ -324,6 +325,21 @@ export async function registerMusicAccounts(
     return url;
   }
   return {
+    // The candidate API can remove an old login, but never obtain it, bind it or check it
+    // online. Even a former keeper without any current hosting rights can clean up.
+    cleanup: {
+      provider: "netease",
+      async inspect(owner: string) {
+        const stored = await accounts.findOne(
+          { _id: owner, encrypted: { $exists: true } },
+          { projection: { _id: 1 } },
+        );
+        return { status: stored ? ("cleanup-only" as const) : ("unconfigured" as const) };
+      },
+      async remove(owner: string) {
+        await clear(owner);
+      },
+    },
     revision,
     legacySource,
     catalog: source.catalog,

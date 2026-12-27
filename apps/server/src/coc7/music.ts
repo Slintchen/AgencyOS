@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import {
   ApiError,
   MusicError,
+  musicSourceRevision,
   project,
   type AuthUser,
   type ModuleStorage,
@@ -33,6 +34,12 @@ function legacyError(error: unknown): never {
       throw new ApiError(404, "COC_SCENARIO", "调查不存在。");
     case "unavailable":
       throw new ApiError(503, "COC_MUSIC_PROVIDER", "音乐服务暂时不可用，请稍后重试。");
+    case "account":
+    case "current":
+    case "denied":
+    case "rate":
+    case "unsupported":
+      throw new ApiError(503, "COC_MUSIC_UNAVAILABLE", "此曲目没有可供你使用的完整音源。");
     case "seat":
       throw new ApiError(403, "COC_MUSIC_ACCESS", "仅本次调查的参与者可以查看背景音乐。");
     case "host":
@@ -71,6 +78,7 @@ export async function registerCocMusic(
   const controls = options.register?.({
     store: cocMusicStore(storage),
     catalog: accounts.catalog,
+    cleanup: accounts.cleanup,
     legacyDigest: legacyMusicDigest,
     changed: (id) => options.push?.changed(id, "music"),
   });
@@ -87,7 +95,9 @@ export async function registerCocMusic(
         serverTime: new Date(),
         provider: accounts.provider,
         providerConfigured: accounts.providerConfigured,
-        sourceRevision: await accounts.revision(table.hostIds[0]),
+        sourceRevision: music().queuedSource
+          ? musicSourceRevision(state)
+          : await accounts.revision(table.hostIds[0]),
       },
     };
   }
@@ -114,11 +124,18 @@ export async function registerCocMusic(
       try {
         // Old clients can query a queued track before play. This is not a platform source grant.
         const { id, trackId } = req.params;
-        const { table, state } = await music().read(id, req.user);
+        const controls = music();
+        const { table, state } = await controls.read(id, req.user);
         if (table.status !== "active") throw new MusicError("closed");
         const track = state.tracks.find((t) => t.id === trackId);
         if (!track) throw new ApiError(404, "COC_MUSIC_TRACK", "歌曲不存在。");
         const { songId } = storedTrack(track);
+        // In the candidate service both entry points use a per-listener decision. An old
+        // client can still ask before playback, but cannot fall back to a keeper's login.
+        if (controls.queuedSource) {
+          const url = await controls.queuedSource(id, req.user, trackId);
+          return { data: { songId, provider: accounts.provider, url } };
+        }
         const owner = table.hostIds[0];
         const url = await accounts.legacySource(owner, songId, async () => {
           const live = await music().read(id, req.user);

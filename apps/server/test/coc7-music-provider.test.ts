@@ -33,11 +33,24 @@ test("CoC7 music: catalog is public metadata only; no raw account or upstream me
   });
   assert.deepEqual(Object.keys(source).sort(), [
     "catalog",
+    "cleanup",
     "legacySource",
     "provider",
     "providerConfigured",
     "revision",
   ]);
+  assert.deepEqual(Object.keys(source.cleanup).sort(), ["inspect", "provider", "remove"]);
+  assert.equal(source.cleanup.provider, "netease");
+  const accounts = storage.collection<{
+    _id: string;
+    encrypted: { data: string };
+    nickname: string;
+  }>("coc7MusicAccounts");
+  await accounts.insertOne({ _id: "former", encrypted: { data: "marker" }, nickname: "marker" });
+  assert.deepEqual(await source.cleanup.inspect("former"), { status: "cleanup-only" });
+  assert.equal(await source.cleanup.remove("former"), undefined);
+  assert.deepEqual(await source.cleanup.inspect("former"), { status: "unconfigured" });
+  assert.deepEqual(requests, []);
   assert.deepEqual(Object.keys(source.catalog).sort(), ["describe", "parse"]);
   const ref = source.catalog.parse("123")!;
   assert.deepEqual(await source.catalog.describe(ref), { title: "fixture" });
