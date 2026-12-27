@@ -115,15 +115,17 @@ export async function registerCocMusic(
         // Old clients can query a queued track before play. This is not a platform source grant.
         const { id, trackId } = req.params;
         const { table, state } = await music().read(id, req.user);
+        if (table.status !== "active") throw new MusicError("closed");
         const track = state.tracks.find((t) => t.id === trackId);
         if (!track) throw new ApiError(404, "COC_MUSIC_TRACK", "歌曲不存在。");
         const { songId } = storedTrack(track);
         const owner = table.hostIds[0];
         const url = await accounts.legacySource(owner, songId, async () => {
           const live = await music().read(id, req.user);
+          if (live.table.status !== "active") throw new MusicError("closed");
           if (
             live.table.hostIds[0] !== owner ||
-            live.table.status !== table.status ||
+            live.table.musicHostTerm !== table.musicHostTerm ||
             !live.state.tracks.some(
               (t) => t.id === trackId && t.ref === songId && t.provider === track.provider,
             )

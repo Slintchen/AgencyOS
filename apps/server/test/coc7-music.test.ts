@@ -274,6 +274,10 @@ test("CoC7 BGM：KP权限、持久队列、CAS去重与匿名来源约束", { ti
       .collection<any>("coc7Scenarios")
       .updateOne({ _id: id }, { $set: { status: "completed" } });
     assert.equal(data(await req("GET", "player")).playing, false);
+    const beforeClosed = calls.length;
+    const closed = await req("GET", "player", undefined, source);
+    assert.equal(closed.statusCode, 409);
+    assert.equal(calls.length, beforeClosed);
     assert.equal(
       (
         await req("PATCH", "kp", {

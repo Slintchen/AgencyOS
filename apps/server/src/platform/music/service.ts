@@ -13,7 +13,7 @@ import type { MusicStore } from "./store.js";
 
 export type MusicSeats = (tableId: string) => Promise<{
   module: string;
-  table: Pick<TableProjection, "id" | "module" | "status" | "hostIds">;
+  table: Pick<TableProjection, "id" | "module" | "status" | "hostIds" | "musicHostTerm">;
   of(user: AuthUser): Pick<TableAccess, "host" | "member">;
 } | null>;
 

@@ -152,6 +152,9 @@ test("CoC7 music: lost seat, handover or removed track invalidates in-flight res
   await seats.replaceOne({ _id: id }, table);
   change = () => seats.updateOne({ _id: id }, { $set: { keeperId: randomUUID() } });
   assert.deepEqual((await request()).json(), { code: "COC_STALE" });
+  change = () => seats.updateOne({ _id: id }, { $set: { status: "completed" } });
+  assert.deepEqual((await request()).json(), { code: "COC_MUSIC_CLOSED" });
+  await seats.replaceOne({ _id: id }, table);
   change = () => rows.updateOne({ _id: id }, { $set: { tracks: [] } });
   assert.deepEqual((await request()).json(), { code: "COC_STALE" });
   assert.equal(await db.collection("tableMusicStates").countDocuments(), 0);
