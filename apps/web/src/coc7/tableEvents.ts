@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { io, type Socket } from "socket.io-client";
 import { api, getToken, onSessionChange } from "../api";
+import type { MusicChannel, MusicObserver } from "../platform/music/feed";
 
 // The CoC7 pages refresh when the server says something changed instead of polling every few
 // seconds. Notices carry no content (`coc7:changed {tableId, topic}`, `coc7:scenarios {tableId}`):
@@ -22,6 +23,27 @@ const watchers = new Map<string, Set<Watcher>>();
 const joined = new Set<string>();
 const listWatchers = new Set<(tableId: string) => void>();
 const liveWatchers = new Set<() => void>();
+const music = new Map<string, Set<MusicObserver>>();
+let musicPush: boolean | null = null;
+let musicWithdrawn = false;
+
+// Music borrows the investigation's membership. It never joins, leaves or opens a socket.
+export const watchRoomMusic: MusicChannel = (tableId, observer) => {
+  const owners = music.get(tableId) ?? new Set<MusicObserver>();
+  owners.add(observer);
+  music.set(tableId, owners);
+  const update = () => {
+    if (musicWithdrawn) observer.revoked();
+    else observer.live(!!socket?.connected && musicPush === true && joined.has(tableId));
+  };
+  liveWatchers.add(update);
+  update();
+  return () => {
+    liveWatchers.delete(update);
+    owners.delete(observer);
+    if (!owners.size) music.delete(tableId);
+  };
+};
 
 // Whether the server this socket is connected to sends CoC7 notices: unknown (null) from each
 // (re)connect until GET /protocol answers; only the answer to the latest question counts.
@@ -30,10 +52,15 @@ let question = 0;
 function askServer() {
   const asked = ++question;
   pushed = null;
+  musicPush = null;
+  musicWithdrawn = false;
   void api<{ capabilities?: string[] }>("/protocol")
     .then((protocol) => {
       if (asked !== question) return;
       pushed = !!protocol.capabilities?.includes("coc7.push-v1");
+      musicWithdrawn =
+        Array.isArray(protocol.capabilities) && !protocol.capabilities.includes("tables.music-v1");
+      musicPush = !musicWithdrawn && !!protocol.capabilities?.includes("tables.push-v1");
       liveChanged();
     })
     .catch(() => {});
@@ -46,10 +73,11 @@ const liveChanged = () => liveWatchers.forEach((watch) => watch());
 function join(tableId: string) {
   const current = socket;
   if (!current?.connected) return;
+  const connection = question;
   current
     .timeout(5000)
     .emit("table:join", { tableId }, (error: Error | null, ack?: { ok: boolean }) => {
-      if (current !== socket || !watchers.has(tableId)) return;
+      if (current !== socket || connection !== question || !watchers.has(tableId)) return;
       if (!error && ack?.ok) {
         joined.add(tableId);
         // Whatever changed before the join was not announced.
@@ -65,6 +93,8 @@ function ensureSocket() {
   socket?.disconnect();
   socket = null;
   joined.clear();
+  musicWithdrawn = false;
+  musicPush = null;
   socketToken = token;
   if (!token || (!watchers.size && !listWatchers.size)) return liveChanged();
   const next = io({ auth: { token, taBranchId: null } });
@@ -75,8 +105,12 @@ function ensureSocket() {
     liveChanged();
   });
   next.on("disconnect", () => {
+    if (next !== socket) return;
+    ++question;
     joined.clear();
     pushed = null;
+    musicPush = null;
+    musicWithdrawn = false;
     liveChanged();
   });
   next.on("connect_error", (error) => {
@@ -85,6 +119,11 @@ function ensureSocket() {
   next.on("coc7:changed", (event: { tableId?: string; topic?: string }) => {
     if (event?.tableId && event.topic)
       watchers.get(event.tableId)?.forEach((watch) => watch(event.topic!));
+  });
+  next.on("table:music", (event: { tableId?: string }) => {
+    const id = event?.tableId;
+    if (next === socket && id && next.connected && musicPush && joined.has(id))
+      music.get(id)?.forEach((observer) => observer.event(event));
   });
   next.on("coc7:scenarios", (event: { tableId?: string }) =>
     listWatchers.forEach((watch) => watch(event?.tableId ?? "")),
