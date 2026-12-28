@@ -3,6 +3,7 @@ import test, { type TestContext } from "node:test";
 import { ApiError } from "../src/api";
 import { createMusicPlayer, initialPlayerView } from "../src/platform/music/player";
 import type { MusicSource, MusicSummary } from "../src/platform/music/protocol";
+import { FakeAudio } from "./fixtures/music-audio";
 
 const revision = "00000000-0000-4000-8000-000000000001";
 const replacement = "00000000-0000-4000-8000-000000000002";
@@ -27,41 +28,6 @@ const summary = (changes: Partial<MusicSummary> = {}): MusicSummary => ({
   sourceRevision: revision,
   ...changes,
 });
-
-// No DOM, real device, network, or media file. Metadata and play completion are independent.
-class FakeAudio extends EventTarget {
-  src = "";
-  volume = 1;
-  loop = false;
-  preload: HTMLAudioElement["preload"] = "";
-  readyState = 0;
-  currentTime = 0;
-  duration = 30;
-  error: MediaError | null = null;
-  paused = true;
-  plays = 0;
-  start = async () => {};
-  play() {
-    this.plays++;
-    this.paused = false;
-    return this.start();
-  }
-  pause() {
-    this.paused = true;
-  }
-  removeAttribute(name: string) {
-    assert.equal(name, "src");
-    this.src = "";
-  }
-  load() {
-    this.currentTime = this.readyState = 0;
-    this.error = null;
-  }
-  ready() {
-    this.readyState = 1;
-    this.dispatchEvent(new Event("loadedmetadata"));
-  }
-}
 
 type Options = Parameters<typeof createMusicPlayer>[0];
 function listener(t: TestContext, options: Partial<Options> = {}) {

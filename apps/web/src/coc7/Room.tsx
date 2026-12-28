@@ -57,10 +57,13 @@ import { canLinkRoll } from "./opposedLinkRules";
 import { WhisperPanel } from "./WhisperPanel";
 import type { WhisperPeer } from "./WhisperPanel";
 import { BgmPanel } from "./BgmPanel";
+import { musicMode } from "./musicMode";
+import { MusicPanel } from "../platform/music/MusicPanel";
+import "../platform/music/music.css";
 import type { Card, Catalog, Message, Scenario } from "./types";
 import { canResumeScenario } from "../platform/recent-room";
 import { useRememberRoom } from "../platform/useRememberRoom";
-import { useTableRefresh } from "./tableEvents";
+import { useTableRefresh, watchRoomMusic } from "./tableEvents";
 import { useMapMessages, useMessages } from "./useMessages";
 import { ChannelTabs, ChannelTarget } from "../platform/scene-chat/ChannelPicker";
 import { ChannelLabel } from "../platform/scene-chat/ChannelLabel";
@@ -267,6 +270,7 @@ export function CocRoom() {
     active = s.status === "active",
     canInteract = active && (own || participant);
   const me = user?.id ?? "";
+  const music = musicMode(moduleById("coc7"), hasCapability, own || participant, s.status);
   const mapChat: RoomChat = {
     channels,
     role: { secrets: own || observer, ended: !active },
@@ -829,7 +833,23 @@ export function CocRoom() {
               }}
             />
           )}
-          <BgmPanel scenarioId={id!} keeper={own} active={active} />
+          {music === "platform" ? (
+            <div className="abyss-panel abyss-table-music">
+              <small>ATMOSPHERE</small>
+              <MusicPanel
+                tableId={s.id}
+                tableName={s.title}
+                module="coc7"
+                userId={me}
+                sessionGen={sessionGen}
+                host={own}
+                active={active}
+                channel={watchRoomMusic}
+              />
+            </div>
+          ) : music === "legacy" ? (
+            <BgmPanel key={access} scenarioId={s.id} keeper={own} active={active} />
+          ) : null}
           <button className="abyss-rules-button" onClick={() => setRules(true)}>
             <BookOpen size={18} />
             规则备忘

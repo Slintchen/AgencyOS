@@ -26,7 +26,7 @@ type Options = {
   online: boolean;
   channel: MusicChannel;
   read: MusicApi["summary"];
-  apply: (summary: MusicSummary) => void;
+  apply: (summary: MusicSummary, verified: boolean) => void;
   problem: (message: string) => void;
   revoked: () => void;
   random?: () => number;
@@ -57,6 +57,7 @@ export function createMusicFeed(options: Options) {
     inFlight = undefined;
   }
   function dispose() {
+    if (closed) return;
     closed = true;
     cancel();
     unsubscribe?.();
@@ -91,12 +92,12 @@ export function createMusicFeed(options: Options) {
     );
   }
 
-  function accept(next: MusicSummary) {
+  function accept(next: MusicSummary, verified: boolean) {
     if (current && current.version >= next.version) return false;
     current = next;
     observedAt = Date.now();
     if (next.version >= expected) clearTimeout(receipt);
-    options.apply(next);
+    options.apply(next, verified);
     return true;
   }
 
@@ -105,13 +106,13 @@ export function createMusicFeed(options: Options) {
     try {
       const next = await options.read(requested, signal);
       if (signal.aborted || closed) return false;
-      const advanced = next && accept(next);
+      const advanced = next && accept(next, true);
       if (!current) return false;
       // A compact unchanged reply contains no clock. Preserve the previous server offset when
       // re-aligning after a rejoin/background pause, not the old wall time of the last event.
       if (recovering && !advanced) {
         const now = Date.parse(current.serverTime) + Math.max(0, Date.now() - observedAt);
-        options.apply({ ...current, serverTime: new Date(now).toISOString() });
+        options.apply({ ...current, serverTime: new Date(now).toISOString() }, true);
       }
       recovering = false;
       if (live) backoff = 0;
@@ -161,7 +162,7 @@ export function createMusicFeed(options: Options) {
       // Coalesce incomplete notifications without letting them replace an in-flight read.
       if (inFlight) missed = true;
       else schedule(100);
-    } else if (accept(summary)) {
+    } else if (accept(summary, false)) {
       options.problem("");
     }
   }

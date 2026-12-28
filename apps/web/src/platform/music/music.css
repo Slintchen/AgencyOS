@@ -1,0 +1,86 @@
+@import "./host.css";
+
+.table-music.music-accounts {
+  --music-ink: var(--p-ink);
+  --music-muted: var(--p-muted);
+  --music-line: var(--p-line);
+  --music-accent: var(--p-accent);
+  --music-surface: var(--p-surface);
+}
+
+.table-music.music-player,
+.table-music .music-current,
+.table-music .music-local {
+  display: grid;
+  gap: 0.65rem;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--music-ink, inherit);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.table-music.music-player :is(h3, p) {
+  margin: 0;
+}
+.table-music.music-player h3,
+.table-music .music-local button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.table-music .music-local button {
+  justify-content: center;
+}
+.table-music .music-current {
+  gap: 0.2rem;
+  padding: 0.55rem 0.75rem;
+  background: var(--music-surface, transparent);
+  border-inline-start: 3px solid var(--music-accent, currentColor);
+}
+.table-music .music-current span,
+.table-music .music-local small {
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--music-muted, inherit);
+}
+.table-music .music-local {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--music-line, currentColor);
+}
+.table-music .music-local input[type="range"] {
+  width: 100%;
+  box-shadow: none;
+  accent-color: var(--music-accent, currentColor);
+  padding: 0;
+  min-height: 2rem;
+  border: none;
+}
+.table-music:is(.music-player, .music-accounts) button {
+  white-space: normal;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.45rem 0.65rem;
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: inherit;
+  background: var(--music-surface, transparent);
+  border: 1px solid var(--music-line, currentColor);
+  cursor: pointer;
+}
+.table-music button:is(:hover:not(:disabled), [aria-pressed="true"]) {
+  border-color: var(--music-accent, currentColor);
+  color: var(--music-accent, inherit);
+}
+.table-music :is(button, input):focus-visible {
+  outline: 2px solid var(--music-accent, currentColor);
+  outline-offset: 2px;
+}
+.table-music button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.table-music [role="alert"] {
+  color: var(--music-accent, inherit);
+  font-size: 0.875rem;
+}

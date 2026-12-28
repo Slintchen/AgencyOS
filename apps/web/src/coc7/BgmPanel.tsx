@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Music2, Pause, Play, Plus, Volume2, X } from "lucide-react";
-import { ApiError, api, patch } from "../api";
+import { ApiError, api, onSessionChange, patch } from "../api";
+import { releaseLegacyAudio } from "./musicMode";
 import { CocError, useCoc } from "./shared";
 import { MusicAccountPanel } from "./MusicAccountPanel";
 import { useAuth } from "../Auth";
@@ -103,6 +104,22 @@ export function BgmPanel({
   useEffect(() => {
     if (audio.current) audio.current.volume = volume;
   }, [volume]);
+  // Keep the element for a pause/resume, never across listeners or source generations.
+  // React may already have cleared the DOM ref when the effect cleanup runs.
+  useEffect(() => {
+    const player = audio.current;
+    if (!player || !joined || !active || !trackId) return;
+    const reset = () => {
+      currentSource.current = "";
+      localPlaying.current = false;
+      releaseLegacyAudio(player);
+    };
+    const off = onSessionChange(reset);
+    return () => {
+      off();
+      reset();
+    };
+  }, [joined, active, scenarioId, trackId, sourceRevision, sourceRetry]);
   useEffect(() => {
     const player = audio.current;
     if (!player || startPosition === undefined || loop === undefined) return;
@@ -153,7 +170,16 @@ export function BgmPanel({
     player.pause();
     setAudioError("");
     setNotice("正在连接音乐来源…");
-    api<{ url: string }>("/coc7/scenarios/" + scenarioId + "/music/tracks/" + trackId + "/source")
+    const request = new AbortController();
+    const cancel = () => {
+      live = false;
+      request.abort();
+    };
+    const off = onSessionChange(cancel);
+    api<{ url: string }>("/coc7/scenarios/" + scenarioId + "/music/tracks/" + trackId + "/source", {
+      signal: request.signal,
+      cache: "no-store",
+    })
       .then((source) => {
         if (!live) return;
         currentSource.current = sourceKey;
@@ -174,7 +200,8 @@ export function BgmPanel({
     };
     player.addEventListener("loadedmetadata", loaded);
     return () => {
-      live = false;
+      off();
+      cancel();
       player.removeEventListener("loadedmetadata", loaded);
     };
   }, [
@@ -190,15 +217,10 @@ export function BgmPanel({
     startPosition,
     sourceRetry,
   ]);
-  useEffect(
-    () => () => {
-      audio.current?.pause();
-    },
-    [],
-  );
   function leave() {
     setJoined(false);
     audio.current?.pause();
+    setNotice("");
     setAudioError("");
   }
   return (
@@ -214,7 +236,7 @@ export function BgmPanel({
             {track?.title || "尚未选择音乐"}
             <span>{active && music.playing ? "正在播放" : "已暂停"}</span>
           </p>
-          {keeper && canManageAccount && (
+          {keeper && active && canManageAccount && (
             <MusicAccountPanel
               sourceRevision={music.sourceRevision}
               onChanged={() => {
