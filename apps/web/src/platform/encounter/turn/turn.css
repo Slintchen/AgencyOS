@@ -1,0 +1,169 @@
+.enc-panel .enc-act,
+.tw .enc-act {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--p-accent-line, var(--border));
+  background: var(--p-surface-alt, var(--panel));
+  color: var(--p-ink, var(--text));
+  overflow-wrap: anywhere;
+}
+.enc-act-tabs,
+.enc-act-check {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.enc-act-check {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: 7px;
+  border-top: 1px dashed var(--p-line-strong, var(--border));
+}
+.enc-act-check strong {
+  grid-column: 1 / -1;
+}
+.enc-act-tabs:has(> :nth-child(4)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.enc-act-area {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.enc-act-area [role="alert"] {
+  color: var(--p-danger, #c94736);
+}
+.enc-act :is(button, select):focus-visible,
+.tm.tw .enc-act-toggle:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+.enc-act summary {
+  cursor: pointer;
+  font-weight: bold;
+  padding-block: 6px;
+}
+.enc-act small {
+  font-size: 13px;
+  color: var(--p-muted, var(--muted));
+}
+.enc-panel .enc-act :is(select, button),
+.tm.tw .enc-act :is(select, button) {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding-inline: 6px;
+  text-overflow: ellipsis;
+}
+.enc-panel .enc-act button,
+.tm.tw .enc-act button {
+  white-space: normal;
+  border: 1px solid var(--p-line-strong, var(--border));
+  background: var(--p-surface, var(--panel));
+  color: var(--p-ink, var(--text));
+}
+.enc-panel .enc-act :is(.primary, [aria-pressed="true"]),
+.tm.tw .enc-act :is(.primary, [aria-pressed="true"]) {
+  background: var(--dg-wall, #26374a);
+  color: var(--dg-gold, #ffdc8b);
+  border-color: var(--dg-edge, #c68342);
+  box-shadow: inset 0 -2px var(--dg-edge, #c68342);
+}
+
+/* Above the canvas, below the tools and clear of the chat button. The handle stays in
+   place while scrolling through spell text in short landscape and floating windows. */
+.enc-act-board {
+  --act-top: 58px;
+  --act-foot: calc(var(--chat-bottom, 46px) + 46px);
+  position: absolute;
+  z-index: 3;
+  top: var(--act-top);
+  left: 8px;
+  width: min(324px, 100% - 16px);
+  max-height: calc(100% - var(--act-top) - var(--act-foot));
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  pointer-events: none;
+  font-size: 14px;
+  line-height: 1.5;
+}
+/* A narrow floating stage can be much smaller than the viewport. Leave the full
+   piece-box handle row usable even when there is a side panel. */
+.tw-stage:has(.tw-pieces) .enc-act-board {
+  margin-top: 46px;
+  max-height: calc(100% - var(--act-top) - var(--act-foot) - 46px);
+}
+.tm.tw .enc-act-toggle,
+.enc-act-aim {
+  color: #ffdc97;
+  background: #392831;
+  border: 2px solid #dda457;
+  box-shadow: 0 3px 0 #17141cc9;
+  padding: 4px 8px;
+  flex: none;
+}
+.tm.tw .enc-act-toggle {
+  min-height: 36px;
+  pointer-events: auto;
+}
+.enc-act-aim {
+  max-width: min(100%, 14em);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-block-start: 4px;
+}
+.enc-act-body {
+  width: 100%;
+  pointer-events: auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color: var(--p-ink, var(--text));
+  background: var(--p-surface, var(--panel));
+  box-shadow: 0 4px 14px #0008;
+  overflow-wrap: anywhere;
+}
+.enc-act-body > [role] {
+  padding: 8px;
+}
+.enc-act-body [role="alert"] {
+  color: var(--p-danger, #fea5a5);
+}
+.tw-stage:has(
+    .tw-chat[data-state="open"],
+    .tw-piece-drawer:not([hidden]),
+    .tw-tip,
+    .tw-pieces[data-dragging="true"]
+  )
+  .enc-act-board {
+  display: none;
+}
+@media (max-width: 760px) {
+  .enc-act-board {
+    --act-top: 48px;
+  }
+}
+@media (min-width: 480px) and (max-height: 500px) {
+  .enc-act-board {
+    --act-top: 6px;
+    --act-foot: 56px;
+    left: 50px;
+    width: min(300px, 100% - 58px);
+  }
+}
+@media (pointer: coarse) {
+  .enc-panel .enc-act :is(button, select),
+  .tm.tw .enc-act :is(button, select),
+  .tm.tw .enc-act-toggle {
+    min-height: 44px;
+  }
+  .enc-panel .enc-act select {
+    font-size: 16px;
+  }
+}

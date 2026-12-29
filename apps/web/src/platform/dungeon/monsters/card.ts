@@ -1,5 +1,6 @@
-import type { RulesModule, SheetKind } from "../../types";
+import type { RulesModule, Sheet, SheetKind } from "../../types";
 import { kindFields } from "../../sheets/helpers";
+import { monsterConfiguration, monsterFeatures } from "./configuration";
 
 export type Edition = "2014" | "2024";
 
@@ -51,12 +52,68 @@ function integer(form: FormData, key: string, label: string, min: number, max: n
   return Number(value);
 }
 
+function monsterName(form: FormData) {
+  const name = text(form.get("name"), 80, "名称");
+  if (!name) throw new Error("请填写 NPC 名称。");
+  return name;
+}
+
+/** Already-seated quick NPCs can still serve as a source. Do not keep their private fields. */
+export function monsterTemplates(
+  module: RulesModule,
+  edition: Edition,
+  ownerId: string,
+  cards: Sheet[],
+) {
+  const kind = monsterKind(module, edition);
+  if (!ownerId || !kind || !monsterFeatures(module, kind).templates) return [];
+  return cards
+    .filter(
+      (s) =>
+        s.module === module.id &&
+        s.kind === kind.id &&
+        s.access.owner &&
+        s.owner.id === ownerId &&
+        !s.snapshot &&
+        s.values.monsterNpc === true,
+    )
+    .map(({ id, name, version }) => ({ id, name, version }));
+}
+
+export type Template = ReturnType<typeof monsterTemplates>[number];
+
+/** Only the module copies stats and resets damage, conditions and spent charges. */
+export function monsterInstanceCard(
+  module: RulesModule,
+  edition: Edition,
+  form: FormData,
+  source: Template | null,
+  ownerId: string,
+) {
+  const kind = monsterKind(module, edition);
+  if (
+    !kind ||
+    !module.id ||
+    !monsterFeatures(module, kind).templates ||
+    !ownerId ||
+    !source?.id ||
+    source.id !== form.get("monsterTemplateId")
+  )
+    throw new Error("请选择自己同版的快速 NPC 卡。");
+  return {
+    module: module.id,
+    kind: kind.id,
+    name: monsterName(form),
+    values: { monsterTemplateId: source.id },
+    source: { ownerId, version: source.version },
+  };
+}
+
 /** Only map known inputs. Never forward the archive record or computed fields to the sheet API. */
 export function monsterCard(module: RulesModule, edition: Edition, form: FormData, source: string) {
   const kind = monsterKind(module, edition);
   if (!kind || !module.id) throw new Error("本桌没有匹配的 NPC 卡种，请刷新后再试。");
-  const name = text(form.get("name"), 80, "名称");
-  if (!name) throw new Error("请填写 NPC 名称。");
+  const name = monsterName(form);
   const choice = (key: "mainWeapon" | "size") => {
     const value = form.get(key);
     if (typeof value !== "string" || !options(kind, key).some((opt) => opt.value === value))
@@ -77,6 +134,7 @@ export function monsterCard(module: RulesModule, edition: Edition, form: FormDat
       monsterSenses: note(form, "senses", 200),
       monsterTraits: note(form, "traits", 1200),
       monsterActions: note(form, "actions", 1200),
+      ...monsterConfiguration(module, kind, form),
       species: "custom",
       background: "custom",
       size: choice("size"),

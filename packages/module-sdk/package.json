@@ -1,6 +1,6 @@
 {
   "name": "@agencyos/module-sdk",
-  "version": "0.3.13",
+  "version": "0.3.15",
   "description": "The AgencyOS rules-module SDK, as rules modules import it. In this repository it forwards to the server's own SDK.",
   "private": true,
   "license": "MIT",

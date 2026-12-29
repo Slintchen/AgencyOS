@@ -1,7 +1,9 @@
 import type { Point } from "../tactical-map/model";
+import type { Advanced, AdvancedCommand } from "./advanced/model";
+import type { DmCommand, RulingRecord, RulingTarget } from "./dm/model";
 
 type Token = Point & { scene: string; hidden: boolean };
-export type Seat = { id: string; name: string; npc: boolean; token?: Token };
+export type Seat = { id: string; name: string; npc: boolean; token?: Token; cardVersion?: number };
 export type Mode = "manual" | "npc";
 export type Kind = "scene" | "intent" | "result";
 type Placement = { id: string } & Point;
@@ -9,12 +11,57 @@ type Participant = { id: string; faction: string; surprised: boolean } & Partial
 export type Fighter = Seat &
   Participant & {
     initiative: number;
+    firstRound?: number;
+    rulingTarget?: RulingTarget;
     hp?: number;
     dead: boolean;
     disabled: boolean;
   };
+export type SpellOption = {
+  index: number;
+  name: string;
+  level: number;
+  range: number;
+  radius: number;
+  shape?: "radius" | "cone" | "line" | "cube";
+  area?: {
+    damaging: boolean;
+    previews: { target: string; affected: number[]; friendly: number[] }[];
+  };
+  rounds: number;
+  target: "enemy" | "ally" | "self" | "any";
+  timing: "action" | "bonus" | "reaction" | "free";
+  description: string;
+};
+export type MonsterAction = {
+  id: "multiattack" | "flame";
+  name: string;
+  range: number;
+  available: boolean;
+  description: string;
+};
+export type Turn = {
+  actor: string;
+  cardVersion: number;
+  action: boolean;
+  attack: boolean;
+  bonus: boolean;
+  reaction: boolean;
+  weapon: { name: string; range: number };
+  monsterActions?: MonsterAction[];
+  targets: { id: string; feet: number }[];
+  spells: SpellOption[];
+  talents: { id: string; name: string; description: string; available: boolean }[];
+  passives: string[];
+  effects: string[];
+};
 export type Snapshot = {
   version: number;
+  turn?: Turn;
+  advanced?: Advanced;
+  rulings?: RulingRecord[];
+  rulingPending?: boolean;
+  pendingTurn?: "next" | "round";
   board?: boolean;
   boardVersion?: number;
   boardIssue?: string;
@@ -27,7 +74,15 @@ export type Snapshot = {
   fighters: Fighter[];
   roster: Seat[];
 };
+export type TurnCommand =
+  | { op: "strike"; target: string }
+  | { op: "monster"; ability: MonsterAction["id"]; target: string }
+  | { op: "cast"; target: string; spell: number; slot: number }
+  | { op: "talent"; talent: string };
 export type Command =
+  | TurnCommand
+  | DmCommand
+  | AdvancedCommand
   | { op: "start"; mode: Mode; fighters: Participant[] }
   | { op: "next" | "exit" }
   | { op: "mode"; mode: Mode }
@@ -39,18 +94,61 @@ export type Cell = { x: string; y: string };
 export type Row = Seat & Cell & { selected: boolean; faction: string; surprised: boolean };
 
 export function commandBody(snapshot: Snapshot, command: Command) {
-  const usesBoard =
-    command.op === "start" ||
-    command.op === "next" ||
-    command.op === "mode" ||
-    (command.op === "pause" && !command.paused);
-  return {
-    ...command,
-    version: snapshot.version,
-    ...(usesBoard &&
-      snapshot.board &&
-      snapshot.boardVersion != null && { boardVersion: snapshot.boardVersion }),
-  };
+  // A host POST is required to settle a pending patch. Re-pausing never resumes a turn.
+  if (snapshot.rulingPending && !(command.op === "pause" && command.paused))
+    throw new Error("裁定正在同步，请核对最新记录后再操作。");
+  if (
+    command.op === "strike" ||
+    command.op === "cast" ||
+    command.op === "talent" ||
+    command.op === "monster"
+  ) {
+    const { turn, current, version, board, boardVersion } = snapshot;
+    if (
+      !turn ||
+      !current ||
+      turn.actor !== current ||
+      snapshot.paused ||
+      snapshot.pendingTurn ||
+      snapshot.boardIssue ||
+      (board && boardVersion == null)
+    )
+      throw new Error("回合已变化，请同步后再行动。");
+    if (
+      command.op === "monster" &&
+      (snapshot.mode !== "manual" ||
+        !snapshot.fighters.some((f) => f.id === current && f.npc) ||
+        !turn.monsterActions?.some((item) => item.id === command.ability && item.available))
+    )
+      throw new Error("怪物动作已不可用，请重新选择。");
+    return {
+      ...command,
+      version,
+      actor: current,
+      cardVersion: turn.cardVersion,
+      ...(board && { boardVersion }),
+    };
+  }
+  // Strict legacy endpoints reject extra fields. All new host decisions bind the board.
+  const body = { ...command, version: snapshot.version };
+  if (
+    command.op === "exit" ||
+    command.op === "position" ||
+    command.op === "narrate" ||
+    (command.op === "pause" && command.paused)
+  )
+    return body;
+  if (
+    !snapshot.board &&
+    (command.op === "start" ||
+      command.op === "next" ||
+      command.op === "mode" ||
+      command.op === "pause")
+  )
+    return body;
+  if (snapshot.board && snapshot.boardVersion == null)
+    throw new Error("沙盘版本缺失，请同步后再操作。");
+  return snapshot.boardVersion == null ? body : { ...body, boardVersion: snapshot.boardVersion };
 }
 
 export function onBoard(seat: Seat) {

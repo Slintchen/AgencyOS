@@ -109,6 +109,12 @@ The result is `{ version, tokens }`. `version` is the saved map version. Each de
 
 **This is not a player view.** The result includes hidden tokens and does not apply the viewer’s fog of war. Never forward it to clients or expose hidden actors, positions or private map details in public logs, errors or events. Clients continue to fetch their own views; the public API contract is unchanged.
 
+### Which targets can this player see? (SDK `0.3.15`)
+
+After checking table access, call `await ctx.tactical?.visibleTokens?.(tableId, req.user.id)` with the authenticated viewer, never an ID from the request body. The result is `{ version, ids }` or `null`. It applies the caller’s actual map view, including fog and shared vision. Manual pieces can grant sight but do not appear in the list of card IDs. Hosts can see hidden pieces.
+
+For player actions, intersect the IDs with non-hidden card tokens from `board` at **the same version**. If the method is missing, returns `null`, or the versions differ, offer no board targets. Repeat the check when resolving an action. Do not substitute the host view. This adds no public endpoint.
+
 ## Dress pawns in the map editor
 
 Select a pawn in the map editor and open 角色生成器 (character generator). It offers Q 版像素 (chibi), LPC and AgencyOS-64px, the platform's own art by [Doby](https://space.bilibili.com/13608679) (CC0-1.0). The look shows in the editor, in 主持试跑 (host run) and 玩家预览 (player preview), and at the table once you publish.
@@ -126,6 +132,10 @@ Click 外观 next to an NPC to pick a slime, wolf, pixie or skeleton, apply a lo
 
 - The source file limit is 2 MB (2,000,000 bytes). A single 64×64 frame repeats for every direction and turns sideways when downed.
 - A full sheet uses 32, 48 or 64 px frames. Its three columns are step, idle, step. Rows face down, left, right and up. The optional fifth row holds only the downed frame in the middle. Web submits a normalized sheet. The server separately validates the PNG and limits `sprite` to 420,000 characters including the prefix.
+
+With the matching module, the drawer also lets you use your own same-edition quick NPC as a template. The new card has its own health and charges. Select a visible target for a turn action in the encounter panel or on the board. Area previews include only eligible visible participants. The server checks sight and range again when the player acts.
+
+The D&D 1.12 encounter panel includes optional host controls. Pause before adjusting a participant, calling reinforcements, binding an NPC as a summon or changing its tactics. Expired summons pause play until the host dismisses them or releases the binding. In manual mode, a configured monster can use a legendary or lair action during another participant’s turn. Experience records are private to the host; writing loot into a permanent backpack requires the owner’s explicit confirmation.
 
 ## Token catalog
 

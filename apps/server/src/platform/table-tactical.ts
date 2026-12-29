@@ -151,29 +151,67 @@ function seatedGame(saved: StoredMap, cards: Context["cards"]): Game {
   const game: Game = JSON.parse(gunzipSync(saved.data).toString());
   // A withdrawn seat no longer grants control, vision or a place in the initiative list.
   game.tokens = game.tokens.filter((t) => t.manual || cards.some((v) => v.id === t.id));
+  game.settings.sceneChat ??= false;
+  game.designs = game.designs.filter((d) => cards.some((card) => card.id === d.id));
+  for (const d of game.designs) {
+    const card = cards.find((v) => v.id === d.id);
+    if (d.fromInventory && d.lamp && !card?.equipment?.includes(d.lamp.name)) {
+      d.approved = false;
+      d.on = false;
+    }
+  }
+  if (game.turnId && !game.tokens.some((t) => t.id === game.turnId))
+    game.turnId = game.tokens[0]?.id;
   return game;
 }
 
-/** A module can consult its own card positions, never the map or another module's table. */
-export async function moduleBoard(
-  db: Db,
-  deps: Pick<Deps, "tables" | "generic" | "instance">,
+function viewerContext(
   module: AnyModule,
-  id: string,
-) {
-  if (typeof id !== "string") return null;
+  table: TableProjection,
+  cards: Context["cards"],
+  user: string,
+  host: boolean,
+): Context {
+  return {
+    user,
+    host,
+    active: table.status === "active",
+    ended: table.status === "ended",
+    players: table.participantIds,
+    cards,
+    policy: module.tables.tactical ?? {},
+    sceneChat: resolveTableFeatures(module.tables).sceneChat,
+  };
+}
+
+type BoardDeps = Pick<Deps, "tables" | "generic" | "instance">;
+
+async function moduleGame(db: Db, deps: BoardDeps, module: AnyModule, id: string, viewer?: string) {
+  if (typeof id !== "string" || !id || !module.tables.features?.tacticalMap) return null;
   const saved = await tacticalMaps(db).findOne(
     { _id: id, module: module.id },
     { promoteBuffers: true, projection: { data: 1, version: 1 } },
   );
   if (!saved) return null;
   const seat = await deps.tables.seats(id);
-  if (!seat || seat.module !== module.id) return null;
-  const game = seatedGame(saved, await tacticalCards(deps, module, seat.table));
+  if (!seat || seat.module !== module.id || seat.table.module !== module.id || seat.table.id !== id)
+    return null;
+  const { table } = seat;
+  const host = viewer !== undefined && table.hostIds.includes(viewer);
+  if (viewer !== undefined && !host && !table.participantIds.includes(viewer)) return null;
+  const cards = await tacticalCards(deps, module, table);
+  const game = seatedGame(saved, cards);
   if (!game.settings.enabled || !game.scenes.length) return null;
+  return { game, table, cards, host, version: saved.version };
+}
+
+/** A module can consult its own card positions, never the map or another module's table. */
+export async function moduleBoard(db: Db, deps: BoardDeps, module: AnyModule, id: string) {
+  const board = await moduleGame(db, deps, module, id);
+  if (!board) return null;
   return {
-    version: saved.version,
-    tokens: game.tokens
+    version: board.version,
+    tokens: board.game.tokens
       .filter((t) => !t.manual)
       .map((t) => ({
         id: t.id,
@@ -181,6 +219,26 @@ export async function moduleBoard(
         ...cell(t),
         hidden: !!t.hidden,
       })),
+  };
+}
+
+/** Manual pawns can grant sight but are not card targets. Apply the same view as the map route. */
+export async function moduleVisibleTokens(
+  db: Db,
+  deps: BoardDeps,
+  module: AnyModule,
+  id: string,
+  userId: string,
+) {
+  if (typeof userId !== "string" || !userId) return null;
+  const board = await moduleGame(db, deps, module, id, userId);
+  if (!board) return null;
+  const { game, table, cards, host, version } = board;
+  const view = project(game, viewerContext(module, table, cards, userId, host));
+  const visible = new Set(view.scenes.flatMap((scene) => scene.pawns.map((pawn) => pawn.id)));
+  return {
+    version,
+    ids: game.tokens.filter((t) => !t.manual && visible.has(t.id)).map((t) => t.id),
   };
 }
 
@@ -289,31 +347,12 @@ export function registerTactical(app: FastifyInstance, db: Db, deps: Deps) {
     permitted(access.host || access.member);
     const { table } = seat;
     const cards = await tacticalCards(deps, module, table);
-    const c: Context = {
-      user: user.id,
-      host: access.host,
-      active: table.status === "active",
-      ended: table.status === "ended",
-      players: table.participantIds,
-      cards,
-      policy: module.tables.tactical ?? {},
-      sceneChat: resolveTableFeatures(module.tables).sceneChat,
-    };
+    const c = viewerContext(module, table, cards, user.id, access.host);
     return { table, c, module };
   }
   async function loadStored(id: string, module: string, c: Context) {
     const saved = await maps.findOne({ _id: id, module }, { promoteBuffers: true });
     const g = saved ? seatedGame(saved, c.cards) : blankGame(c.policy);
-    g.settings.sceneChat ??= false;
-    g.designs = g.designs.filter((d) => c.cards.some((card) => card.id === d.id));
-    for (const d of g.designs) {
-      const card = c.cards.find((v) => v.id === d.id);
-      if (d.fromInventory && d.lamp && !card?.equipment?.includes(d.lamp.name)) {
-        d.approved = false;
-        d.on = false;
-      }
-    }
-    if (g.turnId && !g.tokens.some((t) => t.id === g.turnId)) g.turnId = g.tokens[0]?.id;
     return { saved, game: g };
   }
   // The map, scene chat and event cursor share one document. A simultaneous change to

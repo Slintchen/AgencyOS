@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform release**: `v1.0.1-rc.3` · **Public API contract**: `1.57.0` · **Module SDK**: `0.3.13` · **Theme format**: `1`
+**Platform release**: `v1.0.1-rc.3` · **Public API contract**: `1.57.0` · **Module SDK**: `0.3.15` · **Theme format**: `1`
 
 This index covers repository documentation for deployers, module and theme authors, and client developers. It does not include local working notes or private deployment records.
 
@@ -28,7 +28,7 @@ This index covers repository documentation for deployers, module and theme autho
 
 | Document | Summary | 简体中文 |
 | --- | --- | --- |
-| **[Module SDK Guide](module-sdk.md)** | `@agencyos/module-sdk` (`0.3.13`) manifest, generic tables, Studio adapters, sheets, context services, OpenAPI contract and security boundaries | **[模块 SDK 指南](module-sdk.zh-CN.md)** |
+| **[Module SDK Guide](module-sdk.md)** | `@agencyos/module-sdk` (`0.3.15`) manifest, generic tables, Studio adapters, sheets, context services, OpenAPI contract and security boundaries | **[模块 SDK 指南](module-sdk.zh-CN.md)** |
 | [Dice bridge](../examples/modules/dice-chat/DICE-BRIDGE-README.md) | Standalone Dice!, OneBot v11 and table integration | [外部骰娘](../examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md) |
 | [Tactical maps](tactical-map.md) | Set up a table, bind sheets, split parties and integrate modules | [战棋地图](tactical-map.zh-CN.md) |
 | **[Platform Theme SDK Guide](themes.md)** | `theme.json` (`format: 1`) home/hall layouts, palettes, stylesheets and validation | **[平台主题 SDK 指南](themes.zh-CN.md)** |

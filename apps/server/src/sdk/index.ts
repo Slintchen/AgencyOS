@@ -505,6 +505,14 @@ export type ModuleContext = {
       version: number;
       tokens: { id: string; scene: string; x: number; y: number; hidden: boolean }[];
     } | null>;
+    /** SDK 0.3.15. Pass the authenticated viewer's ID, never a client-supplied ID.
+     * Card pawns in their tactical view (hosts see hidden pawns), or null without a
+     * current seat or enabled board in this module. Match versions before combining
+     * with board(); never fall back to unfiltered positions for players. */
+    visibleTokens?(
+      tableId: string,
+      userId: string,
+    ): Promise<{ version: number; ids: string[] } | null>;
     /** Scene channels (SDK 0.3.4). */
     scenes: ModuleScenes;
   };

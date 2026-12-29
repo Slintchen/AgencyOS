@@ -288,7 +288,7 @@ test("能力与声明：hostSeat 随卡面声明提供，契约 1.15.0 列出 NP
   const s = await serve(t, { installed: [keepModule({ calls: [] })] });
   const gm = await s.account("看声明的 GM", "gm");
   const list = s.data(await s.req("GET", "/modules", gm.token));
-  assert.equal(list.sdk, "0.3.13");
+  assert.equal(list.sdk, "0.3.15");
   const keep = list.modules.find((m: any) => m.id === "keep");
   assert.deepEqual(
     keep.sheets.kinds.map((k: any) => [k.id, k.seat, k.hostSeat]),
