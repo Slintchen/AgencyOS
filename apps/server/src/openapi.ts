@@ -887,7 +887,9 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/{id}/messages",
     method: "post",
     summary: "CoC7：房间文字通讯",
-    description: channelField,
+    description:
+      channelField +
+      " 支持 coc7.dice-bridge-v1 且本桌已绑定时，半角斜杠、点或反斜杠起始的文字指令转交骰娘（不含 NPC 台词和玩家私聊）。/bot .ra 侦查 仅私发骰娘，私信及私回带 botPrivate: true，仅发起者可见，不进入导出；不得同时指定频道或 NPC（400 DICE_BRIDGE_TARGET），指令前缀无效时 400 DICE_BRIDGE_PREFIX，未绑定时 409 DICE_BRIDGE_OFF，不会改发全桌。",
     response: ref("CocMessage"),
     status: ["201"],
     parameters: [beforeCursor],

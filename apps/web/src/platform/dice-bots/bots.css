@@ -89,6 +89,55 @@
   overflow-wrap: anywhere;
   line-height: 1.65;
 }
+.table-bot {
+  flex: none;
+  min-width: 0;
+  max-height: 45%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--p-line, var(--rule));
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.table-bot summary {
+  cursor: pointer;
+  padding: 8px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.table-bot[open] summary {
+  white-space: normal;
+  font-weight: 600;
+}
+.table-bot .table-bot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-block: 8px;
+}
+.table-bot .table-bot-note {
+  margin: 6px 0 10px;
+}
+.abyss-chat .table-bot {
+  background: var(--paper-light);
+  color: var(--ink);
+}
+.abyss-app .table-bot button {
+  padding: 5px;
+  white-space: normal;
+}
+.abyss-app .table-bot button[aria-pressed="true"] {
+  outline: 2px solid var(--blood-ink);
+  outline-offset: -2px;
+}
+.m2-room .table-bot summary {
+  min-height: 44px;
+  padding-block: 11px;
+}
 @media (max-width: 460px) {
   .bot-picker .bot-sources {
     gap: 5px;

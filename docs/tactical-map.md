@@ -72,7 +72,7 @@ The host's right-click on a cell opens a menu to hide its objects and props or r
 
 ## Module policy and sheet bindings
 
-The [Generic Troupe adapter](../examples/modules/dice-chat/index.ts) uses SDK `0.3.6`. Tactical maps default off. Declarative packages can set `features.tacticalMap` and `tactical`. Omitting `tacticalCards` provides one default token per participant. Full SDK modules can provide an adapter. Modules managing their own tables must keep seats and status synchronized. After a sheet or template write succeeds, call `ctx.tactical?.invalidate(tableId)` so clients refetch their individual views.
+The [Generic Troupe adapter](../examples/modules/dice-chat/index.ts) uses SDK `0.3.16`. Tactical maps default off. Declarative packages can set `features.tacticalMap` and `tactical`. Omitting `tacticalCards` provides one default token per participant. Full SDK modules can provide an adapter. Modules managing their own tables must keep seats and status synchronized. After a sheet or template write succeeds, call `ctx.tactical?.invalidate(tableId)` so clients refetch their individual views.
 
 ```ts
 tables: {

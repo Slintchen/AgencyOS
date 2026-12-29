@@ -2,6 +2,12 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.58.0 — 2026-12-29 — CoC7 bots and one-way sheet sync
+
+`coc7.dice-bridge-v1` lets Keepers switch bots at the table. With `tables.dice-bridge-sheets-v1`, standalone Dice! receives eligible values from the sender’s CoC7 or Generic Troupe sheet before a command. `POST /dice-bridge/tables/{tableId}/sheet` queues a full refresh for the caller. OneBot v11 does not auto-sync. See [connector compatibility](api-compatibility.md#1580).
+
+CoC7 `1.24.0` and Generic Troupe `0.8.0` target SDK `0.3.16`. `GET /dice-bridge/tables/{tableId}/sheet` returns only the caller’s sync status and field count (`data.state`, `data.count`).
+
 ## 1.57.0 — 2026-12-26 — Cross-site scenario listings
 
 Adds `storage.scenario-repository-v1`. A listing keeps its ID when updated. Project, credit, license, summary or effective cover changes update the revision. See [compatibility](api-compatibility.md#1570) for optional response fields and download parameters. Community withdrawal and repository removal are independent; the app does not push to Git.

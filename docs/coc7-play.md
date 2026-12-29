@@ -2,7 +2,9 @@
 
 **English** | [简体中文](coc7-play.zh-CN.md)
 
-Contract **1.57.0**, CoC7 **1.23.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
+Contract **1.58.0**, CoC7 **1.24.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
+
+With `coc7.dice-bridge-v1`, the Keeper can switch [external bots](../examples/modules/dice-chat/DICE-BRIDGE-README.md) at the table. Standalone Dice! can use the active player’s approved investigator values for checks such as `.ra 侦查`. Bot-side `.st` changes never update the investigator on the platform.
 
 <a id="copy-enrollment"></a>
 

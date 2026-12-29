@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.57.0",
+  "contractVersion": "1.58.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -897,6 +897,11 @@
       "message": "虚拟频道编号已用尽。"
     },
     {
+      "code": "DICE_BRIDGE_LENGTH",
+      "status": 400,
+      "message": "骰娘指令不能超过 2000 个字符。"
+    },
+    {
       "code": "DICE_BRIDGE_LIMIT",
       "status": 409,
       "message": "每个账号最多启用 5 个个人骰娘，请先撤销旧连接。"
@@ -917,6 +922,11 @@
       "message": "该请求已保存不同的骰娘结果。"
     },
     {
+      "code": "DICE_BRIDGE_SHEET_UNAVAILABLE",
+      "status": 409,
+      "message": "本桌没有可同步的本人角色卡或独立版骰娘。"
+    },
+    {
       "code": "DICE_BRIDGE_STALE",
       "status": 409,
       "message": "该桌已结束或已切换骰娘，旧请求已作废。"
@@ -929,7 +939,7 @@
     {
       "code": "DICE_BRIDGE_UPGRADE",
       "status": 409,
-      "message": "请更新骰娘连接器以接收场景、阵营和私聊消息。"
+      "message": "请更新骰娘连接器以自动同步角色卡。"
     },
     {
       "code": "DICE_EXPRESSION",

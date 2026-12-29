@@ -22,14 +22,15 @@ const rules: RuleDeclaration = {
 export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
   id: "coc7",
   name: "直面深渊（CoC7）",
-  version: "1.23.0",
-  sdk: "0.3.13",
+  version: "1.24.0",
+  sdk: "0.3.16",
   studioRules: [rules, { ...rules, edition: "7e" }],
   card: { material: "paper", coverUrl: "/module-cards/coc7/parchment.webp", accent: "#6B492D" },
   routePrefixes: ["/coc7"],
   readyHeader: "X-Agency-CoC7-Ready",
   capabilities: [
     "coc7",
+    "coc7.dice-bridge-v1",
     "coc7.custom-dice",
     "coc7.luck",
     "coc7.retract",

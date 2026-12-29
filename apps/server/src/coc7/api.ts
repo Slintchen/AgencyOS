@@ -30,6 +30,8 @@ import {
   type ModuleContext,
 } from "../sdk/index.js";
 import { isKeeper } from "./hosts.js";
+import { bridgeCommand, createCoc7BridgeChat } from "./dice-bridge.js";
+import { diceSheet } from "./dice-sheet.js";
 import { cocStudio, hasStudioChapter } from "./studio.js";
 import type {
   StudioBinding,
@@ -250,6 +252,11 @@ export type Message = {
   presentation?: "bubble" | "narration";
   roll?: any;
   visibility?: "keeper" | "table";
+  /** Only player-entered chat can be delivered to a bridge, never generated text or rolls. */
+  _bridgeCommand?: true;
+  _bridgeConsumers?: string[];
+  /** Bot DMs are not ordinary whispers. Not even observers or the keeper may read another's. */
+  _botPrivateTo?: string;
   image?: { data: Buffer; mime: string };
   retractedAt?: Date;
   retractedBy?: string;
@@ -320,6 +327,7 @@ export type Coc7Context = Pick<
   | "app"
   | "storage"
   | "dice"
+  | "diceBridge"
   | "tables"
   | "grants"
   | "realtime"
@@ -334,6 +342,8 @@ export async function registerCoc7(
 ) {
   const { app, storage, dice: diceService, tables, grants } = ctx;
   const push = createCoc7Push(ctx.realtime, ctx.tactical);
+  ctx.diceBridge?.registerChat?.(createCoc7BridgeChat(storage, push));
+  ctx.diceBridge?.registerSheet?.((tableId, userId) => diceSheet(storage, tableId, userId));
   app.addHook("onSend", async (req, reply, payload) => {
     if (req.url.startsWith("/api/v1/coc7/") && !req.url.includes("/images/")) {
       reply.header("Cache-Control", "private, no-store");
@@ -507,6 +517,10 @@ export async function registerCoc7(
     scenarios.createIndex({ "participants.userId": 1, createdAt: -1, _id: -1 }),
     scenarios.createIndex({ "_freeRolls.roll._id": 1 }, { sparse: true }),
     messages.createIndex({ scenarioId: 1, createdAt: -1, _id: -1 }),
+    messages.createIndex(
+      { scenarioId: 1, createdAt: 1, _id: 1 },
+      { partialFilterExpression: { _bridgeCommand: true } },
+    ),
     storage
       .collection("coc7OpposedChecks")
       .createIndex({ scenarioId: 1, status: 1, createdAt: -1, _id: -1 }),
@@ -768,6 +782,7 @@ export async function registerCoc7(
     return {
       id: m._id,
       ...pick(m, messageFields),
+      ...(m._botPrivateTo && { botPrivate: true }),
       ...(m.roll ? { roll: project(m.roll, rollFields) } : {}),
       author: historicalName ?? m.author,
       authorRole: m.authorRole ?? (m.userId === s.keeperId ? "gm" : "player"),
@@ -782,7 +797,10 @@ export async function registerCoc7(
   const visibleMessages = async (s: Scenario, user: { id: string }, secrets: boolean) => ({
     scenarioId: s._id,
     ...(secrets ? {} : { visibility: { $ne: "keeper" as const } }),
-    $and: [readerFilter(await channelReader(s, user, secrets))],
+    $and: [
+      readerFilter(await channelReader(s, user, secrets)),
+      { $or: [{ _botPrivateTo: { $exists: false } }, { _botPrivateTo: user.id }] },
+    ],
   });
   const draftMessage = async (
     s: Scenario,
@@ -1488,10 +1506,18 @@ export async function registerCoc7(
   app.post("/api/v1/coc7/scenarios/:id/messages", async (req, reply) => {
     const s = await writable(req);
     const b = cocRequestSchemas["POST /coc7/scenarios/{id}/messages"].parse(req.body);
+    const command = await bridgeCommand(
+      ctx.diceBridge,
+      s._id,
+      req.user.id,
+      b,
+      (req.body as { content: string }).content,
+    );
     const said = await push.scenes.tag(s._id, req.user, b);
     return reply.code(201).send({
       data: await insertMessage(s, req, "text", b.content, {
         ...said,
+        ...command,
         ...(await speech(s, req, b.npcId)),
         presentation:
           req.user.id === s.keeperId
@@ -1550,7 +1576,10 @@ export async function registerCoc7(
   app.get("/api/v1/coc7/scenarios/:id/archive", async (req, reply) => {
     const s = await loadScenario(id(req));
     const { secrets } = await viewRoom(s, req);
-    const visible = await visibleMessages(s, req.user, secrets);
+    const visible = {
+      ...(await visibleMessages(s, req.user, secrets)),
+      _botPrivateTo: { $exists: false },
+    };
     return reply
       .type("application/zip")
       .header("Vary", "Authorization")
@@ -1562,7 +1591,7 @@ export async function registerCoc7(
     const s = await loadScenario(id(req));
     const { secrets } = await viewRoom(s, req);
     const list = await messages
-      .find(await visibleMessages(s, req.user, secrets))
+      .find({ ...(await visibleMessages(s, req.user, secrets)), _botPrivateTo: { $exists: false } })
       .sort({ createdAt: 1, _id: 1 })
       .limit(20001)
       .toArray();

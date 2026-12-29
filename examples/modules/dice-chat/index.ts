@@ -2,6 +2,7 @@
 // 通用团: generic tabletop module with pixel RPG UI, reusable GM sheet templates,
 // per-table custom sheet layouts, per-table default die, and Dice! slash commands.
 import { randomInt, randomUUID } from "node:crypto";
+import { diceSheet } from "./dice-sheet.js";
 import {
   ApiError,
   tacticalBinding,
@@ -1424,8 +1425,8 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
   return defineModule<DiceChat>({
     id: "dice-chat",
     name: "通用团",
-    version: "0.7.1",
-    sdk: "0.3.6",
+    version: "0.8.0",
+    sdk: "0.3.16",
     card: { material: "pixel" },
     routePrefixes: ["/dice-chat"],
     capabilities: [
@@ -2018,6 +2019,7 @@ export function createDiceChatModule(options: { seats?: number; peerHosting?: bo
     },
     async register(ctx) {
       const { app, storage, tables, dice: diceService, chat } = ctx;
+      ctx.diceBridge?.registerSheet?.((tableId, userId) => diceSheet(storage, tableId, userId));
       const dice = diceService.registerModule();
       const templatesCol = storage.collection<TemplateDoc>("dice-chatTemplates");
       const tableTemplatesCol = storage.collection<TableTemplateDoc>("dice-chatTableTemplates");

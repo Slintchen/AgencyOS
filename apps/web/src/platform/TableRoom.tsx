@@ -87,6 +87,7 @@ import { useChannels } from "./scene-chat/useChannels";
 import { createFeed, tableLine, type RoomChat } from "./tactical-map/chat";
 import { TableCustomSheetsPanel } from "./troupe/TableCustomSheetsPanel";
 import { DiceBridgePanel } from "./troupe/DiceBridgePanel";
+import { isBotWhisper, privateCommand } from "./dice-bots/direct";
 import { isCustomTroupeModule } from "./troupe/types";
 import BoardDrawer from "./board/BoardDrawer";
 import { tacticalPresentation } from "./tactical-map/presentation";
@@ -920,7 +921,6 @@ function SessionTable({ tableId }: { tableId?: string }) {
     }
   }
 
-  const directBot = /^[/.\\](?:骰娘私聊|bot)\s+(.+)$/isu;
   /**
    * Sends what someone typed, here or over the map: a dice command of the troupe, or a message.
    * `reply` answers a command and is for its sender alone. Null when the room was left meanwhile;
@@ -938,12 +938,11 @@ function SessionTable({ tableId }: { tableId?: string }) {
     // Dice! slash commands (`/r`, `/ra`, `/rh`, `/rb`, `/rp`, `/sc`, `/st`, `/set`, `/help`)
     // The normal chat box and both map windows use this dispatcher.
     const local = /^[/.\\](?:内置|builtin)\s+(.+)$/isu.exec(text);
-    const direct = directBot.exec(text);
+    const direct = privateCommand(text);
     if (direct) {
-      if (!/^[/.\\]/u.test(direct[1])) throw Error("私聊骰娘示例：/bot .ra 50 代码不出bug");
       if (channels.view !== "all") channels.setView("all");
       const posted = await postTableMessage(targetId, {
-        text: direct[1].trim(),
+        text: direct,
         operationId,
         botPrivate: true,
       });
@@ -1003,7 +1002,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
     setSendingChat(true);
     setActionError("");
     try {
-      const to = directBot.test(text) ? {} : speakIn();
+      const to = isBotWhisper(text) ? {} : speakIn();
       const key = JSON.stringify([targetId, text, to]);
       if (chatOpRef.current?.key !== key) chatOpRef.current = { key, id: createOperationId() };
       // Whoever speaks is back at the newest message.
@@ -1585,13 +1584,13 @@ function SessionTable({ tableId }: { tableId?: string }) {
               {tab === "chat" && hasChat && (
                 <div className="p-chat-box">
                   {module?.capabilities.includes(`${module.id}.dice-bridge-v1`) &&
-                    activeTable.access.viewer &&
+                    canPost &&
                     user && (
                       <DiceBridgePanel
                         onSelection={setExternalDiceTable}
-                        key={`${activeTable.id}:${user.id}`}
-                        table={activeTable}
-                        userId={user.id}
+                        key={`${activeTable.id}:${user.id}:${activeTable.access.host}`}
+                        tableId={activeTable.id}
+                        manage={activeTable.access.host}
                       />
                     )}
                   <div
@@ -1704,7 +1703,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
                   )}
                   {canPost ? (
                     <form className="p-chat-compose" onSubmit={handleSendChat}>
-                      {directBot.test(chatText) ? (
+                      {isBotWhisper(chatText) ? (
                         <strong>仅发给骰娘</strong>
                       ) : (
                         <ChannelTarget channels={channels} />

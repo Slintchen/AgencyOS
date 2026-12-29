@@ -213,6 +213,8 @@ Web 员工工作区进入时、页面获得焦点和可见时每 30 秒检查提
 
 **外部骰娘**（契约 1.24.0，`tables.dice-bridge-v1`）。`/api/v1/dice-bridge` 提供个人与全局骰娘、桌内选择、消息轮询与幂等回执。独立版与 OneBot v11 二选一，1.26.0 起按全桌、场景或阵营发送，`botPrivate:true` 指定私聊骰娘，私聊回执只发给触发者。[接入与 API](../../examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md)
 
+**骰娘角色卡同步**（契约 1.58.0，`tables.dice-bridge-sheets-v1`、`coc7.dice-bridge-v1`）。CoC7 守密人可桌内切换骰娘。独立版在指令前单向同步本人合规数值，OneBot v11 不自动同步。向 `POST /dice-bridge/tables/{tableId}/sheet` 提交 `{}`，返回 `{"data":{"pending":true}}` 表示将在本人下一条指令前重新同步。[轮询和回执兼容要求](../../docs/api-compatibility.zh-CN.md#1580)
+
 **角色素材包**（契约 1.23.0，`tokens.character-packs-v1`）。目录自带 CC0-1.0 的 `agencyos-64px`，不能覆盖或下架（409 `CHARPACK_RESERVED`）。登录后可 `GET /character-packs` 读取清单与分享开关、`GET /character-packs/{id}` 下载 ZIP。平台 GM 可 `POST /admin/character-packs`（multipart `file`，201）、`DELETE /admin/character-packs/{id}` 和 `PUT /admin/character-packs/sharing`（`{sharing: boolean}`，默认关闭）。个人包与角色卡离线传输，旧客户端不受影响；仅成品走原有上传棋子接口。[制作规格](../../docs/artist/character-packs.zh-CN.md)
 
 **沙盘棋子目录**（契约 1.22.0，`tokens.library-v1`）。每个登录账号有自己的棋子目录：`GET /tokens` 返回 `{items, counts, limits}`，`items` 按新到旧排列。`POST /tokens {kind, name, sprite}` 新建，`kind` 为 `generated`（`sprite` 是生成器配方 `lpc1:…`／`mini1:…`）或 `uploaded`（`sprite` 是 3 列 5 行精灵图的 PNG data URL，`96×160` 或 `192×320`，解码后不超过 300 KB，`413 TOKEN_TOO_LARGE`）。生成的最多 50 个、上传的最多 10 个，分开计数（`409 TOKEN_LIMIT`）；并发保存不会超出。`PATCH /tokens/{tokenId} {name?, sprite?, version?}` 改名或换外观，不能换类（`400 TOKEN_KIND`），`version` 过期为 `409 TOKEN_VERSION`。`DELETE /tokens/{tokenId}` 删除并释放名额。上传的图片读 `imageUrl`（`/tokens/{tokenId}/image?v={sha256}`，`immutable` 缓存，`ETag`／`304`，`v` 过期为 `409 TOKEN_STALE`）。只能读写自己的棋子，其余一律 `404 TOKEN_NOT_FOUND`。

@@ -1021,8 +1021,8 @@ test("dynamic dice count and sides in /st, pure constant rolls, settings version
     sdk: string;
     modules: Array<{ id: string; sdk: string }>;
   };
-  assert.equal(modList.sdk, "0.3.15");
-  assert.equal(modList.modules.find((m) => m.id === "dice-chat")?.sdk, "0.3.6");
+  assert.equal(modList.sdk, "0.3.16");
+  assert.equal(modList.modules.find((m) => m.id === "dice-chat")?.sdk, "0.3.16");
 
   const table = data(
     await req("POST", "/tables", gm.token, { module: "dice-chat", title: "Dynamic Dice Table" }),

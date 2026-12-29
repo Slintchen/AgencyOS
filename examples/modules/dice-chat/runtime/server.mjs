@@ -35,7 +35,7 @@ await mkdir(join(root, "Dice1", "conf"), { recursive: true });
 try {
   await writeFile(
     consolePath,
-    "master: 1\nconfig:\n  EnableWebUI: 0\n  ListenSelfEcho: 1\n  DisableStrangerChat: 0\n  SendIntervalIdle: 5\n  SendIntervalBusy: 5\n  CloudVisible: 0\n  CloudBlackShare: 0\n  AutoSaveInterval: 1\n",
+    "master: 2\nconfig:\n  EnableWebUI: 0\n  ListenSelfEcho: 1\n  DisableStrangerChat: 0\n  SendIntervalIdle: 5\n  SendIntervalBusy: 5\n  CloudVisible: 0\n  CloudBlackShare: 0\n  AutoSaveInterval: 1\n",
     { flag: "wx" },
   );
 } catch (error) {
@@ -131,8 +131,8 @@ async function execute(body) {
     !/^[a-f0-9-]{36}$/i.test(requestId ?? "") ||
     !/^[0-9]{1,16}$/.test(body.message?.uid ?? "") ||
     !/^[0-9]{1,16}$/.test(body.message?.gid ?? "") ||
-    Number(body.message.uid) <= 1 ||
-    (body.message.direct === true ? body.message.gid !== "0" : Number(body.message.gid) <= 1) ||
+    Number(body.message.uid) <= 2 ||
+    (body.message.direct === true ? body.message.gid !== "0" : Number(body.message.gid) <= 2) ||
     !Number.isSafeInteger(Number(body.message.uid)) ||
     !Number.isSafeInteger(Number(body.message.gid)) ||
     typeof body.message?.nick !== "string" ||

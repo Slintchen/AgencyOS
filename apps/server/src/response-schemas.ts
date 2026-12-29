@@ -1115,6 +1115,7 @@ const responseSchemas: Record<string, Schema> = {
   ),
   CocMessage: obj(
     {
+      botPrivate: bool,
       updatedAt: date,
       retractedAt: date,
       retractedBy: uuid,

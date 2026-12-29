@@ -137,6 +137,7 @@ test("CoC7 只用清单声明的上下文：不碰 ctx.db，全部集合都经 c
     "app",
     "storage",
     "dice",
+    "diceBridge",
     "tables",
     "studio",
     "grants",

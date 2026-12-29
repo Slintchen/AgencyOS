@@ -290,6 +290,7 @@ export type Message = {
   npcId?: string;
   characterId?: string;
   visibility?: "keeper" | "table";
+  botPrivate?: boolean;
   /** The scene or the faction it was said to; neither for the whole table. */
   scene?: { id: string; name: string } | null;
   faction?: string | null;

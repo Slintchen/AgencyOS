@@ -2,7 +2,9 @@
 
 [English](coc7-play.md) | **简体中文**
 
-契约 **1.57.0**，CoC7 模块 **1.23.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
+契约 **1.58.0**，CoC7 模块 **1.24.0**，最低客户端契约仍为 **1.0.0**。官方和第三方使用同一 `/api/v1`。调用前检查 `/protocol` 中 `coc7.custom-dice`、`coc7.luck`、`coc7.retract`、`coc7.combat-v1`、`coc7.npc-speech`。完整请求、字段与响应以 [OpenAPI](../contracts/openapi-v1.json) 为准。
+
+有 `coc7.dice-bridge-v1` 时，守密人可在桌内切换[外部骰娘](../examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md)。调查进行中，独立版 Dice! 可用本人审核通过的在席调查员数值执行 `.ra 侦查` 等检定。用 `.st` 在骰娘端改值不会改动平台调查员卡。
 
 <a id="copy-enrollment"></a>
 

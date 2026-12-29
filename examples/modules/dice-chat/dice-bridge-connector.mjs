@@ -86,6 +86,55 @@ export function translateMessage(message) {
     fromMsg: message.text.replace(/^[/\\]\s*/, "."),
   };
 }
+// Only absolute assignments are safe to replay. In particular, never forward
+// .st subcommands, operators, or arbitrary text from a character sheet.
+function sheetFieldCount(command) {
+  if (typeof command !== "string" || command.length > 1000 || !command.startsWith(".st ")) return 0;
+  const fields = command.slice(4).split(" ");
+  if (fields.length > 100) return 0;
+  for (const field of fields) {
+    const match = /^([a-zA-Z\p{Script=Han}]{1,24})(?:0|[1-9]\d{0,8})$/u.exec(field);
+    if (
+      !match ||
+      Object.hasOwn(Object.prototype, match[1]) ||
+      /^(clear|show|del|delete|list|clr|rm|reset|清空|删除|展示|查看)$/i.test(match[1])
+    )
+      return 0;
+  }
+  return fields.length;
+}
+function sheetRequestId(requestId, index) {
+  // A stable UUIDv8 keeps each batch in its own native request journal entry.
+  const hash = createHash("sha256").update(`agencyos-sheet:${requestId}:${index}`).digest("hex");
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+}
+async function syncSheet(message, execute) {
+  const commands = message.sheetCommands;
+  if (!Array.isArray(commands) || !commands.length || commands.length > 10) return false;
+  const counts = commands.map(sheetFieldCount);
+  if (counts.includes(0)) return false;
+  for (const [index, text] of commands.entries()) {
+    const outputs = await execute({
+      ...message,
+      requestId: sheetRequestId(message.requestId, index),
+      text,
+    });
+    // Dice! may send a rate warning alongside its acknowledgement. Neither
+    // the internal acknowledgement nor any sheet details belong in chat.
+    if (
+      !outputs.some(
+        (output) => /^已为.+录入(\d+)条属性√$/u.exec(output.text)?.[1] === String(counts[index]),
+      )
+    )
+      return false;
+  }
+  return true;
+}
+export async function executeStandalone(message, execute) {
+  if (message.sheetCommands === undefined) return { outputs: await execute(message) };
+  const sheetOk = await syncSheet(message, execute);
+  return { outputs: sheetOk ? await execute(message) : [], sheetOk };
+}
 export function validateOutputs(result) {
   if (result?.code === -1 && result.protocol === "agencyos.dice/v1") {
     const error = new Error(
@@ -348,6 +397,7 @@ export async function runConnector(configPath, signal) {
       headers: {
         "X-Dice-Bridge-Token": config.bridgeToken,
         "X-Dice-Bridge-Channels": "1",
+        ...(config.mode === "onebot" ? {} : { "X-Dice-Bridge-Sheets": "1" }),
         "Content-Type": "application/json",
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
@@ -437,6 +487,7 @@ export async function runConnector(configPath, signal) {
         // must durably deduplicate it, including a crash during command execution.
         const requestId = message.requestId;
         let outputs;
+        let sheetOk;
         if (onebot) {
           outputs = await onebot.execute(message, async () => {
             // Reserve an empty result before delivery. On an interrupted dispatch,
@@ -445,8 +496,10 @@ export async function runConnector(configPath, signal) {
             await saveJson(statePath, reservation);
             pending = reservation;
           });
-        } else outputs = await execute(message);
-        pending = { requestId, outputs };
+        } else {
+          ({ outputs, sheetOk } = await executeStandalone(message, execute));
+        }
+        pending = { requestId, outputs, ...(sheetOk === undefined ? {} : { sheetOk }) };
         await saveJson(statePath, pending);
       } catch (error) {
         if (signal.aborted) break;

@@ -2,6 +2,12 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.58.0 — 2026-12-29 — CoC7 外部骰娘与角色卡单向同步
+
+新增 `coc7.dice-bridge-v1`，守密人可在桌内切换骰娘。`tables.dice-bridge-sheets-v1` 让独立版 Dice! 在执行指令前接收发起人 CoC7 或通用团角色卡的合规数值。`POST /dice-bridge/tables/{tableId}/sheet` 可预约全量重同步本人的卡。OneBot v11 不自动同步。详见[连接器兼容说明](api-compatibility.zh-CN.md#1580)。
+
+CoC7 `1.24.0` 与通用团 `0.8.0` 均使用 SDK `0.3.16`。`GET /dice-bridge/tables/{tableId}/sheet` 只返回本人同步状态和字段数（`data.state`、`data.count`）。
+
 ## 1.57.0 — 2026-12-26 — 剧本商店跨站收录
 
 新增 `storage.scenario-repository-v1`。收录编号不随改稿而变化；工程、署名、许可、简介或有效封面改变时更新版本。列表和下载接口的增量字段见[兼容说明](api-compatibility.zh-CN.md#1570)。本站分享与独立仓库分别撤回，不代为推送 Git。

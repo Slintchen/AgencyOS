@@ -941,7 +941,8 @@ async function assembleApp(options: AppOptions, opened: Opened) {
     tables,
     accounts,
     tableChat,
-    (id) => supportsBridge(id) && component("chat")(id) === "on",
+    (id) => supportsBridge(id) && component("chat")(id) !== "down",
+    (id) => component("chat")(id) === "on",
   );
   // Rulebooks of enabled tables: PDFs and Markdown documents their hosts put there.
   const rulebooks = await createTableRulebooks(db, {
@@ -1189,9 +1190,9 @@ async function assembleApp(options: AppOptions, opened: Opened) {
           await tableChat.system(module.id, tableId, text, operationId);
         },
       },
-      ...(supportsBridge(module.id) && featuresOf(module).chat
+      ...(supportsBridge(module.id)
         ? {
-            diceBridge: { active: (tableId: string) => diceBridge.active(module.id, tableId) },
+            diceBridge: diceBridge.forModule(module.id),
           }
         : {}),
       ...(featuresOf(module).autoCombat ? { autoCombat } : {}),

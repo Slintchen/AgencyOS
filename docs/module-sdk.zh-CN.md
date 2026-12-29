@@ -2,7 +2,7 @@
 
 [English](module-sdk.md) | **简体中文**
 
-**当前 SDK 版本**：`0.3.15` · **平台公开契约**：`1.57.0` · **文档索引**：[文档总览](README.zh-CN.md)
+**当前 SDK 版本**：`0.3.16` · **平台公开契约**：`1.58.0` · **文档索引**：[文档总览](README.zh-CN.md)
 
 AgencyOS 通过模块 SDK 将规则模块接入平台：平台负责账号、会话、通用桌生命周期、桌内聊天、掷骰记录、规则书阅读器、共享线索板、主持授权与实时推送；规则模块只关注自身规则、角色卡结构、检定语义与扩展接口。
 
@@ -40,7 +40,7 @@ export default defineModule<{ chat: ModuleChat }>({
   id: "my-rules",
   name: "我的规则模块",
   version: "0.1.0",
-  sdk: "0.3.15",
+  sdk: "0.3.16",
   routePrefixes: ["/my-rules"],
   capabilities: ["my-rules"],
   tables: {
@@ -94,8 +94,8 @@ AGENCY_MODULES=./examples/modules/my-rules.ts
   "format": 1,
   "id": "dice-chat",
   "name": "通用团",
-  "version": "0.7.1",
-  "sdk": "0.3.6",
+  "version": "0.8.0",
+  "sdk": "0.3.16",
   "entry": "index.ts"
 }
 ```
@@ -131,7 +131,7 @@ AGENCY_MODULES=./examples/modules/dice-chat/index.ts,./runtime/modules/my-rules/
 | `id` | 是 | 稳定唯一标识（小写字母、数字与 `-`）。用于命名桌、授权、掷骰记录、限流桶及集合前缀。 |
 | `name` | 是 | 显示名称（用于错误提示与大厅卡片兜底）。 |
 | `version` | 是 | 模块自身语义化版本号（如 `"0.5.0"`）。 |
-| `sdk` | 是 | 编写时对应的 SDK 版本（当前为 `"0.3.15"`）。见[版本兼容规则](#8-sdk-版本与安全边界)。 |
+| `sdk` | 是 | 编写时对应的 SDK 版本（当前为 `"0.3.16"`）。见[版本兼容规则](#8-sdk-版本与安全边界)。 |
 | `studioRules` | 否 | [按版次声明的工作室字段](#studio-rules)，与模块的 `scenario-rules-v1` 能力配套使用。 |
 | `routePrefixes` | 是 | 挂载在 `/api/v1` 下的路由前缀列表，第三方模块应仅使用 `["/{id}"]`。不得占用平台保留前缀。 |
 | `capabilities` | 是 | 模块安装后暴露到 `GET /api/v1/protocol` 的能力标识列表，命名应以 `{id}` 或 `{id}.…` 开头。 |
@@ -399,7 +399,7 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 | `hashPassword` / `verifyPassword` | 平台同款加盐 `scrypt` 密码哈希与校验（适用于私有桌密码等场景）。 |
 | `publicDoc(doc)` | 将 MongoDB `_id` 转为 `id`，不会过滤其他字段。请先构建或投影安全的对外视图。 |
 | `facesOf(roll)` | 提取掷骰结果中各骰面原始点数数组，供模块规则判定使用。 |
-| `sdkVersion` | 当前服务端 SDK 版本常量（`"0.3.15"`）。 |
+| `sdkVersion` | 当前服务端 SDK 版本常量（`"0.3.16"`）。 |
 
 ---
 
@@ -412,6 +412,11 @@ import { arr, bool, date, en, int, nullable, num, obj, ref, str, uuid } from "@a
 - **上传与输入安全**：接收图片或富媒体上传的模块应结合 Fastify 路由级 `bodyLimit`、字节大小上限与 `detectImage(buffer)` 魔数校验（可参考 `examples/modules/dice-chat/index.ts` 的 5 MB 背景图魔数与结构校验实现）。
 
 ## 外部骰娘
+
+SDK `0.3.16` 为声明 `<模块 ID>.dice-bridge-v1` 的模块新增两个可选接口：
+
+- 自管聊天的模块（如 CoC7）通过 `ctx.diceBridge?.registerChat?.(adapter)` 注册 `ModuleBridgeChat`，负责读取和确认指令、复核权限，并按原可见范围幂等投递回复。
+- 向独立版 Dice! 同步数值（`tables.dice-bridge-sheets-v1`）时，通过 `ctx.diceBridge?.registerSheet?.(reader)` 注册 `BridgeSheetReader`。读取器接收 `(tableId, userId)`，异步返回 `{ cardId, values, aliases }` 或 `null`。先核对活跃桌席位和卡片归属；改值时保持 `cardId` 不变，换卡时使用不同标识。只提供允许同步的数值和别名，不传整卡或秘密。
 
 启用平台聊天的模块可在 `capabilities` 增加 `<模块 ID>.dice-bridge-v1`，通过 `await ctx.diceBridge?.active(tableId)` 确认自己的桌是否已启用外部骰娘。将指令发往所选频道即可转发，避免再次执行模块指令。详见[接入说明](../examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md)。
 

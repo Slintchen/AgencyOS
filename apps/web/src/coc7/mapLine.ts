@@ -18,6 +18,16 @@ function rolled(r: NonNullable<Message["roll"]>, author: string): string {
 export function mapLine(m: Message, me: string): Line {
   const { id, createdAt: at, scene, faction } = m;
   const line = { id, at, scene, faction };
+  if (m.botPrivate)
+    return {
+      id,
+      at,
+      botPrivate: true,
+      mine: m.userId === me,
+      kind: m.kind === "system" ? "system" : "text",
+      who: m.kind === "system" ? "骰娘私回 · 仅自己" : "私聊骰娘 · 仅自己",
+      text: m.content,
+    };
   if (m.kind === "system") return { ...line, kind: "system", who: null, text: m.content };
   const secret = m.visibility === "keeper" ? "（暗骰，仅守密人）" : "";
   const text = m.roll

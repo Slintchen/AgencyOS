@@ -12,10 +12,12 @@ export function BotPicker({
   choice,
   choose,
   disabled,
+  coc = false,
 }: {
   choice: BotChoice;
   choose: (v: BotChoice) => void;
   disabled: boolean;
+  coc?: boolean;
 }) {
   const { bots, error, loading, refresh } = useDiceBots();
   const { source, id } = choice;
@@ -36,7 +38,7 @@ export function BotPicker({
               if (key !== source) choose({ source: key, id: "" });
             }}
           >
-            {label}
+            {coc && key === "builtin" ? "不绑定" : label}
           </button>
         ))}
       </div>
@@ -98,10 +100,12 @@ export function BotPicker({
             </small>
           )}
           {!loading && id && !selected && <small role="alert">所选连接不可用，请重新选择。</small>}
-          <small>
-            仅转发以 /、. 或 \ 开头的指令。外部骰娘需要连接器在线。用 /内置 r d100
-            可单次改用内置掷骰。
-          </small>
+          {!coc && (
+            <small>
+              仅转发以 /、. 或 \ 开头的指令。外部骰娘需要连接器在线。用 /内置 r d100
+              可单次改用内置掷骰。支持同步的连接器还会收到发令者卡上的公开数值、点数和资源当前值。
+            </small>
+          )}
         </>
       )}
     </div>

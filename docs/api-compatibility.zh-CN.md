@@ -2,7 +2,12 @@
 
 [English](api-compatibility.md) | **简体中文**
 
-这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.57.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
+这是项目后续维护必须遵守的约定。当前业务协议为 **`/api/v1`**，契约版本 **1.58.0**。官方 Windows 客户端、Web 与第三方客户端使用相同 HTTP 接口、Bearer 会话、权限检查、返回字段、文件与房间事件。本地平台服务仅处理偏好、凭据和窗口，不得代替公开业务接口或绕过服务端鉴权。
+
+## 1.58.0
+
+- 检测 `coc7.dice-bridge-v1`（守密人桌内选用骰娘）和 `tables.dice-bridge-sheets-v1`（角色卡同步）。向 `POST /dice-bridge/tables/{tableId}/sheet` 提交 `{}`，返回 `{"data":{"pending":true}}` 表示将在本人下条指令前覆盖本人平台卡当前的合规字段。最低客户端契约仍为 `1.0.0`。
+- 仅独立版连接器轮询时发送 `X-Dice-Bridge-Sheets: 1`。需要同步而缺少该头时返回 `409 DICE_BRIDGE_UPGRADE`。OneBot v11 不自动同步。若 `inbox.message.sheetCommands?: string[]` 带有同步指令，须先按顺序逐批执行 `.st`，回执必传 `sheetOk: boolean`。同步失败时跳过原指令，提交 `sheetOk: false` 和 `outputs: []`；平台私信通知发起人，在其下条指令前重试同步。详见[连接器指南](../examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md)。
 
 ## 1.57.0
 

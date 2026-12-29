@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { inChannel } from "./scene-chat.js";
+import { bridgeSheets, type SheetPlan } from "./dice-bridge-sheets.js";
+import type { ModuleBridgeChat, ModuleBridgeMessage, ModuleContext } from "../sdk/index.js";
 import { createHash, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
@@ -22,7 +24,7 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "mongodb";
 import type { TableService } from "./tables.js";
 import type { TableChat } from "./table-chat.js";
-type PublicTableMessage = NonNullable<Awaited<ReturnType<TableChat["nextBridgePost"]>>>;
+type PublicTableMessage = ModuleBridgeMessage;
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{16,80}$/);
 const manifest = z
@@ -39,11 +41,16 @@ const editBot = z
   .object({ name: manifest.shape.name, description: z.string().trim().max(200) })
   .strict();
 const bindBody = z.object({ botId: id.nullable() }).strict();
+const syncBody = z.object({}).strict();
 const outputSchema = z
   .object({ visibility: z.enum(["table", "private"]), text: z.string().trim().min(1).max(2000) })
   .strict();
 const resultBody = z
-  .object({ requestId: z.uuid(), outputs: z.array(outputSchema).max(32) })
+  .object({
+    requestId: z.uuid(),
+    outputs: z.array(outputSchema).max(32),
+    sheetOk: z.boolean().optional(),
+  })
   .strict();
 type Output = z.infer<typeof outputSchema>;
 type Bot = {
@@ -56,6 +63,7 @@ type Bot = {
   tokenHash: string;
   personalSlot?: number;
   createdAt: Date;
+  supportsSheets?: boolean;
   lastSeenAt?: Date;
   revokedAt?: Date;
 };
@@ -77,6 +85,9 @@ type Job = {
   tableId: string;
   generation: string;
   message: PublicTableMessage;
+  sheet?: SheetPlan;
+  sheetOk?: boolean;
+  cancelled?: boolean;
   outputs?: Output[];
   completed?: boolean;
 };
@@ -107,6 +118,7 @@ export const bridgeRequests = {
   "POST /dice-bridge/bots": importBody,
   "PATCH /dice-bridge/bots/{botId}": editBot,
   "PUT /dice-bridge/tables/{tableId}/bot": bindBody,
+  "POST /dice-bridge/tables/{tableId}/sheet": syncBody,
   "POST /dice-bridge/bridges/{bridgeId}/result": resultBody,
 };
 export const bridgeContract: ModuleContract = {
@@ -133,6 +145,7 @@ export const bridgeContract: ModuleContract = {
               requestId: str,
               virtualUser: str,
               virtualGroup: nullable(str),
+              sheetCommands: arr(str),
               direct: bool,
               id: str,
               tableId: str,
@@ -201,11 +214,36 @@ export const bridgeContract: ModuleContract = {
       response: ref("DiceChatBotSelection"),
     },
     {
+      path: "/dice-bridge/tables/{tableId}/sheet",
+      method: "get",
+      summary: "Get my check-field sync status, never the card values",
+      response: obj(
+        {
+          state: en("off", "missing", "pending", "synced", "unsupported", "failed"),
+          count: { type: "integer" },
+        },
+        ["state", "count"],
+      ),
+    },
+    {
+      path: "/dice-bridge/tables/{tableId}/sheet",
+      method: "post",
+      summary: "Resend my check fields before my next standalone command",
+      schema: syncBody,
+      response: obj({ pending: bool }, ["pending"]),
+    },
+    {
       path: "/dice-bridge/bridges/{bridgeId}/inbox",
       method: "get",
       public: true,
       parameters: [
         bridgeHeader,
+        {
+          name: "X-Dice-Bridge-Sheets",
+          in: "header",
+          schema: { type: "string", enum: ["1"] },
+          description: "Process sheetCommands before the command and return sheetOk.",
+        },
         {
           name: "X-Dice-Bridge-Channels",
           in: "header",
@@ -244,8 +282,14 @@ export async function registerDiceBridge(
   tables: TableService,
   accounts: ModuleAccounts,
   chat: TableChat,
-  enabled: (module: string) => boolean,
+  ready: (module: string) => boolean,
+  platformChat: (module: string) => boolean,
 ) {
+  const adapters = new Map<string, ModuleBridgeChat>();
+  const sheets = bridgeSheets(storage);
+  const enabled = (module: string) =>
+    ready(module) && (platformChat(module) || adapters.has(module));
+  const source = (module: string) => adapters.get(module) ?? chat;
   // Numbers are strings at the API boundary. The four-digit subchannel suffix is
   // scoped to a persistent virtual table. No player list or channel title leaves here.
   const identities = storage.collection<{ _id: string; scope: string; number: string }>(
@@ -273,9 +317,14 @@ export async function registerDiceBridge(
     }
     throw new ApiError(409, "DICE_BRIDGE_ID_LIMIT", "虚拟频道编号已用尽。");
   }
-  async function address(message: PublicTableMessage) {
+  async function address(message: PublicTableMessage, cardId?: string) {
     const { tableId, authorId, scene, faction } = message;
-    const virtualUser = await allocate("user", JSON.stringify([tableId, authorId]), 1e15, 16);
+    const virtualUser = await allocate(
+      "user",
+      JSON.stringify(cardId ? [tableId, authorId, cardId] : [tableId, authorId]),
+      1e15,
+      16,
+    );
     if (message.direct) return { direct: true, virtualUser, virtualGroup: null };
     const table = await allocate("table", tableId, 100000, 5);
     const key = scene ? `scene:${scene.id}` : faction !== undefined ? `faction:${faction}` : null;
@@ -519,10 +568,84 @@ export async function registerDiceBridge(
       return { data: { bot: bot ? botView(bot) : null } };
     });
   });
+  async function projection(binding: Binding, userId: string, text: string) {
+    if (!sheets.readers.has(binding.module)) return null;
+    const seat = await tables.seats(binding._id);
+    if (
+      seat?.module !== binding.module ||
+      seat.table.status !== "active" ||
+      !seat.table.participantIds.includes(userId)
+    )
+      return null;
+    return sheets.prepare(binding.module, binding._id, binding.generation, userId, text);
+  }
+  async function personalSheet(tableId: string, user: AuthUser) {
+    const { seat } = await tableAccess(tableId, user);
+    const binding = await bindings.findOne({ _id: tableId });
+    const bot = binding?.botId ? await bots.findOne({ _id: binding.botId }) : null;
+    if (!binding || !bot || !(await usable(binding, bot))) return { state: "off", count: 0 };
+    if (
+      bot.mode !== "standalone" ||
+      bot.supportsSheets === false ||
+      !sheets.readers.has(seat.module)
+    )
+      return { state: "unsupported", count: 0 };
+    const own = await projection(binding, user.id, "");
+    if (!own) return { state: "missing", count: 0 };
+    const state = own.failed ? "failed" : own.plan.commands.length ? "pending" : "synced";
+    return { state, count: Object.keys(own.plan.values).length, plan: own.plan };
+  }
+  app.get("/api/v1/dice-bridge/tables/:tableId/sheet", async (req, reply) => {
+    reply.header("Cache-Control", "private, no-store");
+    const { state, count } = await personalSheet(tableIdFrom(req.params), req.user);
+    return { data: { state, count } };
+  });
+  app.post("/api/v1/dice-bridge/tables/:tableId/sheet", async (req) => {
+    const tableId = tableIdFrom(req.params);
+    syncBody.parse(req.body);
+    return serial(tableId, async () => {
+      const { plan } = await personalSheet(tableId, req.user);
+      if (!plan)
+        throw new ApiError(
+          409,
+          "DICE_BRIDGE_SHEET_UNAVAILABLE",
+          "本桌没有可同步的本人角色卡或独立版骰娘。",
+        );
+      await sheets.reset(plan);
+      return { data: { pending: true } };
+    });
+  });
+  async function current(binding: Binding, job: Job) {
+    const adapter = adapters.get(binding.module);
+    if (adapter && !(await adapter.valid(job.message))) return false;
+    if (!job.sheet) return true;
+    const own = await projection(binding, job.message.authorId, job.message.text);
+    return own?.plan.cardId === job.sheet.cardId;
+  }
+  async function finish(binding: Binding, job: Job, cancelled = false) {
+    // Keep only the receipt, not a permanent copy of the sheet per chat line.
+    await jobs.updateOne(
+      { _id: job._id },
+      { $set: { completed: true, cancelled }, $unset: { sheet: "" } },
+    );
+    await source(binding.module).acknowledgePublicMessage(
+      binding.module,
+      job.tableId,
+      job.message.id,
+      job.generation,
+    );
+    await bindings.updateOne(
+      { _id: job.tableId, generation: job.generation, pending: job._id },
+      { $unset: { pending: "", pendingMessageId: "" } },
+    );
+  }
   const bridgeLimits = { config: { rateLimit: { max: 180, timeWindow: "1 minute" } } };
   app.get("/api/v1/dice-bridge/bridges/:bridgeId/inbox", bridgeLimits, async (req, reply) => {
     reply.header("Cache-Control", "private, no-store");
     const bot = await authenticate(bridgeIdFrom(req.params), req.headers["x-dice-bridge-token"]);
+    const supportsSheets = req.headers["x-dice-bridge-sheets"] === "1";
+    if (bot.mode === "standalone" && bot.supportsSheets !== supportsSheets)
+      await bots.updateOne({ _id: bot._id }, { $set: { supportsSheets } });
     const candidates = await bindings
       .find({ botId: bot._id })
       .sort({ polledAt: 1, _id: 1 })
@@ -534,6 +657,10 @@ export async function registerDiceBridge(
         if (binding.pending) {
           const prior = await jobs.findOne({ _id: binding.pending });
           if (prior && !prior.completed) {
+            if (!(await current(binding, prior))) {
+              await finish(binding, prior, true);
+              return null;
+            }
             await bindings.updateOne(
               { _id: binding._id, generation: binding.generation, pending: prior._id },
               { $set: { polledAt: new Date() } },
@@ -543,7 +670,7 @@ export async function registerDiceBridge(
           // Never execute an orphaned roll again. Acknowledge its source and free the slot.
           const messageId = prior?.message.id ?? binding.pendingMessageId;
           if (messageId)
-            await chat.acknowledgePublicMessage(
+            await source(binding.module).acknowledgePublicMessage(
               binding.module,
               binding._id,
               messageId,
@@ -555,20 +682,25 @@ export async function registerDiceBridge(
           );
           if (!cleared.matchedCount) return null;
         }
-        const message = await chat.nextBridgePost(
+        const message = await source(binding.module).nextBridgePost(
           binding.module,
           binding._id,
           binding.generation,
           binding.createdAt,
         );
         if (!message) return null;
+        const own =
+          bot.mode === "standalone"
+            ? await projection(binding, message.authorId, message.text)
+            : null;
         const requestId = uuid(`${binding.generation}:${message.id}`);
         const job: Job = {
           _id: requestId,
           botId: bot._id,
           tableId: binding._id,
           generation: binding.generation,
-          message,
+          message: own ? { ...message, text: own.command } : message,
+          ...(own ? { sheet: own.plan } : {}),
         };
         await jobs.updateOne({ _id: requestId }, { $setOnInsert: job }, { upsert: true });
         const claimed = await bindings.updateOne(
@@ -576,7 +708,12 @@ export async function registerDiceBridge(
           { $set: { pending: requestId, pendingMessageId: message.id, polledAt: new Date() } },
         );
         if (!claimed.matchedCount) return null;
-        return jobs.findOne({ _id: requestId });
+        const claimedJob = await jobs.findOne({ _id: requestId });
+        if (claimedJob && (claimedJob.completed || !(await current(binding, claimedJob)))) {
+          await finish(binding, claimedJob, true);
+          return null;
+        }
+        return claimedJob;
       });
       if (job) {
         // A 1.24 connector would turn a DM into a group event, or mix two channels.
@@ -589,6 +726,8 @@ export async function registerDiceBridge(
             "DICE_BRIDGE_UPGRADE",
             "请更新骰娘连接器以接收场景、阵营和私聊消息。",
           );
+        if (job.sheet?.commands.length && !supportsSheets)
+          throw new ApiError(409, "DICE_BRIDGE_UPGRADE", "请更新骰娘连接器以自动同步角色卡。");
         const { id, tableId, authorId, authorName, text, createdAt } = job.message;
         return {
           data: {
@@ -600,7 +739,8 @@ export async function registerDiceBridge(
               text,
               createdAt,
               requestId: job._id,
-              ...(await address(job.message)),
+              ...(job.sheet?.commands.length ? { sheetCommands: job.sheet.commands } : {}),
+              ...(await address(job.message, job.sheet?.cardId)),
             },
           },
         };
@@ -620,20 +760,63 @@ export async function registerDiceBridge(
       const binding = await bindings.findOne({ _id: job.tableId });
       if (!binding || binding.generation !== job.generation || !(await usable(binding, bot)))
         throw stale();
-      if (job.outputs && JSON.stringify(job.outputs) !== JSON.stringify(body.outputs))
+      if (job.cancelled) throw stale();
+      if (
+        job.outputs &&
+        (job.sheetOk !== body.sheetOk ||
+          JSON.stringify(job.outputs) !== JSON.stringify(body.outputs))
+      )
         throw new ApiError(409, "DICE_BRIDGE_RESULT_CONFLICT", "该请求已保存不同的骰娘结果。");
       if (job.completed) return { data: { accepted: true } };
       if (binding.pending !== job._id) throw stale();
+      if (!(await current(binding, job))) {
+        await finish(binding, job, true);
+        throw stale();
+      }
+      if (
+        !!job.sheet?.commands.length !== (body.sheetOk !== undefined) ||
+        (body.sheetOk === false && body.outputs.length)
+      )
+        throw new ApiError(409, "DICE_BRIDGE_RESULT_CONFLICT", "存卡回执与指令不一致。");
       await jobs.updateOne(
         { _id: job._id, outputs: { $exists: false } },
-        { $set: { outputs: body.outputs } },
+        {
+          $set: {
+            outputs: body.outputs,
+            ...(body.sheetOk === undefined ? {} : { sheetOk: body.sheetOk }),
+          },
+        },
       );
       const stored = await jobs.findOne({ _id: job._id });
       if (!stored) throw stale();
-      if (JSON.stringify(stored.outputs) !== JSON.stringify(body.outputs))
+      if (
+        stored.sheetOk !== body.sheetOk ||
+        JSON.stringify(stored.outputs) !== JSON.stringify(body.outputs)
+      )
         throw new ApiError(409, "DICE_BRIDGE_RESULT_CONFLICT", "该请求已保存不同的骰娘结果。");
-      for (const [index, output] of stored.outputs!.entries()) {
+      if (job.sheet && stored.sheetOk !== undefined)
+        await sheets.acknowledge(job.sheet, stored.sheetOk);
+      const outputs: Output[] =
+        stored.sheetOk === false
+          ? [
+              {
+                visibility: "private",
+                text: "角色卡同步失败，本次指令未执行。请重试或联系主持检查骰娘连接器。",
+              },
+            ]
+          : stored.outputs!;
+      const adapter = adapters.get(binding.module);
+      for (const [index, output] of outputs.entries()) {
         const operationId = uuid(`${job._id}:${index}`);
+        if (adapter) {
+          await adapter.reply(
+            job.message,
+            output.text,
+            operationId,
+            job.message.direct || output.visibility === "private",
+          );
+          continue;
+        }
         if (job.message.direct || output.visibility === "private") {
           try {
             await chat.privateSystem(
@@ -655,23 +838,24 @@ export async function registerDiceBridge(
       }
       // A completed job remains discoverable from the pending slot after a crash.
       // Inbox polling finishes clearing that slot before reading another message.
-      await jobs.updateOne({ _id: job._id }, { $set: { completed: true } });
-      await chat.acknowledgePublicMessage(
-        binding.module,
-        job.tableId,
-        job.message.id,
-        job.generation,
-      );
-      await bindings.updateOne(
-        { _id: job.tableId, generation: job.generation, pending: job._id },
-        { $unset: { pending: "", pendingMessageId: "" } },
-      );
+      await finish(binding, job);
       return { data: { accepted: true } };
     });
   });
   return {
     validateLaunch,
     bindAtLaunch,
+    forModule(module: string): NonNullable<ModuleContext["diceBridge"]> {
+      return {
+        active: async (tableId) => !!(await selected(tableId, module)),
+        registerChat: (adapter) => {
+          adapters.set(module, adapter);
+        },
+        registerSheet: (reader) => {
+          sheets.readers.set(module, reader);
+        },
+      };
+    },
     active: async (module: string, tableId: string) => !!(await selected(tableId, module)),
   };
 }

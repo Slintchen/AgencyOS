@@ -12,6 +12,7 @@ import {
 import { createPortal } from "react-dom";
 import { MessageSquare, Triangle, X } from "lucide-react";
 import { createOperationId } from "../api";
+import { isBotWhisper } from "../dice-bots/direct";
 import { aimed, channelTo, mayShow } from "../scene-chat/channels";
 import {
   followMap,
@@ -259,21 +260,26 @@ export function MapChat({
 
   // ---- Sending
   const operation = useRef<{ key: string; id: string }>(undefined);
+  const direct = isBotWhisper(text);
   async function submit(e?: FormEvent) {
     e?.preventDefault();
     const said = text.trimEnd();
     if (!said) return close();
     if (busy) return;
-    if (!ready) return setFailed("聊天频道还在载入，请稍后再发送。");
-    if (!target) return setFailed("原来的频道现在不能发言，请先在下面重新选择。");
+    if (!direct && !ready) return setFailed("聊天频道还在载入，请稍后再发送。");
+    if (!direct && !target) return setFailed("原来的频道现在不能发言，请先在下面重新选择。");
     // The same words to the same channel after a lost answer are the same message.
-    const key = JSON.stringify([said, target]);
+    const key = JSON.stringify([said, direct ? null : target]);
     if (operation.current?.key !== key) operation.current = { key, id: createOperationId() };
     const at = epoch.current;
     setBusy(true);
     setFailed("");
     try {
-      const sent = await chat.send(said, channelTo(target), operation.current.id);
+      const sent = await chat.send(
+        said,
+        direct || !target ? {} : channelTo(target),
+        operation.current.id,
+      );
       operation.current = undefined;
       // Whatever was typed behind it meanwhile stays.
       setText((now) => (now.startsWith(text) ? now.slice(text.length) : now));
@@ -330,9 +336,11 @@ export function MapChat({
                 {older ? "正在加载…" : "更早的消息"}
               </button>
             )}
-            {lines.map((line) => (
-              <ChatLine key={line.id} line={line} tagged={tagged} />
-            ))}
+            {lines
+              .filter((line) => open || !line.botPrivate)
+              .map((line) => (
+                <ChatLine key={line.id} line={line} tagged={tagged} />
+              ))}
             {open && !lines.length && <p className="tw-chat-line">还没有消息。</p>}
           </div>
         </div>
@@ -344,6 +352,8 @@ export function MapChat({
         <div className="tw-chat-row">
           {closed ? (
             <span>{closed}</span>
+          ) : direct ? (
+            <span>仅发给骰娘</span>
           ) : (
             <div role="group" aria-label="发到哪个频道">
               {choices.map((s) => (

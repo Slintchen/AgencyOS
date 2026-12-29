@@ -133,6 +133,17 @@ export const revokeDiceBot = (botId: string) =>
   del<{ revoked: boolean }>(`/dice-bridge/bots/${encodeURIComponent(botId)}`);
 export const getTableDiceBot = (tableId: string) =>
   api<{ bot: DiceBot | null }>(`/dice-bridge/tables/${encodeURIComponent(tableId)}/bot`);
+export const setTableDiceBot = (tableId: string, botId: string | null) =>
+  put<{ bot: DiceBot | null }>(`/dice-bridge/tables/${encodeURIComponent(tableId)}/bot`, { botId });
+export type DiceSheetStatus = {
+  state: "off" | "missing" | "pending" | "synced" | "unsupported" | "failed";
+  count: number;
+};
+const diceSheetPath = (tableId: string) =>
+  `/dice-bridge/tables/${encodeURIComponent(tableId)}/sheet`;
+export const getDiceSheetStatus = (tableId: string) => api<DiceSheetStatus>(diceSheetPath(tableId));
+export const requestDiceSheetSync = (tableId: string) =>
+  post<{ pending: true }>(diceSheetPath(tableId), {});
 export const updateDiceBot = (id: string, name: string, description: string) =>
   patch<DiceBot>(`/dice-bridge/bots/${encodeURIComponent(id)}`, { name, description });
 export const downloadDiceConnector = () =>

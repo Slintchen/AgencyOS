@@ -51,7 +51,10 @@ using EventPrivate = int (*)(int, long long, const char*);
 #endif
 
 namespace {
-constexpr long long servant = 1;
+// The login selects the existing Dice1 data directory. Use a separate local
+// master for saves and FIFO markers: Dice! limits self-echo even for a master.
+constexpr long long diceLogin = 1;
+constexpr long long servant = 2;
 std::string root;
 std::string nickname = "Dice!";
 std::mutex stateMutex;
@@ -158,7 +161,7 @@ const std::string& getRoot() { return root; }
 const char* driverVersion() { return "AgencyOS standalone DiceDriver 1"; }
 const std::string& getNick(long long, long long uid) {
     static const std::string botName = "Dice!";
-    if (uid == servant) return botName;
+    if (uid == diceLogin || uid == servant) return botName;
     // The core copies this ABI reference after the callback returns. Do not hand
     // it the shared string whose lifetime extends beyond our lock.
     thread_local std::string snapshot;
@@ -281,10 +284,11 @@ int runHost(const std::filesystem::path& corePath, const std::filesystem::path& 
     const auto group = symbol<EventGroup>(core, "eventGroupMsg");
     const auto whisper = symbol<EventPrivate>(core, "eventPrivateMsg");
     const auto disable = symbol<EventEnable>(core, "eventDisable");
-    start(reinterpret_cast<void*>(getApis), servant);
+    start(reinterpret_cast<void*>(getApis), diceLogin);
     enable();
     if (!drain(whisper, "AGENCYOS-READY")) {
-        std::cerr << "Dice! sender unavailable: check ListenSelfEcho, .send and local master settings."
+        std::cerr << "Dice! sender unavailable. Stop the runtime, back up the data directory, "
+                     "set master: 2 in Dice1/conf/console.yaml and check .send before restarting."
                   << std::endl;
         disable();
         closeCore(core);

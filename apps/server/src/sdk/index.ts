@@ -473,6 +473,45 @@ export type ModuleAnnouncements = Pick<
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- filled by declaration merging
 export interface ModuleOptions {}
 
+export type ModuleBridgeMessage = ChannelFields & {
+  id: string;
+  tableId: string;
+  authorId: string;
+  authorName: string;
+  text: string;
+  createdAt: Date;
+  direct: boolean;
+};
+export type ModuleBridgeChat = {
+  nextBridgePost(
+    moduleId: string,
+    tableId: string,
+    consumer: string,
+    since: Date,
+  ): Promise<ModuleBridgeMessage | null>;
+  acknowledgePublicMessage(
+    moduleId: string,
+    tableId: string,
+    messageId: string,
+    consumer: string,
+  ): Promise<void>;
+  valid(message: ModuleBridgeMessage): Promise<boolean>;
+  reply(
+    message: ModuleBridgeMessage,
+    text: string,
+    operationId: string,
+    direct: boolean,
+  ): Promise<void>;
+};
+export type BridgeSheetReader = (
+  tableId: string,
+  userId: string,
+) => Promise<{
+  cardId: string;
+  values: Record<string, number>;
+  aliases: Record<string, string>;
+} | null>;
+
 /** What the platform hands a module while it starts. */
 export type ModuleContext = {
   /** The manifest being started. */
@@ -491,8 +530,12 @@ export type ModuleContext = {
   studio?: ModuleStudio;
   /** The platform's table chat at the module's tables, where the manifest turns it on. */
   chat: ModuleChat;
-  /** Available to modules with platform chat and the <id>.dice-bridge-v1 capability. */
-  diceBridge?: { active(tableId: string): Promise<boolean> };
+  /** Scoped to <id>.dice-bridge-v1. Self-managed chats register their own adapter. */
+  diceBridge?: {
+    active(tableId: string): Promise<boolean>;
+    registerChat?(adapter: ModuleBridgeChat): void;
+    registerSheet?(reader: BridgeSheetReader): void;
+  };
   /** Bounded driver and NPC lines; the module must supply its own rules. Only provided with tables.features.autoCombat. */
   autoCombat?: AutoCombat;
   /** Notify viewers after a module commits a change to its own tactical card source. */

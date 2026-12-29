@@ -72,7 +72,7 @@ Web 端的沙盘右下角有本桌的聊天框，没有打开「场景独立聊�
 
 ## 模块声明和数值绑定
 
-SDK `0.3.6` 的 `tables` 配置示例来自[通用团](../examples/modules/dice-chat/index.ts)。沙盘默认关闭。声明式安装包也能设置 `features.tacticalMap` 和 `tactical`，省略 `tacticalCards` 时按参与者生成默认棋子。完整 SDK 模块可实现适配器，自管桌仍须同步席位和状态。角色卡或样板写入成功后调用 `ctx.tactical?.invalidate(tableId)`，让桌内客户端重新读取个人视图。
+SDK `0.3.16` 的 `tables` 配置示例来自[通用团](../examples/modules/dice-chat/index.ts)。沙盘默认关闭。声明式安装包也能设置 `features.tacticalMap` 和 `tactical`，省略 `tacticalCards` 时按参与者生成默认棋子。完整 SDK 模块可实现适配器，自管桌仍须同步席位和状态。角色卡或样板写入成功后调用 `ctx.tactical?.invalidate(tableId)`，让桌内客户端重新读取个人视图。
 
 ```ts
 tables: {

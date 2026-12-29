@@ -73,6 +73,8 @@ import { ChannelTabs, ChannelTarget } from "../platform/scene-chat/ChannelPicker
 import { ChannelLabel } from "../platform/scene-chat/ChannelLabel";
 import type { ChannelTo } from "../platform/scene-chat/channels";
 import { useChannels } from "../platform/scene-chat/useChannels";
+import { DiceBridgePanel } from "../platform/troupe/DiceBridgePanel";
+import { isBotWhisper, privateCommand } from "../platform/dice-bots/direct";
 import { createFeed, type RoomChat } from "../platform/tactical-map/chat";
 import { mapLine } from "./mapLine";
 
@@ -103,6 +105,8 @@ function InvestigationRoom() {
   const { moduleById, hasCapability } = usePlatform();
   const features = tableFeatures(moduleById("coc7"));
   const pushEnabled = !!moduleById("coc7")?.capabilities.includes("coc7.push-roll-v1");
+  const bridge = !!moduleById("coc7")?.capabilities.includes("coc7.dice-bridge-v1");
+  const [externalDiceTable, setExternalDiceTable] = useState<string | null>(null);
   const current = scenario?.id === id ? scenario : undefined;
   const keeps = !!current && isCocScenarioKeeper(current, user?.id),
     plays = !!current && isCocScenarioParticipant(current, user?.id),
@@ -230,10 +234,17 @@ function InvestigationRoom() {
   async function say(
     body: { content: string; presentation?: string; npcId?: string } & ChannelTo,
   ): Promise<Message> {
+    if (privateCommand(body.content)) {
+      if (!bridge) throw Error("本桌不支持私聊骰娘，未发送消息。");
+      // CoC7 interprets the prefix itself. A direct message has no channel or NPC identity.
+      body = { content: body.content.trim() };
+      if (channels.view !== "all") channels.setView("all");
+    }
     const m = await post<Message>(base, body);
     show(m);
     return m;
   }
+  const direct = isBotWhisper(content);
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy || !content.trim()) return;
@@ -243,7 +254,7 @@ function InvestigationRoom() {
       await say({
         content,
         presentation,
-        ...speakIn(),
+        ...(direct ? {} : speakIn()),
         ...(keeperScope && npcId ? { npcId } : {}),
       });
       setContent((draft) => (draft === content ? "" : draft));
@@ -415,6 +426,15 @@ function InvestigationRoom() {
                 )}
             </div>
           </header>
+          {canInteract && bridge && (
+            <DiceBridgePanel
+              key={access}
+              coc
+              tableId={s.id}
+              manage={own}
+              onSelection={setExternalDiceTable}
+            />
+          )}
           <ChannelTabs channels={channels} />
           <div className="abyss-messages" data-m2-feed="" ref={scroller}>
             {hasMore && (
@@ -430,7 +450,7 @@ function InvestigationRoom() {
               >
                 <div className="abyss-message-author">
                   <b>{m.author}</b>
-                  <ChannelLabel of={m} />
+                  {m.botPrivate ? <span>私聊骰娘 · 仅自己</span> : <ChannelLabel of={m} />}
                   {(m.authorRole === "gm" || m.userId === s.keeperId) && m.kind === "text" && (
                     <span className="abyss-keeper-label">{m.npcId ? "NPC" : "守密人"}</span>
                   )}
@@ -489,8 +509,12 @@ function InvestigationRoom() {
                   <RollResult message={m} animate={newRoll === m.id} />
                 ) : (
                   <p>
-                    {m.kind === "system" && m.visibility === "keeper" && "【守密人记录】"}
-                    {m.kind === "system" && (m.scene || m.faction) && (
+                    {m.kind === "system" && m.botPrivate && "【骰娘私回 · 仅自己】"}
+                    {m.kind === "system" &&
+                      !m.botPrivate &&
+                      m.visibility === "keeper" &&
+                      "【守密人记录】"}
+                    {m.kind === "system" && !m.botPrivate && (m.scene || m.faction) && (
                       <>
                         <ChannelLabel of={m} />{" "}
                       </>
@@ -541,23 +565,27 @@ function InvestigationRoom() {
           <CocError error={error} />
           {canInteract ? (
             <form className="abyss-composer" onSubmit={submit}>
-              {mobile && (
-                <div className="m2-targets">
-                  <ChannelTarget channels={channels} />
-                  {keeperScope && (
-                    <button
-                      type="button"
-                      aria-expanded={identityOpen}
-                      onClick={() => setIdentityOpen((v) => !v)}
-                    >
-                      {npcId ? (npcs.find((n) => n.id === npcId)?.name ?? "NPC") : "守密人"} ·{" "}
-                      {presentation === "bubble" ? "气泡" : "旁白"} ▾
-                    </button>
-                  )}
-                </div>
+              {direct ? (
+                <strong>仅发给骰娘 · 不发到频道</strong>
+              ) : (
+                mobile && (
+                  <div className="m2-targets">
+                    <ChannelTarget channels={channels} />
+                    {keeperScope && (
+                      <button
+                        type="button"
+                        aria-expanded={identityOpen}
+                        onClick={() => setIdentityOpen((v) => !v)}
+                      >
+                        {npcId ? (npcs.find((n) => n.id === npcId)?.name ?? "NPC") : "守密人"} ·{" "}
+                        {presentation === "bubble" ? "气泡" : "旁白"} ▾
+                      </button>
+                    )}
+                  </div>
+                )
               )}
               <div className="abyss-composer-tools">
-                {!mobile && <ChannelTarget channels={channels} />}
+                {!mobile && !direct && <ChannelTarget channels={channels} />}
                 <button
                   type="button"
                   disabled={busy || !room.characters.length}
@@ -576,7 +604,7 @@ function InvestigationRoom() {
                     type="file"
                     aria-label="发送调查图片"
                     accept="image/png,image/jpeg,image/gif,image/webp"
-                    disabled={busy}
+                    disabled={busy || direct}
                     onChange={(e) => {
                       const f = e.target.files?.[0];
                       if (f) void upload(f);
@@ -597,7 +625,7 @@ function InvestigationRoom() {
                     </span>
                   )}
                 </button>
-                {keeperScope && (!mobile || identityOpen) && (
+                {!direct && keeperScope && (!mobile || identityOpen) && (
                   <label className="abyss-presentation-picker">
                     发言身份
                     <select
@@ -640,7 +668,11 @@ function InvestigationRoom() {
               <div>
                 <textarea
                   aria-label="调查现场消息"
-                  placeholder="低声说出你的发现…"
+                  placeholder={
+                    bridge && externalDiceTable === s.id && !npcId
+                      ? ".ra 侦察 · /bot .ra 侦察 私聊骰娘"
+                      : "低声说出你的发现…"
+                  }
                   maxLength={6000}
                   rows={2}
                   value={content}

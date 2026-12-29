@@ -2,7 +2,12 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.57.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.58.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.58.0
+
+- Discover `coc7.dice-bridge-v1` for Keeper selection and `tables.dice-bridge-sheets-v1` for sheet sync. Send `{}` to `POST /dice-bridge/tables/{tableId}/sheet`. `{"data":{"pending":true}}` queues a refresh of the caller’s current eligible fields before their next command. Minimum client contract: `1.0.0`.
+- Only standalone connectors send `X-Dice-Bridge-Sheets: 1` when polling. Without it, pending sync returns `409 DICE_BRIDGE_UPGRADE`. OneBot v11 does not auto-sync. When `inbox.message.sheetCommands?: string[]` supplies batches, execute each `.st` in order before the command and include `sheetOk: boolean` in the result. On sync failure skip the command and return `sheetOk: false` and `outputs: []`; the platform privately notifies the sender and retries sync on their next command. See the [connector guide](../examples/modules/dice-chat/DICE-BRIDGE-README.md).
 
 ## 1.57.0
 

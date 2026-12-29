@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
   createConnection,
+  executeStandalone,
   numericId,
   translateMessage,
   validateOutputs,
@@ -489,6 +490,46 @@ test("Dice! connector translates native chat, requires explicit visibility and u
       10,
     ),
     /nc=0000000a/,
+  );
+});
+
+test("Dice! connector syncs ordered batches with stable IDs and never publishes internal replies", async () => {
+  const sheetCommands = [".st 侦查48 力量60", ".st SAN40"];
+  const message = { requestId: randomUUID(), text: ".ra 侦查", sheetCommands };
+  const calls: { text: string; requestId: string }[] = [];
+  const outputs = [{ visibility: "table", text: "检定结果" }];
+  const execute = async (job: typeof message) => {
+    calls.push(job);
+    if (job.text === message.text) return outputs;
+    return [{ visibility: "table", text: `已为玩家录入${job.text.split(" ").length - 1}条属性√` }];
+  };
+  for (let i = 0; i < 2; i++)
+    assert.deepEqual(await executeStandalone(message, execute), { outputs, sheetOk: true });
+  assert.deepEqual(
+    calls.slice(0, 3).map((job) => job.text),
+    [...sheetCommands, message.text],
+  );
+  assert.equal(new Set(calls.map((job) => job.requestId)).size, 3);
+  assert.deepEqual(calls.slice(0, 3), calls.slice(3));
+  calls.length = 0;
+  const failed = { outputs: [], sheetOk: false };
+  for (const bad of [".st clear1", ".st 力量+3", ".st 侦查55\n.r d6", ".st HP1000000000"]) {
+    assert.deepEqual(
+      await executeStandalone({ ...message, sheetCommands: [sheetCommands[0], bad] }, execute),
+      failed,
+    );
+  }
+  assert.equal(calls.length, 0);
+  assert.deepEqual(
+    await executeStandalone(message, async (job: typeof message) => {
+      calls.push(job);
+      return [{ visibility: "private", text: "已为玩家录入1条属性√" }];
+    }),
+    failed,
+  );
+  assert.deepEqual(
+    calls.map((job) => job.text),
+    [sheetCommands[0]],
   );
 });
 

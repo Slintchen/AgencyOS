@@ -33,6 +33,7 @@ export const platformCollections: ReadonlySet<string> = new Set([
   "diceBridgeIdentities",
   "diceBridgeBindings",
   "diceBridgeJobs",
+  "diceBridgeSheets",
   "sheets",
   "workRunners",
   "tableRulebooks",

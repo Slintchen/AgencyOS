@@ -90,7 +90,12 @@ export function createCoc7Push(
       void realtime.toTable(scenarioId, audience, "coc7:changed", { tableId: scenarioId, topic });
     },
     /** A chat message changed, told to those who may read it. */
-    chat(scenarioId: string, message: { visibility?: "keeper" | "table" } & ChannelFields) {
+    chat(
+      scenarioId: string,
+      message: { visibility?: "keeper" | "table"; _botPrivateTo?: string } & ChannelFields,
+    ) {
+      if (message._botPrivateTo)
+        return this.changed(scenarioId, "chat", { users: [message._botPrivateTo] });
       const hidden = message.visibility === "keeper";
       if (!hasChannel(message))
         return this.changed(scenarioId, "chat", hidden ? "secrets" : "table");
