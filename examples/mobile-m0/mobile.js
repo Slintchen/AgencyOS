@@ -1,3 +1,4 @@
+/* global document, history, requestAnimationFrame, window */
 // M0 is intentionally offline. Each slot uses fixtures, never the current account.
 const tables = [
   {
