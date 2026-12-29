@@ -1319,6 +1319,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
             key={`${sessionGen}:${table.id}:${table.access.host}`}
             tableId={table.id}
             moduleId={table.module}
+            capabilities={module.capabilities}
             host={table.access.host}
             edition={table.ruleSet ?? ""}
           />

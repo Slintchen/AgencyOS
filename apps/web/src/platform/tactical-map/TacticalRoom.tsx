@@ -30,6 +30,7 @@ import { isCurrentSession } from "../../api";
 import { usePlatform } from "../PlatformProvider";
 import { studioLaunch } from "../versions";
 import { TableNightContext, TableTextureContext, usePlatformTheme } from "../theme";
+import { BoardActions } from "../encounter/turn";
 import { tacticalPresentation } from "./presentation";
 import Board, { type Tool } from "./Board";
 import { sample } from "./sheets";
@@ -574,6 +575,28 @@ export default function TacticalRoom({
                   )}
                 </div>
               )}
+              {live &&
+                scene &&
+                s.enabled &&
+                dndGrid &&
+                !dest &&
+                !markers &&
+                !view.movementLocked &&
+                user?.id === me &&
+                isCurrentSession(sessionGen) &&
+                rules?.capabilities.includes(`${table.module}.encounter-v1`) &&
+                rules.capabilities.includes(`${table.module}.turn-actions-v1`) && (
+                  <BoardActions
+                    key={`actions:${pieceScope}`}
+                    path={`/${encodeURIComponent(table.module)}/tables/${encodeURIComponent(table.id)}/encounter`}
+                    selected={pawn?.id ?? ""}
+                    onSelect={select}
+                    monsters={
+                      host && rules.capabilities.includes(`${table.module}.monster-actions-v1`)
+                    }
+                    boardVersion={view.version}
+                  />
+                )}
               {tray && edition && rules && (
                 <PieceBox
                   key={pieceScope}

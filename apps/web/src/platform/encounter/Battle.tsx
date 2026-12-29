@@ -302,7 +302,13 @@ export function Battle({ snapshot, host, busy, edition, send }: Controls & { hos
       {host && boardIssue && <p role="alert">{boardIssue}</p>}
       {paused && (
         <p role="status">
-          战斗已暂停 · 保留当前回合，仍可宣言。
+          战斗已暂停 ·{" "}
+          {snapshot.pendingTurn === "round"
+            ? "恢复后进入下一轮"
+            : snapshot.pendingTurn
+              ? "恢复后开启接替者的回合"
+              : "保留当前回合"}
+          ，仍可宣言。
           {host &&
             mode === "npc" &&
             actor?.npc &&
@@ -313,8 +319,9 @@ export function Battle({ snapshot, host, busy, edition, send }: Controls & { hos
         <p>本回合受突袭，不能移动或行动。{!paused && !boardIssue && "DM 点击下一回合跳过。"}</p>
       )}
       <p>
-        回合开始刷新行动、附赠动作与反应。手动攻击、施法、反应和死亡豁免请用桌卡结算；回合外反应由
-        DM 裁定。
+        回合开始刷新行动、附赠动作与反应。
+        {snapshot.turn ? "已自动结算的动作请勿在桌卡重复执行。" : ""}
+        未自动处理的动作和死亡豁免请用桌卡结算，回合外反应由 DM 裁定。
       </p>
       {host && <TurnControls snapshot={snapshot} send={send} />}
       <small>
@@ -325,8 +332,10 @@ export function Battle({ snapshot, host, busy, edition, send }: Controls & { hos
         {fighters.map((f) => (
           <div className="enc-tile" key={f.id} aria-current={current === f.id ? "step" : undefined}>
             <strong>
-              {current === f.id && "▶ "}先攻 {f.initiative} · {f.name}
+              {current === f.id && (snapshot.pendingTurn ? "预选 · " : "▶ ")}先攻 {f.initiative} ·{" "}
+              {f.name}
               {f.npc && "（NPC）"}
+              {f.firstRound != null && f.firstRound > round && ` · 等待第 ${f.firstRound} 轮`}
             </strong>
             <span>
               {f.faction}

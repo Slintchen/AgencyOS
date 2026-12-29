@@ -2,26 +2,43 @@ import { useState } from "react";
 import { Battle, Setup } from "./Battle";
 import { Music } from "./Music";
 import { useEncounter } from "./useEncounter";
+import { Loot } from "./loot";
+import { DmPanel } from "./dm";
+import { AdvancedPanel } from "./advanced";
+import { TurnActions } from "./turn";
 import type { Kind, Send } from "./model";
 import "./panel.css";
+import "./turn/turn.css";
 
-type Props = { tableId: string; moduleId: string; host: boolean; edition: string };
+type Props = {
+  tableId: string;
+  moduleId: string;
+  host: boolean;
+  edition: string;
+  capabilities: readonly string[];
+};
 
-export function Encounter({ tableId, moduleId, host, edition }: Props) {
+export function Encounter(props: Props) {
+  const { tableId, moduleId, host, edition } = props;
   const path = `/${encodeURIComponent(moduleId)}/tables/${encodeURIComponent(tableId)}/encounter`;
   // Drop drafts, the private roster, in-flight responses and local music on permission changes.
-  return <Panel key={`${path}:${host}:${edition}`} path={path} host={host} edition={edition} />;
+  return <Panel key={`${path}:${host}:${edition}`} path={path} {...props} />;
 }
 
-function Panel({ path, host, edition }: { path: string; host: boolean; edition: string }) {
-  const { snapshot, busy, send, syncError, actionError, refresh } = useEncounter(path);
+function Panel({ path, host, edition, capabilities, tableId, moduleId }: Props & { path: string }) {
+  const { snapshot, busy: writing, send, syncError, actionError, refresh } = useEncounter(path);
   const [expanded, setExpanded] = useState(false);
+  const has = (suffix: string) => capabilities.includes(`${moduleId}.${suffix}`);
+  const ruling = has("dm-rulings-v1");
+  const roster = has("encounter-roster-v1");
+  const syncing = writing || !!syncError;
+  const busy = syncing || !!snapshot?.rulingPending;
   const battle = !!snapshot?.current;
   const actor = snapshot?.fighters.find((f) => f.id === snapshot.current);
   const title = !snapshot
     ? "遭遇"
     : battle
-      ? `${snapshot.paused ? "已暂停 · " : ""}第 ${snapshot.round} 轮 · ${actor ? `${actor.name} 的回合` : "等待主持处理"}`
+      ? `${snapshot.paused ? "已暂停 · " : ""}第 ${snapshot.round} 轮 · ${actor ? (snapshot.pendingTurn ? `预选 ${actor.name}` : `${actor.name} 的回合`) : "等待主持处理"}`
       : "自由探索";
   return (
     <section className="enc-panel" aria-label="冒险与战斗">
@@ -44,7 +61,7 @@ function Panel({ path, host, edition }: { path: string; host: boolean; edition: 
           {syncError && (
             <div role="alert" className="enc-line">
               {syncError}
-              <button type="button" className="p-btn small" disabled={busy} onClick={refresh}>
+              <button type="button" className="p-btn small" disabled={writing} onClick={refresh}>
                 重新同步
               </button>
             </div>
@@ -53,7 +70,17 @@ function Panel({ path, host, edition }: { path: string; host: boolean; edition: 
           {snapshot ? (
             <>
               {battle ? (
-                <Battle {...{ snapshot, busy, send, edition, host }} />
+                <>
+                  {has("turn-actions-v1") && (
+                    <TurnActions
+                      snapshot={snapshot}
+                      busy={busy || !expanded}
+                      send={send}
+                      monsters={host && has("monster-actions-v1")}
+                    />
+                  )}
+                  <Battle {...{ snapshot, busy, send, edition, host }} />
+                </>
               ) : (
                 <>
                   {snapshot.reason && <strong>战斗结束 · {snapshot.reason}</strong>}
@@ -69,10 +96,26 @@ function Panel({ path, host, edition }: { path: string; host: boolean; edition: 
                   )}
                 </>
               )}
+              {host && (ruling || roster) && (
+                <DmPanel
+                  {...{ snapshot, send, edition, tableId, moduleId, ruling, roster, refresh }}
+                  busy={syncing}
+                />
+              )}
+              {host && has("advanced-encounter-v1") && snapshot.advanced && (
+                <AdvancedPanel {...{ snapshot, send, busy, edition, tableId, moduleId, refresh }} />
+              )}
+              {has("loot-v1") && expanded && !syncError && (
+                <Loot
+                  {...{ tableId, moduleId, host }}
+                  settlement={has("loot-settlement-v1")}
+                  attunement={has("attunement-v1")}
+                />
+              )}
               <div className="enc-journal">
                 <Narration host={host} busy={busy} send={send} />
                 <div className="enc-stack">
-                  <strong>全桌记录 · 最新在前</strong>
+                  <strong>{host ? "主持可见记录" : "全桌记录"} · 最新在前</strong>
                   <ol className="enc-history">
                     {!snapshot.log.length && <li>还没有记录。</li>}
                     {snapshot.log

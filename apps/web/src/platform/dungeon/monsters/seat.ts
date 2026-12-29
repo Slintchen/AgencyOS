@@ -1,6 +1,6 @@
-import { createOperationId, createSheet, getTable, seatTableNpc } from "../../api";
+import { createOperationId, createSheet, getSheet, getTable, seatTableNpc } from "../../api";
 import type { GenericTable } from "../../types";
-import type { Edition, monsterCard } from "./card";
+import type { Edition, monsterCard, monsterInstanceCard } from "./card";
 
 export type MonsterToken = { id: string; name: string };
 
@@ -8,12 +8,15 @@ export type MonsterToken = { id: string; name: string };
 export function prepareMonster(
   tableId: string,
   edition: Edition,
-  card: ReturnType<typeof monsterCard>,
+  card: ReturnType<typeof monsterCard | typeof monsterInstanceCard>,
 ) {
+  const { module, kind, name, values } = card;
   return {
     tableId,
     edition,
-    request: { ...card, operationId: createOperationId() },
+    source: "source" in card ? { ...card.source, id: card.values.monsterTemplateId } : null,
+    submitted: false,
+    request: { module, kind, name, values, operationId: createOperationId() },
     token: null as MonsterToken | null,
   };
 }
@@ -37,13 +40,43 @@ export async function seatMonster(attempt: Attempt, active: () => boolean) {
   if (!active()) return;
   check(table);
   if (!attempt.token) {
+    const source = attempt.source;
+    // Before the first write only: a lost response must replay the same operation.
+    if (source && !attempt.submitted) {
+      const card = await getSheet(source.id);
+      if (!active()) return;
+      if (
+        card.id !== source.id ||
+        card.version !== source.version ||
+        card.owner.id !== source.ownerId ||
+        !card.access.owner ||
+        card.snapshot ||
+        card.module !== request.module ||
+        card.kind !== request.kind ||
+        card.values.monsterNpc !== true
+      )
+        throw new Error("模板已变更或不可用，请刷新模板后重新选择。");
+      if (
+        table.allowMulticlass === false &&
+        Array.isArray(card.values.multiclass) &&
+        card.values.multiclass.length
+      )
+        throw new Error("本桌不允许兼职，请选择其他模板。");
+    }
+    attempt.submitted = true;
     const sheet = await createSheet(request);
     if (!active()) return;
     if (
       !sheet.id ||
       sheet.module !== request.module ||
       sheet.kind !== request.kind ||
-      sheet.access?.owner !== true
+      sheet.access?.owner !== true ||
+      (source &&
+        (sheet.id === source.id ||
+          sheet.owner.id !== source.ownerId ||
+          sheet.snapshot ||
+          sheet.values.monsterNpc !== true ||
+          sheet.values.monsterTemplateId !== source.id))
     )
       throw new Error("未确认本人的 NPC 卡，请核对角色卡列表。");
     attempt.token = { id: sheet.id, name: sheet.name };

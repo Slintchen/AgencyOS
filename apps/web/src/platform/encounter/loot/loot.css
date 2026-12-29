@@ -1,0 +1,72 @@
+.enc-loot {
+  border-top: 1px dashed var(--p-line-strong);
+  padding-top: 10px;
+  overflow-wrap: anywhere;
+}
+.enc-loot .loot-toggle {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  font: inherit;
+  font-weight: bold;
+  color: var(--p-accent-dark);
+  border: 1px solid var(--p-accent-line);
+  background: var(--p-accent-tint);
+  box-shadow: inset 3px 0 var(--dg-edge, var(--p-accent));
+  cursor: pointer;
+}
+.enc-loot .loot-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(38%, 5.5rem);
+  gap: 6px;
+}
+.enc-loot :is(.p-input, .p-select) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding-inline: 5px;
+  min-height: 36px;
+}
+.enc-loot :is(.p-btn, .loot-toggle) {
+  min-height: 36px;
+  height: auto;
+  overflow-wrap: anywhere;
+}
+.enc-loot .loot-stock {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 9em;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+}
+.enc-loot .loot-stock li {
+  border-bottom: 1px solid var(--p-line);
+  padding-block: 3px;
+}
+.enc-loot .loot-pick {
+  align-items: center;
+  border-bottom: 1px solid var(--p-line);
+}
+.enc-loot .loot-pick label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  cursor: pointer;
+}
+.enc-loot .loot-pick input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+@container (max-width: 420px) {
+  .enc-loot :is(.p-input, .p-select, .p-btn, .loot-toggle) {
+    min-height: 42px;
+  }
+  .enc-loot .enc-line .p-btn {
+    width: 100%;
+  }
+}

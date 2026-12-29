@@ -1,11 +1,22 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, isCurrentSession, sessionGeneration } from "../../../api";
+import { useAuth } from "../../../Auth";
 import { usePlatform } from "../../PlatformProvider";
 import { pickLabel } from "../../sheets/helpers";
 import type { RulesModule, SheetKind } from "../../types";
 import { hasArchive } from "../archive/availability";
 import { MonsterPicker, type Monster } from "../archive/MonsterPicker";
-import { monsterCard, monsterKind, options, stats, type Edition } from "./card";
+import {
+  monsterCard,
+  monsterInstanceCard,
+  monsterKind,
+  options,
+  stats,
+  type Edition,
+  type Template,
+} from "./card";
+import { monsterFeatures } from "./configuration";
+import { CombatFields, TemplateFields } from "./Fields";
 import { prepareMonster, seatMonster, type Attempt, type MonsterToken } from "./seat";
 
 type Props = {
@@ -22,7 +33,7 @@ export function MonsterMaker(props: Props) {
   if (!module.id || !kind) return null;
   return (
     <Launcher
-      key={`${tableId}:${module.id}:${edition}:${sessionGeneration()}`}
+      key={`${tableId}:${module.id}:${module.version}:${edition}:${sessionGeneration()}`}
       {...props}
       kind={kind}
       archive={hasArchive(module, hasCapability) ? module.id : null}
@@ -31,7 +42,9 @@ export function MonsterMaker(props: Props) {
 }
 
 function Launcher({ archive, ...props }: Props & { kind: SheetKind; archive: string | null }) {
-  const [mode, setMode] = useState<"custom" | "archive" | null>(null);
+  const [mode, setMode] = useState<"custom" | "archive" | "template" | null>(null);
+  const { user } = useAuth();
+  const templates = user && monsterFeatures(props.module, props.kind).templates;
   const close = () => setMode(null);
   return (
     <>
@@ -47,9 +60,19 @@ function Launcher({ archive, ...props }: Props & { kind: SheetKind; archive: str
         <button type="button" onClick={() => setMode("custom")}>
           自制 NPC
         </button>
+        {templates && (
+          <button type="button" className="dg-monster-template" onClick={() => setMode("template")}>
+            套用 NPC 模板
+          </button>
+        )}
       </div>
-      {mode && (mode === "custom" || archive) && (
-        <MonsterDialog {...props} archive={mode === "archive" ? archive : null} close={close} />
+      {mode && (mode === "custom" || (mode === "archive" ? archive : templates)) && (
+        <MonsterDialog
+          {...props}
+          archive={mode === "archive" ? archive : null}
+          ownerId={mode === "template" ? user?.id : undefined}
+          close={close}
+        />
       )}
     </>
   );
@@ -61,13 +84,15 @@ function MonsterDialog({
   tableId,
   kind,
   archive,
+  ownerId,
   onReady,
   close,
-}: Props & { kind: SheetKind; archive: string | null; close: () => void }) {
+}: Props & { kind: SheetKind; archive: string | null; ownerId?: string; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const lock = useRef(false);
   const [session] = useState(sessionGeneration);
   const [picked, pick] = useState<Monster | null>(null);
+  const [source, choose] = useState<Template | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState<Attempt | null>(null);
@@ -95,7 +120,9 @@ function MonsterDialog({
       attempt ??= prepareMonster(
         tableId,
         edition,
-        monsterCard(module, edition, new FormData(event.currentTarget), picked?.source ?? ""),
+        ownerId
+          ? monsterInstanceCard(module, edition, new FormData(event.currentTarget), source, ownerId)
+          : monsterCard(module, edition, new FormData(event.currentTarget), picked?.source ?? ""),
       );
       const token = await seatMonster(attempt, active);
       if (token && active()) {
@@ -105,8 +132,16 @@ function MonsterDialog({
     } catch (e) {
       if (!active()) return;
       // A rejected input can be edited; a lost response must replay the same operation.
-      setRetry(!attempt?.token && e instanceof ApiError && e.status === 400 ? null : attempt);
-      setError(e instanceof Error ? e.message : "未能确认操作，请重试。");
+      setRetry(
+        !attempt?.submitted || (!attempt.token && e instanceof ApiError && e.status === 400)
+          ? null
+          : attempt,
+      );
+      if (attempt?.source && e instanceof ApiError && e.code === "SHEET_OPERATION_CONFLICT") {
+        setError("模板可能在重试前已变更。请先核对个人卡列表，若已创建，请从列表入桌。");
+      } else {
+        setError(e instanceof Error ? e.message : "未能确认操作，请重试。");
+      }
     } finally {
       lock.current = false;
       if (active()) setBusy(false);
@@ -140,9 +175,10 @@ function MonsterDialog({
           <div className="dg-monster-heading">
             <div>
               <small>
-                {edition} 版 · {picked ? picked.source || "怪物图鉴" : "自制"}
+                {edition} 版 ·{" "}
+                {ownerId ? "我的模板" : picked ? picked.source || "怪物图鉴" : "自制"}
               </small>
-              <h2>{picked ? "核对怪物数值" : "快速制作 NPC"}</h2>
+              <h2>{ownerId ? "套用 NPC 模板" : picked ? "核对怪物数值" : "快速制作 NPC"}</h2>
             </div>
             {picked && !retry && (
               <button
@@ -158,16 +194,35 @@ function MonsterDialog({
             )}
           </div>
           <fieldset disabled={busy || !!retry}>
-            <MonsterFields picked={picked} kind={kind} language={module.sheets!.language} />
+            {ownerId ? (
+              <TemplateFields
+                module={module}
+                edition={edition}
+                ownerId={ownerId}
+                source={source}
+                choose={(next) => {
+                  choose(next);
+                  setError("");
+                }}
+              />
+            ) : (
+              <>
+                <MonsterFields picked={picked} kind={kind} language={module.sheets!.language} />
+                <CombatFields module={module} kind={kind} />
+              </>
+            )}
           </fieldset>
-          <p>按 1 级战士模板建卡并以 NPC 身份入桌，占用一张个人卡位。入桌后可在棋盘选格放置。</p>
+          <p>
+            {ownerId ? "创建独立实例" : "按 1 级战士模板建卡"}并以 NPC
+            身份入桌，占用一张个人卡位。入桌后可在棋盘选格放置。
+          </p>
           {error && (
             <p className="dg-monster-error" role="alert">
               {error}
               {retry?.token
                 ? " 卡已创建，重试只会确认入桌。也可稍后从个人卡列表入桌。"
                 : retry
-                  ? " 请重试确认，不要重复建卡。"
+                  ? " 请勿重复建卡。"
                   : null}
             </p>
           )}
@@ -175,8 +230,8 @@ function MonsterDialog({
             <button type="button" disabled={busy} onClick={close}>
               {retry ? "关闭" : "取消"}
             </button>
-            <button type="submit" disabled={busy} className="tm-primary">
-              {busy ? "确认中…" : retry ? "重试" : "建卡并入桌"}
+            <button type="submit" disabled={busy || (!!ownerId && !source)} className="tm-primary">
+              {busy ? "确认中…" : retry ? "重试" : ownerId ? "创建实例并入桌" : "建卡并入桌"}
             </button>
           </div>
         </form>

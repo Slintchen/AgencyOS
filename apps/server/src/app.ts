@@ -79,6 +79,7 @@ import {
 import { createTokenLibrary, registerTokenLibraryRoutes } from "./platform/token-library.js";
 import {
   moduleBoard,
+  moduleVisibleTokens,
   registerTactical,
   tacticalCards,
   tacticalMaps,
@@ -1203,6 +1204,14 @@ async function assembleApp(options: AppOptions, opened: Opened) {
                   { tables, generic, instance: (m) => started.require(m) },
                   module,
                   tableId,
+                ),
+              visibleTokens: (tableId: string, userId: string) =>
+                moduleVisibleTokens(
+                  db,
+                  { tables, generic, instance: (m) => started.require(m) },
+                  module,
+                  tableId,
+                  userId,
                 ),
               invalidate(tableId: string) {
                 void notifyTactical(module.id, tableId).catch((e) => app.log.error(e));
