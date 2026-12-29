@@ -71,6 +71,7 @@ export function MapChat({
   const { channels, ready, scope } = chat.channels;
   const active = !!stage;
   const [open, setOpen] = useState(false),
+    [formFocus, setFormFocus] = useState(false),
     [lines, setLines] = useState<Line[]>([]),
     [more, setMore] = useState(false),
     [older, setOlder] = useState(false),
@@ -305,6 +306,9 @@ export function MapChat({
       <section
         className="tw-chat"
         data-state={open ? "open" : recent ? "text" : "away"}
+        // Pair with :focus-within for browsers without :has(form:focus-within).
+        data-form-focus={formFocus || undefined}
+        onFocus={(e) => setFormFocus(!!e.target.closest("form"))}
         aria-label="沙盘聊天"
         style={
           {

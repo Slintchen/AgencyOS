@@ -7,16 +7,13 @@ import { usePlatform } from "./PlatformProvider";
 import { recentRoomKey, resolveRecentRoom, type ResumeTarget } from "./recent-room";
 import { readRecentRoom } from "./useRememberRoom";
 
-export function ContinueRoom({
-  userId,
-  sessionGen,
-  refreshVersion,
-}: {
+type ResumeProps = {
   userId: string;
   sessionGen: number;
   refreshVersion: number;
-}) {
-  const { moduleById } = usePlatform();
+};
+
+export function useResumeTarget({ userId, sessionGen, refreshVersion }: ResumeProps) {
   const [target, setTarget] = useState<ResumeTarget | null>(null);
 
   useEffect(() => {
@@ -61,7 +58,13 @@ export function ContinueRoom({
     };
   }, [refreshVersion, sessionGen, userId]);
 
-  if (!target || !isCurrentSession(sessionGen)) return null;
+  return isCurrentSession(sessionGen) ? target : null;
+}
+
+export function ContinueRoom(props: ResumeProps) {
+  const { moduleById } = usePlatform();
+  const target = useResumeTarget(props);
+  if (!target) return null;
   const module = moduleById(target.moduleId);
   return (
     <ModuleCardSurface

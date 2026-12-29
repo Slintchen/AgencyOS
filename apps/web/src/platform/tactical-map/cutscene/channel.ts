@@ -1,4 +1,5 @@
 import { api, ApiError, isCurrentSession } from "../../../api";
+import { requestTimeout } from "../../requestTimeout";
 import { playback, type Command, type Playback } from "./projection";
 
 export type State = {
@@ -41,9 +42,11 @@ export function connect({ tableId, host, session, update, read, request = api }:
     pending?.abort();
     pending = new AbortController();
     const lifetime = pending.signal;
-    const signal = AbortSignal.any([lifetime, AbortSignal.timeout(15_000)]);
-    if (command) publish({ view: state.view, busy: true });
+    let timeout: ReturnType<typeof requestTimeout> | undefined;
     try {
+      timeout = requestTimeout(15_000, lifetime);
+      const { signal } = timeout;
+      if (command) publish({ view: state.view, busy: true });
       const suffix = command && ("triggerId" in command ? "trigger" : "control");
       const result = command
         ? await request(`${path}/${encodeURIComponent(command.id)}/${suffix}`, {
@@ -76,6 +79,7 @@ export function connect({ tableId, host, session, update, read, request = api }:
         publish({ disconnected: true });
       }
     } finally {
+      timeout?.dispose?.();
       if (!lifetime.aborted && active()) {
         pending = undefined;
         if (command) void read();

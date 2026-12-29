@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 440" width="800" height="440">
+  <defs>
+    <linearGradient id="bell-sky" x1="0" y1="0" x2="1" y2="0.85">
+      <stop offset="0%" stop-color="#050b0f"/>
+      <stop offset="45%" stop-color="#0b1920"/>
+      <stop offset="75%" stop-color="#142b35"/>
+      <stop offset="100%" stop-color="#0b181f"/>
+    </linearGradient>
+
+    <radialGradient id="bell-moon-grad" cx="0.42" cy="0.38" r="0.62">
+      <stop offset="0%" stop-color="#f5f3e7"/>
+      <stop offset="65%" stop-color="#dedac6"/>
+      <stop offset="100%" stop-color="#aeb5a8"/>
+    </radialGradient>
+
+    <radialGradient id="bell-moon-aura" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#8ab0b8" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#3c6470" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#0b1920" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="bell-win-aura" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#ffd166" stop-opacity="0.42"/>
+      <stop offset="55%" stop-color="#f4a226" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#f4a226" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="bell-mist-1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5e8791" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#162d36" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="bell-mist-2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7aa2ab" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#0d1e25" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="bell-left-dark" x1="0" y1="0.5" x2="0.68" y2="0.5">
+      <stop offset="0%" stop-color="#04090c" stop-opacity="0.92"/>
+      <stop offset="52%" stop-color="#050c10" stop-opacity="0.68"/>
+      <stop offset="100%" stop-color="#050c10" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="bell-bottom-dark" x1="0.5" y1="1" x2="0.5" y2="0.58">
+      <stop offset="0%" stop-color="#030709" stop-opacity="0.96"/>
+      <stop offset="55%" stop-color="#050b0e" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#050b0e" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Woodcut engraving horizontal line pattern -->
+    <pattern id="bell-engrave" width="8" height="4" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="1.5" x2="8" y2="1.5" stroke="#a6c4cb" stroke-width="0.6" stroke-opacity="0.11"/>
+    </pattern>
+
+    <!-- Diagonal crosshatch for tower & hill engraving texture -->
+    <pattern id="bell-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#22414c" stroke-width="0.8" stroke-opacity="0.35"/>
+    </pattern>
+
+    <clipPath id="bell-moon-clip">
+      <circle cx="560" cy="162" r="106"/>
+    </clipPath>
+  </defs>
+
+  <!-- Sky base -->
+  <rect width="800" height="440" fill="url(#bell-sky)"/>
+  <rect width="800" height="440" fill="url(#bell-engrave)"/>
+
+  <!-- Moon ambient halo & woodcut concentric rings -->
+  <circle cx="560" cy="162" r="210" fill="url(#bell-moon-aura)"/>
+  <g fill="none" stroke="#6d939c" stroke-opacity="0.22">
+    <circle cx="560" cy="162" r="122" stroke-width="0.9" stroke-dasharray="14 6 4 6"/>
+    <circle cx="560" cy="162" r="142" stroke-width="0.7" stroke-dasharray="26 10 3 10"/>
+    <circle cx="560" cy="162" r="168" stroke-width="0.6" stroke-dasharray="8 14"/>
+  </g>
+
+  <!-- Giant pale moon -->
+  <circle cx="560" cy="162" r="106" fill="url(#bell-moon-grad)"/>
+  <g clip-path="url(#bell-moon-clip)">
+    <!-- Subtle engraved lunar maria & horizontal woodcut lines -->
+    <path d="M510 92 Q545 105 568 135 Q540 148 518 132 Z" fill="#c7c4b1" opacity="0.45"/>
+    <path d="M605 110 Q638 130 645 170 Q610 185 592 152 Z" fill="#bdb9a6" opacity="0.4"/>
+    <path d="M475 180 Q510 165 530 205 Q495 225 468 202 Z" fill="#c2beab" opacity="0.35"/>
+    <g stroke="#8e9487" stroke-width="0.55" stroke-opacity="0.22">
+      <line x1="450" y1="80" x2="670" y2="80"/>
+      <line x1="450" y1="92" x2="670" y2="92"/>
+      <line x1="450" y1="104" x2="670" y2="104"/>
+      <line x1="450" y1="116" x2="670" y2="116"/>
+      <line x1="450" y1="128" x2="670" y2="128"/>
+      <line x1="450" y1="140" x2="670" y2="140"/>
+      <line x1="450" y1="152" x2="670" y2="152"/>
+      <line x1="450" y1="164" x2="670" y2="164"/>
+      <line x1="450" y1="176" x2="670" y2="176"/>
+      <line x1="450" y1="188" x2="670" y2="188"/>
+      <line x1="450" y1="200" x2="670" y2="200"/>
+      <line x1="450" y1="212" x2="670" y2="212"/>
+      <line x1="450" y1="224" x2="670" y2="224"/>
+      <line x1="450" y1="236" x2="670" y2="236"/>
+      <line x1="450" y1="248" x2="670" y2="248"/>
+    </g>
+  </g>
+
+  <!-- Distant mountain ridge -->
+  <path d="M0 295 L120 262 L245 278 L375 232 L495 256 L620 220 L740 245 L800 232 L800 440 L0 440 Z" fill="#0d2028"/>
+
+  <!-- Cold mist layer 1 -->
+  <path d="M0 282 Q150 258 310 276 T610 252 T800 268 L800 380 L0 380 Z" fill="url(#bell-mist-1)"/>
+
+  <!-- Mid-ground hillside rising to bell tower crest -->
+  <path d="M180 375 Q360 315 475 282 Q545 262 618 272 Q705 285 800 335 L800 440 L180 440 Z" fill="#09161c"/>
+  <path d="M350 340 Q480 280 570 272 Q650 270 760 325 L760 440 L350 440 Z" fill="url(#bell-hatch)"/>
+
+  <!-- Far pine forest ridge (mid-ground) -->
+  <path d="M0 320 L18 290 L30 312 L46 278 L60 308 L78 270 L95 305 L112 268 L130 304 L148 276 L166 306 L186 266 L205 302 L222 272 L240 306 L258 265 L278 302 L296 272 L315 305 L335 260 L354 298 L374 268 L392 302 L412 262 L430 296 L448 274 L466 298 L484 275 L500 296 L500 365 L0 365 Z" fill="#0a181f"/>
+  <path d="M622 292 L638 258 L652 288 L668 248 L684 285 L702 252 L718 286 L736 245 L754 284 L772 255 L788 286 L800 265 L800 365 L622 365 Z" fill="#0a181f"/>
+
+  <!-- Cold mist layer 2 wrapping the base of the tower hill -->
+  <path d="M0 318 Q180 298 370 314 T680 294 T800 308 L800 415 L0 415 Z" fill="url(#bell-mist-2)"/>
+
+  <!-- Gothic Bell Tower on hillside at x=560 -->
+  <g id="gothic-bell-tower">
+    <!-- Warm window glow aura -->
+    <circle cx="560" cy="215" r="56" fill="url(#bell-win-aura)"/>
+    <circle cx="560" cy="158" r="38" fill="url(#bell-win-aura)"/>
+
+    <!-- Side chapel wing (left of main tower) -->
+    <path d="M510 282 L510 236 L522 214 L536 236 L536 282 Z" fill="#081318" stroke="#244652" stroke-width="0.8"/>
+    <!-- Side buttress & pinnacle (right of main tower) -->
+    <path d="M584 282 L584 228 L596 208 L606 232 L606 282 Z" fill="#081318" stroke="#244652" stroke-width="0.8"/>
+
+    <!-- Main tower body with stepped buttresses -->
+    <path d="M524 286 L528 242 L532 242 L534 190 L538 190 L540 144 L580 144 L582 190 L586 190 L588 242 L592 242 L596 286 Z" fill="#071116" stroke="#2b525f" stroke-width="0.9"/>
+
+    <!-- Flanking corner pinnacles -->
+    <path d="M535 144 L538 116 L542 144 Z" fill="#071116" stroke="#2b525f" stroke-width="0.7"/>
+    <path d="M578 144 L582 116 L585 144 Z" fill="#071116" stroke="#2b525f" stroke-width="0.7"/>
+
+    <!-- Steep Gothic central spire + finial cross -->
+    <path d="M542 144 L560 56 L578 144 Z" fill="#060f14" stroke="#376473" stroke-width="0.9"/>
+    <line x1="560" y1="56" x2="560" y2="144" stroke="#2c5360" stroke-width="0.7"/>
+    <!-- Finial cross -->
+    <line x1="560" y1="42" x2="560" y2="58" stroke="#8ab0b8" stroke-width="1.3"/>
+    <line x1="554" y1="48" x2="566" y2="48" stroke="#8ab0b8" stroke-width="1.1"/>
+
+    <!-- Horizontal stone cornice bands -->
+    <line x1="534" y1="188" x2="586" y2="188" stroke="#2f5866" stroke-width="1.2"/>
+    <line x1="530" y1="234" x2="590" y2="234" stroke="#2f5866" stroke-width="1.2"/>
+
+    <!-- Belfry arch with hanging bell silhouette -->
+    <path d="M550 184 L550 160 Q560 148 570 160 L570 184 Z" fill="#f4a226" fill-opacity="0.28" stroke="#ffd166" stroke-width="0.8" stroke-opacity="0.65"/>
+    <path d="M555 174 Q556 164 560 163 Q564 164 565 174 L567 177 L553 177 Z" fill="#060e13"/>
+    <circle cx="560" cy="178" r="1.6" fill="#ffd166"/>
+
+    <!-- Lit golden Gothic lancet windows -->
+    <!-- Upper tier pair -->
+    <path d="M546 226 L546 205 Q550.5 198 555 205 L555 226 Z" fill="#ffd166"/>
+    <path d="M548 225 L548 206 Q550.5 201 553 206 L553 225 Z" fill="#fff3c4"/>
+    <path d="M565 226 L565 205 Q569.5 198 574 205 L574 226 Z" fill="#ffd166"/>
+    <path d="M567 225 L567 206 Q569.5 201 572 206 L572 225 Z" fill="#fff3c4"/>
+
+    <!-- Lower tier central tall lancet & side chapel window -->
+    <path d="M555 270 L555 246 Q560 238 565 246 L565 270 Z" fill="#f4a226"/>
+    <path d="M557 268 L557 248 Q560 242 563 248 L563 268 Z" fill="#ffe599"/>
+    <path d="M518 266 L518 250 Q521.5 245 525 250 L525 266 Z" fill="#ffd166" fill-opacity="0.9"/>
+    <path d="M592 266 L592 252 Q595 247 598 252 L598 266 Z" fill="#f4a226" fill-opacity="0.85"/>
+
+    <!-- Rose oculus detail -->
+    <circle cx="560" cy="130" r="4.5" fill="#ffd166" fill-opacity="0.75" stroke="#376473" stroke-width="0.7"/>
+  </g>
+
+  <!-- Tiny flock of birds arcing across the moon -->
+  <g fill="none" stroke="#081217" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M472 112 Q476 108 480 112 Q484 108 488 112"/>
+    <path d="M494 126 Q497 123 500 126 Q503 123 506 126" stroke-width="1.3"/>
+    <path d="M484 138 Q487 135 490 138 Q493 135 496 138" stroke-width="1.2"/>
+    <path d="M514 104 Q517 101 520 104 Q523 101 526 104" stroke-width="1.2"/>
+    <path d="M602 124 Q606 120 610 124 Q614 120 618 124" stroke-width="1.4"/>
+    <path d="M624 136 Q627 133 630 136 Q633 133 636 136" stroke-width="1.2"/>
+    <path d="M614 148 Q616.5 145.5 619 148 Q621.5 145.5 624 148" stroke-width="1.1"/>
+    <path d="M638 116 Q640.5 113.5 643 116 Q645.5 113.5 648 116" stroke-width="1.0"/>
+  </g>
+
+  <!-- Foreground layered pine forest (dark & dense on left and bottom) -->
+  <path d="M0 440 L0 268 L14 295 L26 242 L44 296 L58 228 L78 292 L95 250 L114 300 L132 238 L154 298 L174 260 L195 312 L214 248 L236 308 L258 272 L280 322 L302 276 L325 326 L348 290 L370 338 L394 302 L418 346 L442 315 L468 358 L495 335 L520 370 L552 348 L585 376 L615 344 L646 372 L674 322 L702 362 L728 308 L756 356 L780 296 L800 338 L800 440 Z" fill="#050d11"/>
+
+  <!-- Closer crisp foreground pines on right edge & far left -->
+  <path d="M0 440 L0 310 L22 348 L42 292 L66 354 L90 308 L116 365 L142 325 L168 378 L205 352 L240 392 L310 382 L420 405 L560 400 L660 384 L692 340 L718 386 L748 326 L776 380 L800 342 L800 440 Z" fill="#03080b"/>
+
+  <!-- Dark readability vignette on left and bottom for white text overlay -->
+  <rect width="800" height="440" fill="url(#bell-left-dark)"/>
+  <rect width="800" height="440" fill="url(#bell-bottom-dark)"/>
+</svg>

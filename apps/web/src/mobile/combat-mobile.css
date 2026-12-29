@@ -1,0 +1,175 @@
+/* Mobile layout for CoC7 combat, deployment modal, and chase modal (Chromium 92+). */
+
+/* 1. Shared touch targets, overflow guards, and fluid grids */
+body.m2-active .abyss-field .abyss-combat-panel,
+body.m2-active .abyss-field .abyss-combat-panel *,
+body.m2-active .abyss-field .abyss-modal[aria-label="部署参战角色"],
+body.m2-active .abyss-field .abyss-modal[aria-label="部署参战角色"] *,
+body.m2-active .abyss-field .coc-chase,
+body.m2-active .abyss-field .coc-chase * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+body.m2-active .abyss-field .abyss-combat-panel button,
+body.m2-active .abyss-field .abyss-combat-panel summary,
+body.m2-active .abyss-field .abyss-modal[aria-label="部署参战角色"] button,
+body.m2-active .abyss-field .coc-chase button,
+body.m2-active .abyss-field .coc-chase summary {
+  min-height: 44px;
+  white-space: normal;
+  text-align: center;
+  touch-action: manipulation;
+}
+
+body.m2-active .abyss-field .abyss-combat-panel select,
+body.m2-active .abyss-field .abyss-combat-panel input:not([type="checkbox"]):not([type="radio"]),
+body.m2-active .abyss-field .abyss-modal[aria-label="部署参战角色"] select,
+body.m2-active
+  .abyss-field
+  .abyss-modal[aria-label="部署参战角色"]
+  input:not([type="checkbox"]):not([type="radio"]),
+body.m2-active .abyss-field .coc-chase select,
+body.m2-active .abyss-field .coc-chase input:not([type="checkbox"]):not([type="radio"]) {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+/* 2. Combat panel (320px/360px fullscreen & 300-490px tablet right pane) */
+body.m2-active .abyss-field .abyss-combat-panel {
+  margin: 0;
+  padding: 12px;
+}
+
+body.m2-active .abyss-field .abyss-combat-panel .abyss-actions,
+body.m2-active .abyss-field .abyss-combat-panel .abyss-keeper-console .abyss-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+body.m2-active .abyss-field .abyss-combat-panel .abyss-actions > button {
+  flex: 1 1 120px;
+}
+
+body.m2-active .abyss-field .abyss-combat-panel .abyss-ruling-fields,
+body.m2-active .abyss-field .abyss-combat-panel .abyss-tactics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+  gap: 8px;
+}
+
+body.m2-active .abyss-field .abyss-combat-panel .abyss-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+body.m2-active .abyss-field .abyss-combat-panel .abyss-check input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
+body.m2-active .abyss-field .abyss-combat-panel details > summary {
+  display: list-item;
+  text-align: left;
+  padding: 8px 0;
+}
+
+/* 3. Combat deployment modal (240-850px content width) */
+body.m2-active .abyss-field .abyss-modal[aria-label="部署参战角色"] fieldset {
+  margin: 10px 0;
+  padding: 10px 12px 4px;
+}
+
+body.m2-active .abyss-field .abyss-modal[aria-label="部署参战角色"] .abyss-grid.two {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 0 12px;
+}
+
+body.m2-active
+  .abyss-field
+  .abyss-modal[aria-label="部署参战角色"]
+  .abyss-form
+  > fieldset
+  > button.abyss-primary {
+  width: 100%;
+  margin-top: 6px;
+}
+
+/* 4. Chase modal & Keeper console (replaces @container for Chromium 92) */
+body.m2-active .abyss-field .coc-chase .coc-chase-row > button,
+body.m2-active .abyss-field .coc-chase .coc-chase-kp-actions > button {
+  flex: 1 1 120px;
+}
+
+body.m2-active .abyss-field .coc-chase .coc-chase-unit form.coc-chase-row > label {
+  flex: 1 1 100%;
+}
+
+body.m2-active .abyss-field .coc-chase .coc-chase-unit input[type="number"] {
+  width: 100%;
+  max-width: 120px;
+}
+
+body.m2-active .abyss-field .coc-chase summary {
+  display: list-item;
+  text-align: left;
+}
+
+@media (max-width: 600px) {
+  body.m2-active .abyss-field .coc-chase .coc-chase-unit,
+  body.m2-active .abyss-field .coc-chase .coc-chase-ruling,
+  body.m2-active .abyss-field .coc-chase .coc-chase-kp .coc-chase-kp-box,
+  body.m2-active .abyss-field .coc-chase .coc-chase-kp-console form {
+    padding: 8px;
+  }
+
+  body.m2-active .abyss-field .coc-chase .coc-chase-track {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.m2-active .abyss-field .coc-chase .coc-chase-track li {
+    display: grid;
+    grid-template-columns: 74px minmax(0, 1fr);
+    gap: 4px 8px;
+    padding: 0;
+  }
+
+  body.m2-active .abyss-field .coc-chase .coc-chase-track strong {
+    grid-column: 1;
+    grid-row: 1;
+    border-bottom: 0;
+    padding-left: 11px;
+    margin-right: 0;
+  }
+
+  body.m2-active .abyss-field .coc-chase .coc-chase-track strong::before {
+    top: 7px;
+    bottom: auto;
+  }
+
+  body.m2-active .abyss-field .coc-chase .coc-chase-track span,
+  body.m2-active .abyss-field .coc-chase .coc-chase-track b {
+    grid-column: 2;
+  }
+}
+
+/* 5. Landscape phone density */
+@media (max-height: 500px) and (orientation: landscape) {
+  body.m2-active .abyss-field .abyss-combat-panel {
+    padding: 8px 10px;
+  }
+
+  body.m2-active .abyss-field .abyss-combat-panel label,
+  body.m2-active .abyss-field .abyss-modal[aria-label="部署参战角色"] label {
+    margin-bottom: 10px;
+  }
+
+  body.m2-active .abyss-field .coc-chase .coc-chase-body {
+    gap: 10px;
+  }
+}

@@ -14,6 +14,7 @@ import {
   Moon,
   PersonStanding,
   Settings,
+  Smartphone,
   Sun,
   X,
 } from "lucide-react";
@@ -153,6 +154,10 @@ export function PlatformShell() {
           <NavLink end to="/workspace">
             <Boxes size={18} />
             模块大厅
+          </NavLink>
+          <NavLink to="/mobile" className="mobile-entry">
+            <Smartphone size={18} />
+            手机版
           </NavLink>
           <a href="/studio-lab.html">
             <BookOpen size={18} />

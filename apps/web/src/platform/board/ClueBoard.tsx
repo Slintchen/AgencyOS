@@ -12,6 +12,7 @@ import {
   Eraser,
   Hand,
   LocateFixed,
+  Map as MapIcon,
   Lock,
   LockOpen,
   Minus,
@@ -192,6 +193,8 @@ export default function ClueBoard({
   ended,
   names,
   active,
+  mobile = false,
+  openMap,
   onClose,
 }: {
   tableId: string;
@@ -202,6 +205,8 @@ export default function ClueBoard({
   names: ReadonlyMap<string, string>;
   /** The drawer is out: keys act on the board, and without a channel it looks for changes. */
   active: boolean;
+  mobile?: boolean;
+  openMap?: () => void;
   onClose: () => void;
 }) {
   const [board, setBoard] = useState<BoardState>(emptyBoard);
@@ -211,7 +216,7 @@ export default function ClueBoard({
   const [view, setView] = useState<View>({ cx: 0, cy: 0, scale: 1 });
   const viewRef = useRef(view);
   const [size, setSize] = useState({ w: 800, h: 600 });
-  const [tool, setTool] = useState<Tool>("pen");
+  const [tool, setTool] = useState<Tool>(mobile ? "pan" : "pen");
   const [color, setColor] = useState(INK[0]);
   const [width, setWidth] = useState(WIDTHS[1]);
   const [eraserSize, setEraserSize] = useState(ERASERS[1]);
@@ -478,14 +483,34 @@ export default function ClueBoard({
   }, [canDraw, objects, send]);
 
   // ----- Geometry -----
+  const latestCard = useMemo(() => visible.filter((o) => o.kind === "card").at(-1), [visible]);
+  const locateCard = useCallback(() => {
+    const svg = svgRef.current;
+    if (!latestCard || !svg?.clientWidth || !svg.clientHeight) return;
+    const { x, y, w, h } = latestCard;
+    changeView({
+      cx: x + w / 2,
+      cy: y + h / 2,
+      scale: Math.min(1, (svg.clientWidth - 24) / w, (svg.clientHeight - 24) / h),
+    });
+  }, [latestCard]);
+  // Only frame the initial board. Incoming cards must never move a reader's viewport.
+  const framed = useRef(false);
+  useEffect(() => {
+    if (framed.current || !loaded || !active) return;
+    framed.current = true;
+    if (mobile && !gestureRef.current) locateCard();
+  }, [mobile, active, loaded, locateCard]);
   useEffect(() => {
     const svg = svgRef.current;
-    if (!svg) return;
+    if (!svg?.parentElement) return;
+    // Old Android WebViews report the SVG drawing bounds, not the viewport.
+    // The canvas fills the HTML stage, whose content box is the visible area.
     const observer = new ResizeObserver(([entry]) => {
       const { width: w, height: h } = entry.contentRect;
       if (w > 0 && h > 0) setSize({ w, h });
     });
-    observer.observe(svg);
+    observer.observe(svg.parentElement);
     return () => observer.disconnect();
   }, []);
   const toWorld = (clientX: number, clientY: number): [number, number] => {
@@ -1107,6 +1132,28 @@ export default function ClueBoard({
       </header>
 
       <div className="cb-toolbar" role="toolbar" aria-label="线索板工具">
+        {mobile && latestCard && (
+          <button
+            type="button"
+            className="cb-tool"
+            aria-label="定位线索卡"
+            title="定位线索卡"
+            onClick={locateCard}
+          >
+            <LocateFixed size={17} />
+          </button>
+        )}
+        {openMap && (
+          <button
+            type="button"
+            className="cb-tool"
+            aria-label="调查沙盘"
+            title="调查沙盘"
+            onClick={openMap}
+          >
+            <MapIcon size={17} />
+          </button>
+        )}
         {tools
           .filter((t) => canDraw || !t.draws)
           .map((t) => (

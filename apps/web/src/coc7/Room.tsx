@@ -1,4 +1,8 @@
 import { InvestigationTools } from "./InvestigationTools";
+import { FocusChat, RoomBar } from "../mobile/RoomBar";
+import { CocDossier, useDossier } from "../mobile/CocDossier";
+import "../mobile/field-tools.css";
+import { useMobileRoom } from "../mobile/roomMode";
 import { ArchiveDownload } from "./ArchiveDownload";
 import { Snapshot } from "./Snapshot";
 import { usePlatform } from "../platform/PlatformProvider";
@@ -30,6 +34,8 @@ import {
   MessageCircle,
   Send,
   Square,
+  X,
+  Swords,
 } from "lucide-react";
 import { api, download, getToken, post } from "../api";
 import { useAuth } from "../Auth";
@@ -45,7 +51,7 @@ import { GrowthEditor } from "./GrowthEditor";
 import { Recovery, conditionNames } from "./Recovery";
 import { RoomBackpack } from "./RoomBackpack";
 import { NpcPanel } from "./Npcs";
-import { RollDialog, RollResult } from "./Rolls";
+import { RollDialog, RollResult, type RollPreset } from "./Rolls";
 import { OpposedLink } from "./OpposedLink";
 import { FormalOpposed } from "./FormalOpposed";
 import { SanityPanel } from "./SanityPanel";
@@ -71,6 +77,18 @@ import { createFeed, type RoomChat } from "../platform/tactical-map/chat";
 import { mapLine } from "./mapLine";
 
 export function CocRoom() {
+  const { id } = useParams();
+  const { sessionGen } = useAuth();
+  return <InvestigationRoom key={`${sessionGen}:${id}`} />;
+}
+
+function InvestigationRoom() {
+  const { mobile, toggle } = useMobileRoom();
+  const dock = useDossier();
+  const [tools, setTools] = useState<"encounters" | "story" | null>(null);
+  const [drawerTarget, setDrawerTarget] = useState<HTMLDivElement | null>(null);
+  const [mindCard, setMindCard] = useState<string | null>(null);
+  const [identityOpen, setIdentityOpen] = useState(false);
   const { id } = useParams(),
     { user, sessionGen } = useAuth();
   const {
@@ -110,7 +128,7 @@ export function CocRoom() {
   const [content, setContent] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [rollOpen, setRollOpen] = useState(false),
+    [rollOpen, setRollOpen] = useState<boolean | RollPreset>(false),
     [whispers, setWhispers] = useState(false),
     [whisperCount, setWhisperCount] = useState(0),
     [presentation, setPresentation] = useState<"narration" | "bubble">("narration"),
@@ -174,6 +192,14 @@ export function CocRoom() {
     setLuckMessage(null);
   }, [access, channels.generation]);
   useEffect(() => {
+    setMindCard(null);
+    setTools(null);
+    setRollOpen(false);
+    setResource(null);
+    setGrowth(null);
+    setBackpackId(null);
+  }, [access]);
+  useEffect(() => {
     setLink(null);
   }, [linkScope]);
   useEffect(() => {
@@ -210,7 +236,7 @@ export function CocRoom() {
   }
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!content.trim()) return;
+    if (busy || !content.trim()) return;
     setBusy(true);
     setError("");
     try {
@@ -220,7 +246,7 @@ export function CocRoom() {
         ...speakIn(),
         ...(keeperScope && npcId ? { npcId } : {}),
       });
-      setContent("");
+      setContent((draft) => (draft === content ? "" : draft));
       setTimeout(() => tail.current?.scrollIntoView({ block: "end" }), 50);
     } catch (e) {
       setError((e as Error).message);
@@ -268,6 +294,12 @@ export function CocRoom() {
     active = s.status === "active",
     canInteract = active && (own || participant);
   const me = user?.id ?? "";
+  const dossier = mobile && (own || participant);
+  const story = active
+    ? s.hasScenario
+    : !!(room.studioRecap?.clues.length || room.studioRecap?.outcomes.length);
+  const pane = dossier && tools;
+  const sanity = moduleById("coc7")?.capabilities.includes("coc7.sanity-v1");
   const mapChat: RoomChat = {
     channels,
     role: { secrets: own || observer, ended: !active },
@@ -292,6 +324,7 @@ export function CocRoom() {
           scenario={s}
           me={user.id}
           chat={mapChat}
+          drawerTarget={dossier ? drawerTarget : null}
         />
       )}
       <header className="abyss-field-header">
@@ -307,9 +340,51 @@ export function CocRoom() {
           <h1>{s.title}</h1>
         </div>
         <span className={"abyss-tag " + s.status}>{active ? "调查进行中" : "记录已封存"}</span>
+        {!mobile && <FocusChat open={toggle} />}
       </header>
-      <div className="abyss-field-layout">
-        <section className="abyss-chat">
+      <div
+        className={
+          dossier && dock.wide && (dock.open || pane)
+            ? "abyss-field-layout m3-split"
+            : "abyss-field-layout"
+        }
+      >
+        <section
+          className={mobile ? "abyss-chat m2-room" : "abyss-chat"}
+          inert={!!pane && !dock.wide}
+        >
+          {mobile && (
+            <RoomBar
+              title={s.title}
+              detail={`CoC7 · ${!active ? "已封存" : own ? "守密人" : participant ? "调查员" : "旁观只读"}`}
+              close={() => {
+                setTools(null);
+                toggle();
+              }}
+            >
+              {dossier && (
+                <>
+                  <button
+                    type="button"
+                    aria-expanded={!!pane}
+                    onClick={() => setTools(pane ? null : "encounters")}
+                  >
+                    工具
+                  </button>
+                  <button
+                    type="button"
+                    aria-expanded={!pane && dock.open}
+                    onClick={() => {
+                      setTools(null);
+                      dock.setOpened(!!pane || !dock.open);
+                    }}
+                  >
+                    {!active ? "快照" : own ? "主持台" : "角色卡"}
+                  </button>
+                </>
+              )}
+            </RoomBar>
+          )}
           <header>
             <span>
               <i />
@@ -341,7 +416,7 @@ export function CocRoom() {
             </div>
           </header>
           <ChannelTabs channels={channels} />
-          <div className="abyss-messages" ref={scroller}>
+          <div className="abyss-messages" data-m2-feed="" ref={scroller}>
             {hasMore && (
               <button className="abyss-load-older" onClick={() => void loadOlder()}>
                 读取更早的记录
@@ -466,8 +541,23 @@ export function CocRoom() {
           <CocError error={error} />
           {canInteract ? (
             <form className="abyss-composer" onSubmit={submit}>
+              {mobile && (
+                <div className="m2-targets">
+                  <ChannelTarget channels={channels} />
+                  {keeperScope && (
+                    <button
+                      type="button"
+                      aria-expanded={identityOpen}
+                      onClick={() => setIdentityOpen((v) => !v)}
+                    >
+                      {npcId ? (npcs.find((n) => n.id === npcId)?.name ?? "NPC") : "守密人"} ·{" "}
+                      {presentation === "bubble" ? "气泡" : "旁白"} ▾
+                    </button>
+                  )}
+                </div>
+              )}
               <div className="abyss-composer-tools">
-                <ChannelTarget channels={channels} />
+                {!mobile && <ChannelTarget channels={channels} />}
                 <button
                   type="button"
                   disabled={busy || !room.characters.length}
@@ -507,7 +597,7 @@ export function CocRoom() {
                     </span>
                   )}
                 </button>
-                {keeperScope && (
+                {keeperScope && (!mobile || identityOpen) && (
                   <label className="abyss-presentation-picker">
                     发言身份
                     <select
@@ -556,7 +646,12 @@ export function CocRoom() {
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing &&
+                      e.keyCode !== 229
+                    ) {
                       e.preventDefault();
                       if (content.trim() && !busy) void submit(e);
                     }
@@ -587,59 +682,122 @@ export function CocRoom() {
             </div>
           )}
         </section>
-        <aside className="abyss-field-sidebar">
-          {!active && (own || participant) && <StudioRecap recap={room.studioRecap} />}
-          {canInteract &&
-            s.hasScenario &&
-            moduleById("coc7")?.capabilities.includes("coc7.studio-suggestions-v1") && (
-              <StudioSuggestions
-                key={`suggestions:${access}`}
-                tableId={s.id}
+        {dossier && (
+          <CocDossier
+            key={access}
+            dock={pane ? { ...dock, open: false } : dock}
+            occupied={
+              !!(
+                rollOpen ||
+                mindCard !== null ||
+                resource ||
+                growth ||
+                backpackId ||
+                rules ||
+                whispers ||
+                customDiceOpen ||
+                luckMessage
+              )
+            }
+            scenario={s}
+            cards={room.characters}
+            catalog={catalog}
+            keeper={own}
+            me={me}
+            check={setRollOpen}
+            update={setResource}
+            grow={setGrowth}
+            pack={setBackpackId}
+            mind={sanity ? setMindCard : undefined}
+            rules={() => setRules(true)}
+          />
+        )}
+        <aside
+          className={pane ? "abyss-field-sidebar m35-pane" : "abyss-field-sidebar"}
+          data-page={pane || undefined}
+        >
+          {dossier && (
+            <div className="m35-head">
+              <div className="m35-tabs">
+                <button
+                  type="button"
+                  aria-pressed={tools === "encounters"}
+                  onClick={() => setTools("encounters")}
+                >
+                  <Swords size={16} />
+                  战斗与追逐
+                </button>
+                {story && (
+                  <button
+                    type="button"
+                    aria-pressed={tools === "story"}
+                    onClick={() => setTools("story")}
+                  >
+                    <BookOpen size={16} />
+                    {!active ? "结团复盘" : own ? "手册与线索" : "见闻与线索"}
+                  </button>
+                )}
+                <button type="button" aria-label="关闭桌内工具" onClick={() => setTools(null)}>
+                  <X size={20} />
+                </button>
+              </div>
+              <div className="m35-drawers" ref={setDrawerTarget} />
+            </div>
+          )}
+          <div className="m35-story">
+            {!active && (own || participant) && <StudioRecap recap={room.studioRecap} />}
+            {canInteract &&
+              s.hasScenario &&
+              moduleById("coc7")?.capabilities.includes("coc7.studio-suggestions-v1") && (
+                <StudioSuggestions
+                  key={`suggestions:${access}`}
+                  tableId={s.id}
+                  keeper={own}
+                  session={sessionGen}
+                  changed={() => {
+                    whispersNow.current();
+                    void refresh();
+                  }}
+                />
+              )}
+            {canInteract && s.hasScenario && (
+              <StudioChapter
+                key={`chapter:${access}`}
+                scenario={s}
                 keeper={own}
+                participant={participant}
                 session={sessionGen}
+                available={studioLaunch(moduleById("coc7"), hasCapability) === "module"}
+                handbook={moduleById("coc7")?.capabilities.includes("coc7.studio-handbook-v1")}
+                chapterMaps={
+                  hasCapability("tables.chapter-maps-v1") &&
+                  moduleById("coc7")?.capabilities.includes("coc7.chapter-maps-v1")
+                }
                 changed={() => {
-                  whispersNow.current();
+                  setNpcRevision((revision) => revision + 1);
                   void refresh();
+                }}
+                renderResources={(actions) => {
+                  const reader = { tableId: s.id, session: sessionGen, keeper: own, active };
+                  return (
+                    <HandbookResources
+                      {...reader}
+                      actions={actions}
+                      board={
+                        features.board &&
+                        moduleById("coc7")?.tables.features?.board === true &&
+                        hasCapability("tables.board-v1") &&
+                        hasCapability("tables.board-put-once-v1")
+                      }
+                    >
+                      {actions && <HandbookActions {...actions} />}
+                      <HandbookClues {...reader} />
+                    </HandbookResources>
+                  );
                 }}
               />
             )}
-          {canInteract && s.hasScenario && (
-            <StudioChapter
-              key={`chapter:${access}`}
-              scenario={s}
-              keeper={own}
-              participant={participant}
-              session={sessionGen}
-              available={studioLaunch(moduleById("coc7"), hasCapability) === "module"}
-              handbook={moduleById("coc7")?.capabilities.includes("coc7.studio-handbook-v1")}
-              chapterMaps={
-                hasCapability("tables.chapter-maps-v1") &&
-                moduleById("coc7")?.capabilities.includes("coc7.chapter-maps-v1")
-              }
-              changed={() => {
-                setNpcRevision((revision) => revision + 1);
-                void refresh();
-              }}
-              renderResources={(actions) => {
-                const reader = { tableId: s.id, session: sessionGen, keeper: own, active };
-                return (
-                  <HandbookResources
-                    {...reader}
-                    actions={actions}
-                    board={
-                      features.board &&
-                      moduleById("coc7")?.tables.features?.board === true &&
-                      hasCapability("tables.board-v1") &&
-                      hasCapability("tables.board-put-once-v1")
-                    }
-                  >
-                    {actions && <HandbookActions {...actions} />}
-                    <HandbookClues {...reader} />
-                  </HandbookResources>
-                );
-              }}
-            />
-          )}
+          </div>
           {access &&
             (own || participant) &&
             moduleById("coc7")?.capabilities.includes("coc7.mythos-v1") && (
@@ -653,22 +811,29 @@ export function CocRoom() {
                 }}
               />
             )}
-          {access &&
-            (own || participant) &&
-            moduleById("coc7")?.capabilities.includes("coc7.sanity-v1") && (
-              <SanityPanel
-                key={`sanity:${access}`}
-                scenario={s}
-                me={me}
-                cards={room.characters}
-                channels={channels}
-                changed={() => {
-                  pollNow.current();
-                  whispersNow.current();
-                  void refresh();
-                }}
-              />
-            )}
+          {access && (own || participant) && sanity && (
+            <SanityPanel
+              key={`sanity:${access}`}
+              dialog={
+                mobile && active && mindCard !== null
+                  ? {
+                      id: mindCard,
+                      select: setMindCard,
+                      close: () => setMindCard(null),
+                    }
+                  : undefined
+              }
+              scenario={s}
+              me={me}
+              cards={room.characters}
+              channels={channels}
+              changed={() => {
+                pollNow.current();
+                whispersNow.current();
+                void refresh();
+              }}
+            />
+          )}
           {access &&
             (own || participant) &&
             moduleById("coc7")?.capabilities.includes("coc7.experience-v1") && (
@@ -701,52 +866,54 @@ export function CocRoom() {
                 }}
               />
             )}
-          {access &&
-            (own || participant) &&
-            moduleById("coc7")?.capabilities.includes("coc7.chase-v1") && (
-              <ChasePanel
-                key={`chase:${access}`}
-                scenario={s}
-                me={me}
-                changed={() => {
-                  setNpcRevision((n) => n + 1);
-                  void refresh();
-                }}
-                deploy={() => setDeployRequest({ scope: access, request: crypto.randomUUID() })}
-              />
-            )}
-          <CombatPanel
-            deployRequest={deployRequest?.scope === access ? deployRequest.request : undefined}
-            autoCombat={features.autoCombat}
-            advanced={moduleById("coc7")?.capabilities.includes("coc7.advanced-combat-v1")}
-            treatment={moduleById("coc7")?.capabilities.includes("coc7.combat-treatment-v1")}
-            consoleEnabled={moduleById("coc7")?.capabilities.includes("coc7.combat-console-v1")}
-            channels={channels}
-            onLuckAvailable={setCombatLuckIds}
-            scenarioId={id!}
-            keeper={own}
-            userId={user?.id ?? ""}
-            active={active}
-            changed={() => {
-              pollNow.current();
-              void refresh();
-            }}
-          />
-          {keeperScope &&
-            active &&
-            moduleById("coc7")?.capabilities.includes("coc7.recovery-v1") && (
-              <Recovery
-                key={keeperScope}
-                scenarioId={s.id}
-                characters={room.characters}
-                refresh={refresh}
-                saved={(npc) => {
-                  pollNow.current();
-                  void refresh();
-                  if (npc) setNpcRevision((revision) => revision + 1);
-                }}
-              />
-            )}
+          <div className="m35-encounters">
+            {access &&
+              (own || participant) &&
+              moduleById("coc7")?.capabilities.includes("coc7.chase-v1") && (
+                <ChasePanel
+                  key={`chase:${access}`}
+                  scenario={s}
+                  me={me}
+                  changed={() => {
+                    setNpcRevision((n) => n + 1);
+                    void refresh();
+                  }}
+                  deploy={() => setDeployRequest({ scope: access, request: crypto.randomUUID() })}
+                />
+              )}
+            <CombatPanel
+              deployRequest={deployRequest?.scope === access ? deployRequest.request : undefined}
+              autoCombat={features.autoCombat}
+              advanced={moduleById("coc7")?.capabilities.includes("coc7.advanced-combat-v1")}
+              treatment={moduleById("coc7")?.capabilities.includes("coc7.combat-treatment-v1")}
+              consoleEnabled={moduleById("coc7")?.capabilities.includes("coc7.combat-console-v1")}
+              channels={channels}
+              onLuckAvailable={setCombatLuckIds}
+              scenarioId={id!}
+              keeper={own}
+              userId={user?.id ?? ""}
+              active={active}
+              changed={() => {
+                pollNow.current();
+                void refresh();
+              }}
+            />
+            {keeperScope &&
+              active &&
+              moduleById("coc7")?.capabilities.includes("coc7.recovery-v1") && (
+                <Recovery
+                  key={keeperScope}
+                  scenarioId={s.id}
+                  characters={room.characters}
+                  refresh={refresh}
+                  saved={(npc) => {
+                    pollNow.current();
+                    void refresh();
+                    if (npc) setNpcRevision((revision) => revision + 1);
+                  }}
+                />
+              )}
+          </div>
           <div className="abyss-panel">
             <small>FIELD COMPANIONS</small>
             <h2>{active ? "同行者" : "结团名单"}</h2>
@@ -882,8 +1049,9 @@ export function CocRoom() {
           }}
         />
       )}
-      {rollOpen && catalog && (
+      {canInteract && rollOpen && catalog && (
         <RollDialog
+          preset={typeof rollOpen === "object" ? rollOpen : undefined}
           characters={room.characters}
           catalog={catalog}
           scenarioId={id!}
@@ -959,8 +1127,9 @@ export function CocRoom() {
           </button>
         </CocModal>
       )}
-      {active && resource && (
+      {own && active && resource && room.characters.some((c) => c.id === resource.id) && (
         <ResourceEditor
+          compact={mobile}
           card={resource}
           scenarioId={id!}
           close={() => setResource(null)}
@@ -970,7 +1139,7 @@ export function CocRoom() {
           }}
         />
       )}
-      {active && growth && (
+      {own && active && growth && room.characters.some((c) => c.id === growth.id) && (
         <GrowthEditor
           card={growth}
           scenarioId={id!}

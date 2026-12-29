@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 440" width="800" height="440">
+  <defs>
+    <linearGradient id="spire-sky" x1="0" y1="0" x2="0.9" y2="0.85">
+      <stop offset="0%" stop-color="#070514"/>
+      <stop offset="45%" stop-color="#130e30"/>
+      <stop offset="78%" stop-color="#2c1d59"/>
+      <stop offset="100%" stop-color="#171136"/>
+    </linearGradient>
+
+    <radialGradient id="spire-twilight-glow" cx="0.72" cy="0.42" r="0.52">
+      <stop offset="0%" stop-color="#6e449e" stop-opacity="0.48"/>
+      <stop offset="50%" stop-color="#332063" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#0a071a" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="spire-beacon-glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#ffe8a3" stop-opacity="0.75"/>
+      <stop offset="45%" stop-color="#f5c96b" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#f5c96b" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="spire-snow-lit" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0%" stop-color="#dce4ff"/>
+      <stop offset="60%" stop-color="#96aad9"/>
+      <stop offset="100%" stop-color="#4e5c94"/>
+    </linearGradient>
+
+    <linearGradient id="spire-snow-shadow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2a2254"/>
+      <stop offset="100%" stop-color="#120e2b"/>
+    </linearGradient>
+
+    <linearGradient id="spire-left-dark" x1="0" y1="0.5" x2="0.64" y2="0.5">
+      <stop offset="0%" stop-color="#060411" stop-opacity="0.94"/>
+      <stop offset="55%" stop-color="#090718" stop-opacity="0.66"/>
+      <stop offset="100%" stop-color="#090718" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="spire-bottom-dark" x1="0.5" y1="1" x2="0.5" y2="0.56">
+      <stop offset="0%" stop-color="#05030e" stop-opacity="0.97"/>
+      <stop offset="58%" stop-color="#080615" stop-opacity="0.64"/>
+      <stop offset="100%" stop-color="#080615" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Twilight sky -->
+  <rect width="800" height="440" fill="url(#spire-sky)"/>
+  <rect width="800" height="440" fill="url(#spire-twilight-glow)"/>
+
+  <!-- Fine celestial gold orbital rings centered around spire apex (560, 145) -->
+  <g fill="none" stroke="#f5c96b">
+    <ellipse cx="560" cy="145" rx="178" ry="62" transform="rotate(-18 560 145)" stroke-width="0.9" stroke-opacity="0.62"/>
+    <ellipse cx="560" cy="145" rx="225" ry="86" transform="rotate(14 560 145)" stroke-width="0.7" stroke-opacity="0.42" stroke-dasharray="10 6 2 6"/>
+    <circle cx="560" cy="145" r="126" stroke-width="0.75" stroke-opacity="0.45" stroke-dasharray="4 8"/>
+    <circle cx="560" cy="145" r="248" stroke-width="0.55" stroke-opacity="0.25"/>
+  </g>
+  <!-- Orbital nodes -->
+  <circle cx="716" cy="94" r="3" fill="#ffe59e"/>
+  <circle cx="404" cy="196" r="2.2" fill="#f5c96b"/>
+  <circle cx="662" cy="222" r="2.5" fill="#ffe59e" fill-opacity="0.85"/>
+  <circle cx="468" cy="64" r="1.8" fill="#f5c96b"/>
+
+  <!-- Starlight & 4-point sparkles -->
+  <g fill="#e8ecff">
+    <circle cx="420" cy="46" r="1.2" opacity="0.8"/>
+    <circle cx="496" cy="34" r="1.4" opacity="0.9"/>
+    <circle cx="540" cy="52" r="1.0" opacity="0.7"/>
+    <circle cx="635" cy="42" r="1.3" opacity="0.85"/>
+    <circle cx="695" cy="68" r="1.5" opacity="0.9"/>
+    <circle cx="746" cy="48" r="1.1" opacity="0.75"/>
+    <circle cx="765" cy="118" r="1.2" opacity="0.7"/>
+    <circle cx="385" cy="98" r="1.0" opacity="0.65"/>
+    <circle cx="452" cy="126" r="1.1" opacity="0.7"/>
+    <circle cx="672" cy="156" r="1.0" opacity="0.65"/>
+  </g>
+  <!-- Crisp 4-point stars -->
+  <g fill="#ffe8a3">
+    <path d="M648 72 L650 80 L658 82 L650 84 L648 92 L646 84 L638 82 L646 80 Z"/>
+    <path d="M474 84 L475.5 90 L481.5 91.5 L475.5 93 L474 99 L472.5 93 L466.5 91.5 L472.5 90 Z" opacity="0.85"/>
+    <path d="M722 142 L723.5 147 L728.5 148.5 L723.5 150 L722 155 L720.5 150 L715.5 148.5 L720.5 147 Z" opacity="0.8"/>
+  </g>
+
+  <!-- Distant cold snow mountain range -->
+  <!-- Far left-center peaks -->
+  <polygon points="150,330 278,224 395,330" fill="#1b153d"/>
+  <polygon points="278,224 316,258 292,282 262,258" fill="#5e6fa8" opacity="0.55"/>
+
+  <!-- Right-side high alpine peaks framing the spire -->
+  <polygon points="360,340 468,186 588,340" fill="url(#spire-snow-shadow)"/>
+  <polygon points="468,186 508,242 478,272 442,250 422,262" fill="url(#spire-snow-lit)" opacity="0.85"/>
+
+  <polygon points="595,355 708,166 800,285 800,355" fill="url(#spire-snow-shadow)"/>
+  <polygon points="708,166 756,228 724,254 696,232 666,246" fill="url(#spire-snow-lit)" opacity="0.9"/>
+
+  <!-- Mid-ground snowy ridges -->
+  <polygon points="0,345 120,288 235,326 355,268 460,336 460,440 0,440" fill="#120e2b"/>
+  <polygon points="355,268 386,292 365,308 338,292" fill="#7c8ec4" opacity="0.55"/>
+
+  <!-- Lone sheer cliff & Castle Spire at x=560 -->
+  <!-- Sheer crag -->
+  <polygon points="496,440 524,256 544,234 576,234 598,262 628,440" fill="#0d0a21"/>
+  <!-- Lit icy facet on left side of cliff -->
+  <polygon points="524,256 544,234 556,234 548,312 528,365 508,440 496,440" fill="#2c2459"/>
+  <polygon points="530,264 544,238 552,248 542,292" fill="#6b7db8" opacity="0.6"/>
+
+  <!-- Castle Spire structure -->
+  <g id="castle-spire">
+    <!-- Golden beacon halo near upper keep -->
+    <circle cx="560" cy="145" r="32" fill="url(#spire-beacon-glow)"/>
+
+    <!-- Lower bastion & flying buttress arches -->
+    <path d="M532 238 L532 204 L544 194 L544 238 Z" fill="#100c29" stroke="#53639c" stroke-width="0.8"/>
+    <path d="M576 238 L576 196 L588 206 L588 238 Z" fill="#0c0920" stroke="#3c4878" stroke-width="0.8"/>
+
+    <!-- Main central tower shaft -->
+    <polygon points="544,238 548,144 572,144 576,238" fill="#0f0b26" stroke="#6273b0" stroke-width="0.9"/>
+    <!-- Left snow/moonlit edge on tower -->
+    <polygon points="544,238 548,144 556,144 554,238" fill="#282154"/>
+
+    <!-- Flanking slender pinnacles -->
+    <polygon points="536,204 540,158 544,204" fill="#141033" stroke="#6273b0" stroke-width="0.7"/>
+    <polygon points="576,206 580,162 584,206" fill="#0d0921" stroke="#47558a" stroke-width="0.7"/>
+
+    <!-- Upper crown gallery -->
+    <polygon points="545,144 549,126 571,126 575,144" fill="#161136" stroke="#7d8fd1" stroke-width="0.8"/>
+
+    <!-- Needle-sharp fantasy central spire -->
+    <polygon points="550,126 560,54 570,126" fill="#120d2e" stroke="#9eb0eb" stroke-width="0.9"/>
+    <line x1="560" y1="42" x2="560" y2="126" stroke="#f5c96b" stroke-width="1"/>
+    <circle cx="560" cy="54" r="2.2" fill="#ffe8a3"/>
+
+    <!-- Tiny warm gold castle windows -->
+    <rect x="558" y="131" width="4" height="8" rx="2" fill="#ffe8a3"/>
+    <rect x="553" y="156" width="3" height="7" rx="1.5" fill="#f5c96b"/>
+    <rect x="564" y="156" width="3" height="7" rx="1.5" fill="#f5c96b" opacity="0.85"/>
+    <rect x="558" y="182" width="3.5" height="9" rx="1.5" fill="#ffe8a3"/>
+    <rect x="537" y="212" width="2.5" height="6" rx="1" fill="#f5c96b" opacity="0.8"/>
+    <rect x="580" y="214" width="2.5" height="6" rx="1" fill="#f5c96b" opacity="0.7"/>
+  </g>
+
+  <!-- Foreground dark jagged ridge on left and bottom for white text legibility -->
+  <polygon points="0,318 96,294 198,334 316,304 428,362 518,440 0,440" fill="#070512"/>
+  <polygon points="622,440 692,358 758,382 800,348 800,440" fill="#070512"/>
+
+  <!-- Left & bottom dark vignette -->
+  <rect width="800" height="440" fill="url(#spire-left-dark)"/>
+  <rect width="800" height="440" fill="url(#spire-bottom-dark)"/>
+</svg>

@@ -1,0 +1,174 @@
+/* M3.5: 主持手册 / 本章见闻 / 朗读 / 线索 / 建议 窄屏与侧栏适配 (Chromium 92+) */
+body.m2-active .m35-pane,
+body.m2-active
+  .m35-pane
+  :is(
+    .abyss-studio-chapter,
+    .abyss-handbook,
+    .abyss-handbook-action,
+    .abyss-handbook-person,
+    .abyss-clue-delivery,
+    .abyss-clue-inbox,
+    .abyss-suggestions
+  ) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+body.m2-active .m35-pane .abyss-studio-chapter > summary,
+body.m2-active .m35-pane .abyss-suggestions > details > summary,
+body.m2-active .m35-pane .abyss-handbook-action > details > summary,
+body.m2-active .m35-pane .abyss-suggestions details details summary {
+  min-height: 44px;
+  display: list-item;
+  padding-block: 10px;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+body.m2-active .m35-pane :is(button, select) {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+
+body.m2-active .m35-pane :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+  box-sizing: border-box;
+}
+
+body.m2-active .m35-pane textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+body.m2-active .m35-pane :is(input[type="checkbox"], input[type="radio"]) {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+}
+
+/* Let the page scroll from chapter text to delivery without a second scroll trap. */
+body.m2-active .m35-pane .abyss-studio-reading,
+body.m2-active .m35-pane .abyss-handbook {
+  max-height: none;
+  overflow: visible;
+  padding: 0 2px 8px;
+}
+
+body.m2-active
+  .m35-pane
+  :is(.abyss-handbook-row, .abyss-handbook-action .abyss-actions, .abyss-clue-options) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+body.m2-active
+  .m35-pane
+  :is(.abyss-handbook-row, .abyss-handbook-action .abyss-actions, .abyss-clue-options)
+  > button {
+  flex: 1 1 116px;
+  padding: 8px 10px;
+}
+
+body.m2-active
+  .m35-pane
+  :is(
+    .abyss-handbook-page,
+    .abyss-studio-reading,
+    .abyss-handbook-copy,
+    .abyss-clue-text,
+    .chapter-rule-entry
+  )
+  :is(p, dt, dd, strong) {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+body.m2-active .m35-pane :is(.abyss-clue-options, .abyss-clue-seats) label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 2px;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+body.m2-active .m35-pane .abyss-clue-seats {
+  max-height: 24vh;
+  max-height: 24dvh;
+  overscroll-behavior: contain;
+}
+
+body.m2-active .m35-pane .abyss-clue-list {
+  max-height: 42vh;
+  max-height: 42dvh;
+  overscroll-behavior: contain;
+}
+
+body.m2-active .m35-pane .abyss-clue-list article {
+  padding-block: 10px;
+}
+
+body.m2-active .m35-pane .abyss-suggestions article {
+  padding: 10px;
+}
+
+body.m2-active .m35-pane .abyss-suggestions button {
+  padding: 8px 10px;
+  margin: 6px 6px 0 0;
+}
+
+body.m2-active .m35-pane .abyss-suggestions form label {
+  display: block;
+  min-height: 44px;
+  margin-bottom: 10px;
+}
+
+body.m2-active .m35-pane .abyss-suggestions form input[type="checkbox"] {
+  vertical-align: middle;
+  margin-right: 8px;
+}
+
+@media (max-width: 360px) {
+  body.m2-active
+    .m35-pane
+    :is(
+      .abyss-suggestions article,
+      .abyss-handbook-confirm,
+      .abyss-clue-preview,
+      .abyss-clue-board-preview,
+      .abyss-handbook-copy
+    ) {
+    padding: 8px;
+  }
+  body.m2-active
+    .m35-pane
+    :is(.abyss-suggestions button, .abyss-handbook-row > button, .abyss-clue-options > button) {
+    flex: 1 1 100%;
+    width: 100%;
+    margin-right: 0;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  body.m2-active .m35-pane .abyss-clue-list {
+    max-height: 36vh;
+    max-height: 36dvh;
+  }
+  body.m2-active .m35-pane .abyss-clue-seats {
+    max-height: 28vh;
+    max-height: 28dvh;
+  }
+}

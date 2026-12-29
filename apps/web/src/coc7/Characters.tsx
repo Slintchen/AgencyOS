@@ -1321,11 +1321,13 @@ export function ResourceEditor({
   close,
   saved,
   scenarioId,
+  compact,
 }: {
   card: Card;
   close: () => void;
   saved: (c: Card) => void;
   scenarioId?: string;
+  compact?: boolean;
 }) {
   // Values typed against an older version of the sheet would undo what happened since.
   const [version] = useState(card.version);
@@ -1365,29 +1367,63 @@ export function ResourceEditor({
     >
       <form onSubmit={submit}>
         <CocDraftNotice scope={scope} locked={busy} />
-        <div className="abyss-form-grid">
-          {(["hp", "mp", "san", "luck"] as const).map((k) => (
-            <label key={k}>
-              {{ hp: "HP", mp: "MP", san: "理智", luck: "幸运" }[k]}
+        <div className={compact ? "m3-counters" : "abyss-form-grid"}>
+          {(["hp", "mp", "san", "luck"] as const).map((k) => {
+            const name = { hp: "HP", mp: "MP", san: "理智", luck: "幸运" }[k];
+            const max = {
+              hp: card.derived.hpMax,
+              mp: card.derived.mpMax,
+              san: card.derived.sanMax,
+              luck: 99,
+            }[k];
+            const input = (
               <input
+                aria-label={name}
                 type="number"
                 min={0}
-                max={
-                  k === "hp"
-                    ? card.derived.hpMax
-                    : k === "mp"
-                      ? card.derived.mpMax
-                      : k === "san"
-                        ? card.derived.sanMax
-                        : 99
-                }
+                max={max}
+                disabled={busy}
                 required
                 value={r[k]}
                 onChange={(e) => setR((s) => ({ ...s, [k]: Number(e.target.value) }))}
               />
-            </label>
-          ))}
+            );
+            if (!compact)
+              return (
+                <label key={k}>
+                  {name}
+                  {input}
+                </label>
+              );
+            const step = (delta: number) =>
+              setR((s) => ({ ...s, [k]: Math.max(0, Math.min(max, s[k] + delta)) }));
+            return (
+              <div key={k}>
+                <span>
+                  {name} <small>上限 {max}</small>
+                </span>
+                <button
+                  type="button"
+                  disabled={busy || r[k] <= 0}
+                  aria-label={`减少${name}`}
+                  onClick={() => step(-1)}
+                >
+                  −
+                </button>
+                {input}
+                <button
+                  type="button"
+                  disabled={busy || r[k] >= max}
+                  aria-label={`增加${name}`}
+                  onClick={() => step(1)}
+                >
+                  +
+                </button>
+              </div>
+            );
+          })}
         </div>
+        {compact && <p className="abyss-muted">保存后，调整原因和数值变化将发到调查员所在频道。</p>}
         <label>
           调整原因
           <input

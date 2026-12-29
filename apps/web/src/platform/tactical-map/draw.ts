@@ -63,6 +63,11 @@ export function draw(
   overlay: Overlay,
 ) {
   const ctx = canvas.getContext("2d")!;
+  // Older Android browsers can draw the same path with square corners.
+  function roundRect(x: number, y: number, width: number, height: number, radius: number) {
+    if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, width, height, radius);
+    else ctx.rect(x, y, width, height);
+  }
   const ratio = Math.min(2, window.devicePixelRatio);
   const { x: left, y: top, cell: s } = camera;
   const w = map.width * s,
@@ -281,7 +286,7 @@ export function draw(
     }
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.roundRect(x, y, ctx.measureText(shown).width + 6, 14, 3);
+    roundRect(x, y, ctx.measureText(shown).width + 6, 14, 3);
     ctx.fill();
     ctx.fillStyle = "#0d1319";
     ctx.fillText(shown, x + 3, y + 11);
@@ -361,7 +366,7 @@ export function draw(
     ctx.strokeStyle = "#78f5dd";
     ctx.lineWidth = Math.max(1, s * 0.05);
     ctx.beginPath();
-    ctx.roundRect(-s * 0.43, -s * 0.43, s * 0.86, s * 0.86, s * 0.18);
+    roundRect(-s * 0.43, -s * 0.43, s * 0.86, s * 0.86, s * 0.18);
     ctx.fill();
     ctx.stroke();
     ctx.scale(s, s);
@@ -433,7 +438,7 @@ export function draw(
       y = top < 28 ? (p.y + 1) * s + 2 : top - 26;
     ctx.fillStyle = "#10191ff2";
     ctx.beginPath();
-    ctx.roundRect(x - length / 2, y, length, 21, 5);
+    roundRect(x - length / 2, y, length, 21, 5);
     ctx.fill();
     ctx.fillStyle = accent;
     ctx.fillText(text, x, y + 15);
@@ -592,7 +597,7 @@ export function draw(
         ctx.strokeStyle = "#1c2430";
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.roundRect(bx - 13, by - 11, 26, 20, 8);
+        roundRect(bx - 13, by - 11, 26, 20, 8);
         ctx.fill();
         ctx.stroke();
         ctx.shadowColor = "transparent";

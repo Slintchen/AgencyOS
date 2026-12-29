@@ -14,10 +14,12 @@ assert.match(mongoUri ?? "", /^mongodb:\/\/127\.0\.0\.1:\d+\/?$/, "Use an isolat
 const dbName = "triangle_studio_ui_" + randomUUID().replaceAll("-", "");
 const host = "127.0.0.1";
 const shortStory = process.argv.includes("--rc-store");
-const port = shortStory ? 5367 : 5309;
+const mobile = process.argv.includes("--mobile");
+const port = mobile ? 5368 : shortStory ? 5367 : 5309;
 const origin = `http://${host}:${port}`;
 // Never use a configured store or a real GM account for the short story.
-const store = shortStory ? await mkdtemp(resolve(tmpdir(), "agency-rc-store-")) : undefined;
+const store =
+  shortStory || mobile ? await mkdtemp(resolve(tmpdir(), "agency-rc-store-")) : undefined;
 if (store) process.env.AGENCY_SCENARIO_STORE = store;
 const { app, db } = await buildApp({
   mongoUri,
@@ -59,7 +61,11 @@ try {
       proxy: { "/api": target, "/socket.io": { target, ws: true } },
     },
   });
-  const script = shortStory ? "scripts/rc-store-browser.py" : "scripts/studio-browser.py";
+  const script = mobile
+    ? "scripts/mobile-browser.py"
+    : shortStory
+      ? "scripts/rc-store-browser.py"
+      : "scripts/studio-browser.py";
   const child = spawn(process.env.PYTHON || "python", [script, origin], {
     stdio: store ? ["pipe", "inherit", "inherit"] : "inherit",
     env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONDONTWRITEBYTECODE: "1" },

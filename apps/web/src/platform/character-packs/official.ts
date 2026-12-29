@@ -1,4 +1,5 @@
 import type { PackLook } from "../../../../../packages/character-pack-format/character-pack-format.js";
+import { requestTimeout } from "../requestTimeout";
 import { openPack, type Pack } from "./archive";
 import { drawSheet, packLibrary, wornLayers } from "./sheet";
 
@@ -16,16 +17,19 @@ export function officialPack() {
   return loading;
 }
 async function load() {
+  const timeout = requestTimeout(30_000);
   try {
     // The address stays the same from release to release, so ask whether the file did.
     const response = await fetch("/character-packs/agencyos-64px.zip", {
       cache: "no-cache",
-      signal: AbortSignal.timeout(30_000),
+      signal: timeout.signal,
     });
     if (!response.ok) throw Error(`HTTP ${response.status}`);
     return await openPack(new Uint8Array(await response.arrayBuffer()));
   } catch (cause) {
     throw Error("AgencyOS-64px 素材没有加载出来，请检查网络。", { cause });
+  } finally {
+    timeout.dispose?.();
   }
 }
 

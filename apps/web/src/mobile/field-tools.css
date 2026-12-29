@@ -1,0 +1,117 @@
+@import "./combat-mobile.css";
+@import "./handbook-mobile.css";
+@import "./tactical-mobile.css";
+
+/* Keep the desktop components mounted, including commands awaiting a receipt. */
+.m35-head {
+  display: none;
+}
+.m35-story,
+.m35-encounters {
+  display: contents;
+}
+.abyss-app .abyss-field-sidebar .m35-encounters > .abyss-rules-button {
+  width: 100%;
+  margin: 0 0 12px;
+}
+body.m2-active .abyss-field-sidebar.m35-pane {
+  position: fixed;
+  visibility: visible;
+  z-index: 66;
+  inset: var(--m2-top, 0px) var(--gutter, 0px) auto auto;
+  width: var(--rail, 100%);
+  height: var(--m2-height, 100vh);
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) 0;
+  overflow: hidden;
+  background: var(--paper) var(--parchment) center / cover;
+  color: var(--ink);
+  border-left: 1px solid var(--rule-strong);
+  overflow-wrap: anywhere;
+}
+.m35-pane > :not(.m35-head, .m35-story, .m35-encounters),
+.m35-pane[data-page="story"] > .m35-encounters,
+.m35-pane[data-page="encounters"] > .m35-story {
+  display: none;
+}
+.m35-pane .m35-head {
+  display: block;
+  flex: none;
+}
+.m35-tabs,
+.m35-drawers {
+  display: flex;
+  gap: 6px;
+}
+.m35-tabs {
+  padding: 5px;
+  background: #193532;
+}
+.m35-drawers:not(:empty) {
+  padding: 8px 10px 0;
+}
+.m35-pane .m35-head button {
+  position: static;
+  transform: none;
+  flex: 1;
+  flex-direction: row;
+  min-height: 44px;
+  padding: 6px 3px;
+  gap: 4px;
+  font-size: 14px;
+  touch-action: manipulation;
+  z-index: auto;
+}
+.m35-pane .m35-head button span {
+  writing-mode: horizontal-tb;
+  letter-spacing: normal;
+}
+.m35-pane .m35-tabs button {
+  background: none;
+  border: 0;
+  color: #bcdfd5;
+  box-shadow: none;
+}
+.m35-pane .m35-tabs button[aria-pressed="true"] {
+  background: #345550;
+  color: white;
+  box-shadow: inset 0 -3px #9ad9c7;
+}
+.m35-pane .m35-tabs button:last-child {
+  flex: 0 0 44px;
+}
+.m35-pane > :is(.m35-story, .m35-encounters) {
+  display: block;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
+}
+.m35-pane .m35-encounters > button,
+.m35-pane summary {
+  min-height: 44px;
+}
+.m35-pane .abyss-overlay {
+  visibility: visible;
+}
+body.m2-active .table-tools[data-tools-module="coc7"] .cb-drawer.is-open {
+  z-index: 80;
+  visibility: visible;
+}
+body.m2-active .tm.tw.tw-investigation {
+  z-index: 81;
+}
+body.m2-active .tm.tw.tw-investigation.drawer {
+  height: 100vh;
+  height: 100dvh;
+}
+@media (max-width: 759px) {
+  body.m2-active .abyss-field-sidebar.m35-pane {
+    padding-left: env(safe-area-inset-left);
+  }
+  body.m2-active .tm.tw.tw-investigation.drawer {
+    width: 100%;
+  }
+}

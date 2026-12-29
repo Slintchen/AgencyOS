@@ -48,6 +48,7 @@ const ModuleDirectory = lazy(() =>
 );
 const About = lazy(() => import("./About").then((m) => ({ default: m.About })));
 const AuthPage = lazy(() => import("./AuthPage").then((m) => ({ default: m.AuthPage })));
+const MobilePage = lazy(() => import("./mobile/MobilePage"));
 const TaWorkspaceLayout = lazy(() =>
   import("./module-ui/taEntry").then((m) => ({ default: m.TaWorkspaceLayout })),
 );
@@ -102,6 +103,17 @@ function AppRoutes() {
     <>
       <Routes>
         <Route path="/" element={<HomeRoute />} />
+        {(["", "register", "gm", "modules", "me"] as const).map((page) => (
+          <Route
+            key={page}
+            path={page ? `/mobile/${page}` : "/mobile"}
+            element={
+              <Lazy label="正在打开手机版…">
+                <MobilePage page={page} />
+              </Lazy>
+            }
+          />
+        ))}
         <Route
           path="/about"
           element={

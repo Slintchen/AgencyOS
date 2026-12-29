@@ -25,6 +25,8 @@ import {
   upload,
 } from "./api";
 import { AgencyIcon } from "./agency/AgencyIcon";
+import { FocusChat, RoomBar } from "./mobile/RoomBar";
+import { useMobileRoom } from "./mobile/roomMode";
 import { TableTools } from "./platform/TableTools";
 import { useEmployee } from "./Company";
 import {
@@ -87,6 +89,12 @@ function mergeMessages(current: any[], incoming: any[], liveAt?: number) {
 }
 
 export function FieldRoom() {
+  const { id } = useParams();
+  const { sessionGen } = useEmployee();
+  return <SessionField key={`${id}:${sessionGen}`} />;
+}
+function SessionField() {
+  const { mobile, toggle } = useMobileRoom();
   const { id } = useParams();
   const { user, sessionGen } = useEmployee();
   const room = useResource<any>(`/ta/rooms/${id}`);
@@ -182,7 +190,7 @@ export function FieldRoom() {
   }, [latestMessage?.id, latestMessage?.roll?.adjustments?.length, tab]);
   async function send(e: FormEvent) {
     e.preventDefault();
-    if (!text.trim()) return;
+    if (sending || !text.trim()) return;
     setSending(true);
     setError("");
     try {
@@ -277,8 +285,16 @@ export function FieldRoom() {
           <Loading />
         ) : (
           <div className="field-body">
-            <section className="chat-main">
+            <section className={mobile ? "chat-main m2-room" : "chat-main"}>
+              {mobile && (
+                <RoomBar
+                  title={mission?.name ?? "外勤通讯"}
+                  detail={`三角机构 · ${!canInteract ? "只读" : connected ? "已连接" : "连接中…"}`}
+                  close={toggle}
+                />
+              )}
               <div className="chat-toolbar">
+                {!mobile && <FocusChat open={toggle} />}
                 <div className="tabs">
                   <button className={tab === "all" ? "active" : ""} onClick={() => setTab("all")}>
                     <MessageSquare size={15} />
@@ -314,7 +330,12 @@ export function FieldRoom() {
                   <Notice>{error}</Notice>
                 </div>
               )}
-              <div className="message-stream" aria-live="polite" aria-relevant="additions">
+              <div
+                className="message-stream"
+                data-m2-feed=""
+                aria-live="polite"
+                aria-relevant="additions"
+              >
                 <div className="stream-start">
                   <span>▲</span>
                   <b>{active ? "外勤通讯记录" : "外勤通讯已归档"}</b>
@@ -413,7 +434,12 @@ export function FieldRoom() {
                         disabled={sending}
                         onChange={(e) => setText(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === "Enter" && !e.shiftKey) {
+                          if (
+                            e.key === "Enter" &&
+                            !e.shiftKey &&
+                            !e.nativeEvent.isComposing &&
+                            e.keyCode !== 229
+                          ) {
                             e.preventDefault();
                             if (text.trim()) void send(e);
                           }

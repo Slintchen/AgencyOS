@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 440" width="800" height="440">
+  <defs>
+    <linearGradient id="agency-bg-dark" x1="0" y1="0.5" x2="0.72" y2="0.45">
+      <stop offset="0%" stop-color="#0a0a0c"/>
+      <stop offset="55%" stop-color="#111114"/>
+      <stop offset="100%" stop-color="#1b1a1d"/>
+    </linearGradient>
+
+    <linearGradient id="agency-bottom-fade" x1="0.5" y1="1" x2="0.5" y2="0.62">
+      <stop offset="0%" stop-color="#08080a" stop-opacity="0.96"/>
+      <stop offset="60%" stop-color="#0a0a0c" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#0a0a0c" stop-opacity="0"/>
+    </linearGradient>
+
+    <pattern id="agency-stripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="4" height="8" fill="#0c0c0e"/>
+      <rect x="4" width="4" height="8" fill="#d93829"/>
+    </pattern>
+  </defs>
+
+  <!-- Base ink black -->
+  <rect width="800" height="440" fill="url(#agency-bg-dark)"/>
+
+  <!-- Constructivist diagonal cream-white & vermilion background planes on the right -->
+  <polygon points="390,0 800,0 800,365 510,365" fill="#f3ede0"/>
+  <polygon points="315,0 415,0 535,440 420,440" fill="#d93829"/>
+  <polygon points="405,0 432,0 552,440 525,440" fill="#0c0c0e"/>
+
+  <!-- Geometric vermilion sun/disc behind focal point -->
+  <circle cx="602" cy="146" r="88" fill="#d93829"/>
+  <circle cx="602" cy="146" r="64" fill="none" stroke="#f3ede0" stroke-width="2.5"/>
+
+  <!-- Subtle drafting grid hairlines on cream plane -->
+  <g stroke="#0c0c0e" stroke-width="0.6" stroke-opacity="0.16">
+    <line x1="460" y1="0" x2="460" y2="365"/>
+    <line x1="560" y1="0" x2="560" y2="365"/>
+    <line x1="660" y1="0" x2="660" y2="365"/>
+    <line x1="740" y1="0" x2="740" y2="365"/>
+    <line x1="390" y1="90" x2="800" y2="90"/>
+    <line x1="430" y1="180" x2="800" y2="180"/>
+    <line x1="465" y1="270" x2="800" y2="270"/>
+  </g>
+
+  <!-- Constructivist striped accent wedge on far right -->
+  <polygon points="710,0 800,0 800,155 752,155" fill="url(#agency-stripe)"/>
+
+  <!-- Perspective Office Building at x=560 (2-point dramatic modernist angle) -->
+  <!-- Building cast shadow on cream plane -->
+  <polygon points="622,165 696,210 696,395 622,395" fill="#d9cfc0"/>
+
+  <!-- Left lit cream-white facade (perspective rising) -->
+  <polygon points="486,188 574,132 574,398 486,374" fill="#f3ede0" stroke="#0c0c0e" stroke-width="2.5"/>
+
+  <!-- Right deep black shadow facade -->
+  <polygon points="574,132 648,176 648,376 574,398" fill="#101013" stroke="#0c0c0e" stroke-width="2.5"/>
+
+  <!-- Vermilion architectural cantilever / vertical fin -->
+  <polygon points="562,116 574,108 574,398 562,395" fill="#d93829" stroke="#0c0c0e" stroke-width="1.5"/>
+
+  <!-- Secondary lower modernist wing on right -->
+  <polygon points="648,248 708,274 708,382 648,376" fill="#e5dec9" stroke="#0c0c0e" stroke-width="2"/>
+  <polygon points="708,274 748,256 748,372 708,382" fill="#18181c" stroke="#0c0c0e" stroke-width="2"/>
+
+  <!-- Perspective windows on Left Cream Facade (aligned to vanishing perspective) -->
+  <g fill="#0c0c0e">
+    <!-- Row 1 (top) -->
+    <polygon points="498,196 516,184 516,204 498,214"/>
+    <polygon points="524,179 542,167 542,188 524,199"/>
+    <polygon points="548,163 558,156 558,178 548,184" fill="#d93829"/>
+    <!-- Row 2 -->
+    <polygon points="498,228 516,218 516,238 498,247"/>
+    <polygon points="524,213 542,203 542,223 524,233" fill="#d93829"/>
+    <polygon points="548,200 558,194 558,215 548,221"/>
+    <!-- Row 3 -->
+    <polygon points="498,260 516,252 516,272 498,279"/>
+    <polygon points="524,248 542,240 542,260 524,268"/>
+    <polygon points="548,237 558,232 558,253 548,258"/>
+    <!-- Row 4 -->
+    <polygon points="498,292 516,286 516,306 498,311"/>
+    <polygon points="524,283 542,277 542,297 524,303"/>
+    <polygon points="548,275 558,272 558,292 548,295" fill="#d93829"/>
+    <!-- Row 5 -->
+    <polygon points="498,325 516,321 516,341 498,344"/>
+    <polygon points="524,319 542,315 542,335 524,339"/>
+    <polygon points="548,314 558,312 558,332 548,334"/>
+  </g>
+
+  <!-- Perspective windows on Right Black Facade (cream & vermilion lit panes) -->
+  <g>
+    <!-- Row 1 -->
+    <polygon points="586,154 606,166 606,184 586,174" fill="#f3ede0"/>
+    <polygon points="614,171 634,183 634,200 614,190" fill="#d93829"/>
+    <!-- Row 2 -->
+    <polygon points="586,190 606,200 606,218 586,209" fill="#d93829"/>
+    <polygon points="614,205 634,215 634,232 614,223" fill="#f3ede0"/>
+    <!-- Row 3 -->
+    <polygon points="586,225 606,233 606,251 586,244" fill="#f3ede0"/>
+    <polygon points="614,237 634,245 634,262 614,255" fill="#f3ede0"/>
+    <!-- Row 4 -->
+    <polygon points="586,260 606,267 606,285 586,279" fill="#f3ede0"/>
+    <polygon points="614,270 634,277 634,294 614,288" fill="#d93829"/>
+    <!-- Row 5 -->
+    <polygon points="586,296 606,301 606,319 586,315" fill="#2a2a30"/>
+    <polygon points="614,303 634,308 634,325 614,321" fill="#f3ede0"/>
+  </g>
+
+  <!-- Secondary wing windows -->
+  <g fill="#0c0c0e">
+    <polygon points="658,270 674,277 674,294 658,288"/>
+    <polygon points="682,280 698,287 698,304 682,298" fill="#d93829"/>
+    <polygon points="658,304 674,310 674,327 658,322"/>
+    <polygon points="682,313 698,319 698,336 682,331"/>
+  </g>
+
+  <!-- Surreal floating triangles above & intersecting the tower (focal cluster around x=560) -->
+  <!-- Large inverted black floating triangle -->
+  <polygon points="482,78 576,46 534,148" fill="#0c0c0e"/>
+  <!-- Floating cream-white sharp triangle -->
+  <polygon points="546,26 626,110 524,104" fill="#f3ede0" stroke="#0c0c0e" stroke-width="2.5"/>
+  <!-- Floating vermilion triangle -->
+  <polygon points="576,58 666,64 608,144" fill="#d93829" stroke="#0c0c0e" stroke-width="2"/>
+  <!-- Small crisp floating black & cream shards -->
+  <polygon points="452,138 492,118 476,162" fill="#d93829"/>
+  <polygon points="642,126 684,108 668,154" fill="#0c0c0e"/>
+  <polygon points="558,72 592,84 568,108" fill="#0c0c0e"/>
+
+  <!-- Constructivist dynamic diagonal beam & vector accents -->
+  <line x1="365" y1="312" x2="735" y2="52" stroke="#f3ede0" stroke-width="2"/>
+  <line x1="340" y1="348" x2="540" y2="208" stroke="#d93829" stroke-width="4"/>
+
+  <!-- Dark grounding wedge on left and bottom for white text legibility -->
+  <polygon points="0,0 385,0 445,440 0,440" fill="#0a0a0c" fill-opacity="0.72"/>
+  <polygon points="0,336 800,378 800,440 0,440" fill="#09090b"/>
+  <rect width="800" height="440" fill="url(#agency-bottom-fade)"/>
+</svg>

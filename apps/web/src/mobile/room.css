@@ -1,0 +1,341 @@
+/* The same room DOM stays mounted in both layouts. Hide the surrounding
+   workspace, but keep module dialogs above the conversation. */
+body.m2-active {
+  overflow: hidden;
+}
+body.m2-active :is(.abyss-app, .field-workspace, .platform-app) {
+  visibility: hidden;
+}
+body.m2-active :is(.m2-room, .abyss-overlay, .modal-backdrop, .platform-modal-backdrop) {
+  visibility: visible;
+}
+body.m2-active .m2-room {
+  position: fixed;
+  z-index: 65;
+  inset: var(--m2-top, 0px) 0 auto;
+  margin: 0 auto;
+  height: var(--m2-height, 100vh);
+  min-height: 0;
+  max-height: none;
+  width: 100%;
+  max-width: 760px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  background: var(--p-surface, var(--paper-light, #fff));
+  border: 0;
+  border-radius: 0;
+  --bar: #132a28;
+  --highlight: #a1e2cd;
+}
+body.m2-active .m2-room.chat-main {
+  --bar: #291919;
+  --highlight: #ffa082;
+}
+body.m2-active .m2-room.m2-generic {
+  --bar: #1c1b32;
+  --highlight: #ebce8d;
+}
+body.m2-active .m2-room .m2-bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: 54px;
+  padding: 3px 4px;
+  gap: 0;
+  background: var(--bar);
+  color: #fff;
+  font:
+    15px/1.35 system-ui,
+    sans-serif;
+}
+body.m2-active .m2-room .m2-bar :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 4px;
+  flex: none;
+  text-decoration: none;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  color: var(--highlight);
+  font:
+    600 14px/1.2 system-ui,
+    sans-serif;
+}
+.m2-title {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+.m2-bar .m2-title :is(strong, small) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: inherit;
+}
+.m2-bar .m2-title small {
+  font:
+    12px/1.4 system-ui,
+    sans-serif;
+  color: var(--highlight);
+}
+body button.m2-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+@media (min-width: 901px) and (pointer: fine) {
+  body button.m2-open {
+    display: none;
+  }
+}
+body.m2-active .m2-room :is(button, .abyss-image-button, .sc-target select) {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+body.m2-active .m2-room :is(input, textarea, select) {
+  font-size: 16px;
+  min-width: 0;
+}
+body.m2-active .m2-room [data-m2-feed] {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scroll-padding-block: 8px;
+}
+body.m2-active .m2-room .sc-tabs {
+  margin: 0;
+  padding: 3px 6px;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+}
+body.m2-active .m2-room .sc-target {
+  flex-direction: row;
+  max-width: 100%;
+  align-items: center;
+  margin: 0;
+}
+body.m2-active .m2-room .sc-target select {
+  max-width: min(190px, 54vw);
+  padding: 4px 8px;
+}
+body.m2-active
+  .m2-room
+  :is(.abyss-error, .p-alert, .chat-notice, .connection-notice, .px-cmd-reply, .px-cmd-help-bar) {
+  max-height: 22vh;
+  overflow: auto;
+  flex: none;
+  margin: 0;
+}
+body.m2-active .m2-room :is(.abyss-composer, .composer-wrap, .p-chat-compose) {
+  padding: 6px 8px;
+  flex: none;
+  max-height: 55%;
+  overflow: auto;
+}
+body.m2-active .m2-room :is(.abyss-composer > div:last-child, .composer) {
+  display: flex;
+  flex-direction: row;
+  gap: 6px;
+  align-items: stretch;
+}
+body.m2-active .m2-room :is(.abyss-composer, .composer) textarea {
+  min-height: 46px;
+  height: 46px;
+  max-height: 90px;
+  padding: 9px;
+  flex: 1;
+  width: 0;
+  resize: none;
+}
+body.m2-active .m2-room :is(.abyss-composer > div:last-child, .composer) button {
+  width: auto;
+  min-width: 46px;
+  padding: 6px 10px;
+  flex: none;
+}
+body.m2-active .m2-room :is(.abyss-composer-tools, .composer-tools, .m2-targets) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 4px;
+}
+body.m2-active .m2-room .m2-targets:empty {
+  display: none;
+}
+body.m2-active .m2-room .m2-targets > button {
+  flex: 1;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+body.m2-active .m2-room :is(.abyss-composer-tools, .m2-targets) :is(button, .abyss-image-button) {
+  padding: 5px 7px;
+  gap: 4px;
+  font-size: 13px;
+  justify-content: center;
+  white-space: normal;
+}
+body.m2-active .m2-room .abyss-presentation-picker {
+  width: 100%;
+  gap: 3px;
+  max-height: 120px;
+  overflow: auto;
+}
+body.m2-active .m2-room .abyss-presentation-picker select {
+  max-width: 100%;
+}
+body.m2-active .m2-room.abyss-chat::after,
+body.m2-active .m2-room.abyss-chat > header,
+body.m2-active .m2-room .composer-hint,
+body.m2-active .m2-room .chat-toolbar > button {
+  display: none;
+}
+body.m2-active .m2-room .chat-toolbar {
+  display: flex;
+  padding: 0 10px;
+  flex: none;
+  min-height: 0;
+}
+body.m2-active .m2-room .chat-toolbar .tabs {
+  display: flex;
+  justify-content: space-evenly;
+  width: 100%;
+}
+body.m2-active .m2-room :is(.p-msg-head, .abyss-message-author) {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+body.m2-active .m2-room .abyss-message:is(.text, .image) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  margin-bottom: 12px;
+}
+body.m2-active .m2-room .abyss-message > :is(p, a) {
+  grid-column: 1 / -1;
+}
+body.m2-active .m2-room .abyss-message .abyss-retract {
+  margin: 0 0 0 6px;
+  min-width: 44px;
+  padding: 4px;
+  background: #181a19cc;
+  color: #e3d8ba;
+  border: 0;
+}
+body.m2-active .m2-room .abyss-message .abyss-message-author {
+  margin: 0;
+  gap: 2px 6px;
+}
+body.m2-active .m2-room .p-chat-box {
+  height: auto;
+  min-height: 0;
+  flex: 1;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+}
+body.m2-active .m2-room .p-chat-box > details {
+  flex: none;
+  max-height: 24%;
+  overflow: auto;
+}
+body.m2-active .m2-room .p-dice-faces > span {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+body.m2-active .m2-room .p-chat-compose {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  flex-direction: row;
+}
+body.m2-active .m2-room .p-chat-compose > :is(.sc-target, strong) {
+  flex: 0 0 100%;
+  font-size: 13px;
+}
+body.m2-active .m2-room .p-chat-compose .p-input {
+  flex: 1;
+  width: 0;
+  min-height: 44px;
+  padding-inline: 8px;
+}
+body.m2-active .m2-room .p-chat-compose .p-btn {
+  padding: 6px;
+  flex: none;
+  width: auto;
+}
+body.m2-active .m2-room .m2-rolls {
+  flex: 1;
+  overflow: auto;
+  padding: 10px;
+  overscroll-behavior: contain;
+}
+.m2-room .m2-rolls > * {
+  flex: none;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.m2-room .m2-faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 6px 0 12px;
+}
+.m2-room .m2-faces .p-btn {
+  min-width: 44px;
+  padding: 4px;
+}
+.m2-room .m2-faces [aria-pressed="true"] {
+  outline: 2px solid var(--p-accent);
+  outline-offset: -3px;
+}
+.m2-room .m2-expression {
+  grid-template-columns: minmax(0, 1fr) !important;
+  margin-bottom: 12px;
+}
+.m2-room .m2-expression > * {
+  min-height: 44px;
+  width: 100%;
+}
+body.m2-active .abyss-overlay {
+  padding: 6px;
+  align-items: flex-end;
+}
+body.m2-active .abyss-overlay .abyss-modal {
+  max-height: 94vh;
+  max-height: 94dvh;
+  max-width: 100%;
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+}
+body.m2-active .abyss-overlay .abyss-modal :is(button, select) {
+  min-height: 44px;
+}
+body.m2-active .abyss-overlay .abyss-modal :is(input, textarea, select) {
+  font-size: 16px;
+}
+@media (max-width: 380px) {
+  body.m2-active .m2-room .abyss-composer-tools > :is(button, label) > svg {
+    display: none;
+  }
+}

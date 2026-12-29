@@ -3,7 +3,7 @@ import { api, isCurrentSession, sessionGeneration } from "../api";
 import { viewQuery, type ChannelKey } from "../platform/scene-chat/channels";
 import type { Channels } from "../platform/scene-chat/useChannels";
 import { ChannelNote } from "../platform/scene-chat/ChannelPicker";
-import { CocError } from "./shared";
+import { CocError, CocModal } from "./shared";
 import type { MessagePage } from "./messages";
 import { levelLabel, type Card, type Scenario } from "./types";
 import {
@@ -27,6 +27,7 @@ import "./sanity.css";
 
 type Props = {
   scenario: Scenario;
+  dialog?: { id: string; select: (id: string) => void; close: () => void };
   me: string;
   cards: Card[];
   changed: () => void;
@@ -729,24 +730,24 @@ function Checks({ panel, card, channels, keeperId, keeper }: Controls & { keeper
   );
 }
 
-function Ledger({ scenario, me, channels, cards, changed }: Props) {
+function Ledger({ scenario, me, channels, cards, changed, dialog }: Props) {
   const keeper = scenario.keeperId === me,
     active = scenario.status === "active";
   const [open, setOpen] = useState(false),
     [id, select] = useState("");
-  const panel = useSanity(scenario, keeper, open, changed);
+  const panel = useSanity(scenario, keeper, open || !!dialog, changed);
   const { data, result, pending, loadError, busy } = panel;
   const seats = visibleSeats(scenario, me, data?.cards ?? []);
-  const current = seats.find((x) => x.card.characterId === id) ?? seats[0];
+  const current = seats.find((x) => x.card.characterId === (dialog?.id ?? id)) ?? seats[0];
   const channelKey = `${channels.generation}:${channels.target}`;
   const controls = current && { ...current, panel, channels, keeperId: scenario.keeperId };
   const stale =
     active &&
     current &&
     cards.some((c) => c.id === current.card.characterId && c.version > current.card.version);
-  return (
+  const ledger = (
     <section className="abyss-panel abyss-mind" aria-label="理智与疯狂">
-      <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <details open={!!dialog || open} onToggle={(e) => !dialog && setOpen(e.currentTarget.open)}>
         <summary>理智与疯狂</summary>
         <small>{active ? "工具可选，所有建议由 KP 裁定。" : "结团快照 · 只读"}</small>
         <button type="button" disabled={busy} onClick={() => void panel.refresh()}>
@@ -784,7 +785,7 @@ function Ledger({ scenario, me, channels, cards, changed }: Props) {
                   aria-label="调查员"
                   disabled={busy || !!pending}
                   value={controls.card.characterId}
-                  onChange={(e) => select(e.target.value)}
+                  onChange={(e) => (dialog?.select ?? select)(e.target.value)}
                 >
                   {seats.map(({ seat }) => (
                     <option key={seat.characterId} value={seat.characterId}>
@@ -828,6 +829,18 @@ function Ledger({ scenario, me, channels, cards, changed }: Props) {
         )}
       </details>
     </section>
+  );
+  return dialog ? (
+    <CocModal
+      title="理智与疯狂"
+      close={() => {
+        if (!busy) dialog.close();
+      }}
+    >
+      {ledger}
+    </CocModal>
+  ) : (
+    ledger
   );
 }
 export function SanityPanel(props: Props) {

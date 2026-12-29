@@ -51,6 +51,8 @@ import {
 } from "./api";
 import { canResumeGenericTable } from "./recent-room";
 import { useRememberRoom } from "./useRememberRoom";
+import { FocusChat, RoomBar } from "../mobile/RoomBar";
+import { useMobileRoom } from "../mobile/roomMode";
 import { SessionBreak } from "./SessionBreak";
 import { tableClosing } from "./tableClosing";
 import { DiceRollCard } from "./DiceRollCard";
@@ -117,6 +119,7 @@ export function TableRoom() {
 }
 
 function SessionTable({ tableId }: { tableId?: string }) {
+  const { mobile, toggle } = useMobileRoom();
   const { user, sessionGen, refreshMe } = useAuth();
   const { moduleById, hasCapability } = usePlatform();
 
@@ -1105,6 +1108,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
   }
 
   const activeTable = table;
+  const focused = mobile && table.access.viewer && (tab === "chat" || tab === "rolls");
   const canJoin =
     activeTable.status === "recruiting" && !activeTable.access.host && !activeTable.access.member;
   const canLeave = activeTable.status === "recruiting" && activeTable.access.member;
@@ -1146,6 +1150,14 @@ function SessionTable({ tableId }: { tableId?: string }) {
     <div>
       <div className="p-head">
         <div>
+          {!mobile && table.access.viewer && (hasChat || tabs.rolls) && (
+            <FocusChat
+              open={() => {
+                setTab(hasChat ? "chat" : "rolls");
+                toggle();
+              }}
+            />
+          )}
           <div style={{ marginBottom: 6 }}>
             <Link
               className="p-btn ghost small"
@@ -1461,7 +1473,27 @@ function SessionTable({ tableId }: { tableId?: string }) {
         className="p-table-layout"
         style={wideTab ? { gridTemplateColumns: "minmax(0, 1fr)" } : undefined}
       >
-        <div>
+        <div className={focused ? "m2-room m2-generic" : undefined}>
+          {focused && (
+            <>
+              <RoomBar
+                title={table.title}
+                detail={`${module?.name ?? "通用桌"} · ${isObserver ? "旁观只读" : table.status === "ended" ? "已结束" : table.status === "recruiting" ? "招募中" : "进行中"}`}
+                close={toggle}
+              >
+                {hasChat && (
+                  <button type="button" onClick={() => setTab(tab === "chat" ? "rolls" : "chat")}>
+                    {tab === "chat" ? "骰子" : "聊天"}
+                  </button>
+                )}
+              </RoomBar>
+              {(actionError || error) && (
+                <div role="alert" className="p-alert error">
+                  {actionError || error}
+                </div>
+              )}
+            </>
+          )}
           {!table.access.viewer ? (
             <div className="p-empty">
               <h3>加入后可查看桌内内容</h3>
@@ -1474,7 +1506,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
                   {hasBoard ? "点击右侧「线索板」开始协作。" : "本桌没有启用桌内工具。"}
                 </div>
               )}
-              {tab && (
+              {tab && !focused && (
                 <div className="p-tabs" role="tablist">
                   {tabs.chat && (
                     <button
@@ -1563,6 +1595,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
                     )}
                   <div
                     className="p-chat-stream"
+                    data-m2-feed=""
                     ref={streamRef}
                     onScroll={({ currentTarget: el }) => {
                       atNewest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
@@ -1687,6 +1720,8 @@ function SessionTable({ tableId }: { tableId?: string }) {
                       )}
                       <input
                         className="p-input"
+                        aria-label="桌内消息"
+                        enterKeyHint="send"
                         value={chatText}
                         onChange={(e) => setChatText(e.target.value)}
                         maxLength={2000}
@@ -1724,18 +1759,38 @@ function SessionTable({ tableId }: { tableId?: string }) {
               )}
 
               {tab === "rolls" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <div
+                  className="m2-rolls"
+                  style={{ display: "flex", flexDirection: "column", gap: 12 }}
+                >
                   {canFreeRoll && (
                     <form className="p-card" onSubmit={handleFreeRoll}>
                       <div className="p-card-head">
                         <h3>自由骰</h3>
                         <span className="p-badge">平台只返回骰面与总和</span>
                       </div>
+                      {focused && (
+                        <div className="m2-faces" aria-label="快捷骰式">
+                          {[4, 6, 8, 10, 12, 20, 100].map((n) => (
+                            <button
+                              type="button"
+                              key={n}
+                              className="p-btn small"
+                              aria-pressed={diceExpr === `1d${n}`}
+                              onClick={() => setDiceExpr(`1d${n}`)}
+                            >
+                              D{n}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <div
+                        className="m2-expression"
                         style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 10 }}
                       >
                         <input
                           className="p-input"
+                          aria-label="骰式"
                           value={diceExpr}
                           onChange={(e) => setDiceExpr(e.target.value)}
                           placeholder="如 1d20、2d20kh1+3"
@@ -1751,6 +1806,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
                         />
                         <select
                           className="p-select"
+                          aria-label="骰子可见范围"
                           value={diceVis}
                           onChange={(e) => setDiceVis(e.target.value as DiceVisibility)}
                         >

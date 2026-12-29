@@ -23,9 +23,11 @@ export function InvestigationTools({
   scenario: s,
   me,
   chat,
+  drawerTarget,
 }: {
   scenario: Scenario;
   me: string;
+  drawerTarget?: HTMLElement | null;
   /** The room's chat, once the investigation has one. */
   chat?: RoomChat;
 }) {
@@ -59,6 +61,7 @@ export function InvestigationTools({
       )}
       <TableTools
         moduleId="coc7"
+        drawerTarget={drawerTarget}
         tableId={s.id}
         me={me}
         host={host}

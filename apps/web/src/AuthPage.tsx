@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { ApiError, post } from "./api";
@@ -18,7 +18,17 @@ import {
 } from "./browserLogin";
 import "./login-options.css";
 
-export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
+function AccountFrame({ mobile, children }: { mobile: boolean; children: ReactNode }) {
+  return mobile ? <>{children}</> : <PlatformFrame page="account">{children}</PlatformFrame>;
+}
+
+export function AuthPage({
+  mode,
+  mobile = false,
+}: {
+  mode: "register" | "player" | "gm";
+  mobile?: boolean;
+}) {
   const [error, setError] = useState("");
   const [temporary, setTemporary] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -51,7 +61,8 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
     return () => controller.abort();
   }, [allowAutofill, loading, register, user]);
 
-  if (!loading && user) return <Navigate to={loginDestination(user)} replace />;
+  if (!loading && user)
+    return <Navigate to={mobile ? "/mobile" : loginDestination(user)} replace />;
 
   function chooseCookies(choice: "allow" | "deny") {
     saveCookieChoice(choice);
@@ -115,7 +126,7 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
         if (allowAutofill) void savePassword(result.user.email, temporary ? newPassword : password);
       }
       login(result.user, result.token);
-      navigate(loginDestination(result.user));
+      navigate(mobile ? "/mobile" : loginDestination(result.user), { replace: mobile });
     } catch (e) {
       if (e instanceof ApiError && e.code === "TEMPORARY_PASSWORD") setTemporary(true);
       setError((e as Error).message);
@@ -124,19 +135,23 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
     }
   }
   return (
-    <PlatformFrame page="account">
+    <AccountFrame mobile={mobile}>
       <main className="os-account-main">
-        <div className="os-welcome" aria-hidden="true">
-          <div className="os-die-line">
-            <RunDie />
-            <span>按下运行</span>
+        {!mobile && (
+          <div className="os-welcome" aria-hidden="true">
+            <div className="os-die-line">
+              <RunDie />
+              <span>按下运行</span>
+            </div>
+            <div className="os-welcome-end">开始跑团。</div>
           </div>
-          <div className="os-welcome-end">开始跑团。</div>
-        </div>
+        )}
         <section className="os-form-panel">
-          <Link className="os-back" to="/">
-            <ArrowLeft size={15} /> 返回平台首页
-          </Link>
+          {!mobile && (
+            <Link className="os-back" to="/">
+              <ArrowLeft size={15} /> 返回平台首页
+            </Link>
+          )}
           <div className="auth-form-wrap">
             <h1>
               {temporary ? "设置新密码" : register ? "注册账号" : gm ? "平台 GM 登录" : "用户登录"}
@@ -148,7 +163,9 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
                   ? "创建 AgencyOS 账号后，在模块大厅选择规则和跑团房间。"
                   : gm
                     ? "仅限平台 GM 使用。分公司总经理请使用普通登录入口。"
-                    : "登录后进入模块大厅，继续您的跑团。"}
+                    : mobile
+                      ? "登录后选择规则，或回到上次的团桌。"
+                      : "登录后进入模块大厅，继续您的跑团。"}
             </p>
             <form onSubmit={submit}>
               {register && (
@@ -292,25 +309,33 @@ export function AuthPage({ mode }: { mode: "register" | "player" | "gm" }) {
             <div className="auth-switch">
               {register ? (
                 <>
-                  已有账号？<Link to="/login">用户登录</Link>
+                  已有账号？<Link to={mobile ? "/mobile" : "/login"}>用户登录</Link>
                 </>
               ) : gm ? (
-                <Link to="/login">返回用户登录</Link>
+                <Link to={mobile ? "/mobile" : "/login"}>返回用户登录</Link>
               ) : (
                 <>
-                  还没有账号？<Link to="/register">注册账号</Link>
+                  还没有账号？<Link to={mobile ? "/mobile/register" : "/register"}>注册账号</Link>
                 </>
               )}
               {!gm && (
-                <Link className="gm-link" to="/login/gm">
+                <Link className="gm-link" to={mobile ? "/mobile/gm" : "/login/gm"}>
                   <ShieldCheck size={15} />
                   平台 GM 登录
                 </Link>
               )}
             </div>
+            {!mobile && (
+              <Link
+                className="mobile-entry"
+                to={gm ? "/mobile/gm" : register ? "/mobile/register" : "/mobile"}
+              >
+                使用手机版
+              </Link>
+            )}
           </div>
         </section>
       </main>
-    </PlatformFrame>
+    </AccountFrame>
   );
 }

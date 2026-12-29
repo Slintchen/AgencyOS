@@ -1,0 +1,550 @@
+/* Pure presentational CoC7 mobile investigator sheet & keeper party roster.
+   Scoped under .m3-dossier to override .abyss-app / .abyss-overlay controls without doubled classes. */
+
+.m3-dossier :is(.m3-sheet, .m3-roster) {
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  width: 100%;
+  min-width: 0;
+}
+
+.m3-dossier :is(.m3-sheet, .m3-roster) :is(h2, h3, h4, p, small) {
+  margin: 0;
+}
+
+.m3-dossier :is(.m3-sheet, .m3-roster) button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  min-height: 44px;
+  min-width: 0;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.m3-dossier :is(.m3-sheet, .m3-roster) button:focus-visible,
+.m3-dossier .m3-sheet label.m3-search input:focus-visible {
+  outline: 2px solid var(--blood);
+  outline-offset: 2px;
+}
+
+/* ── Shared Badges & Cards ────────────────────────────────────────────── */
+
+.m3-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink-soft);
+}
+
+.m3-badge.warn {
+  border-color: var(--brass);
+  color: var(--brass-ink);
+}
+
+.m3-badge.danger {
+  border-color: var(--blood);
+  background: rgba(139, 48, 44, 0.14);
+  color: var(--blood-ink);
+}
+
+.m3-badge.ok {
+  border-color: var(--moss-ink);
+  color: var(--moss-ink);
+}
+
+.m3-roster-empty,
+.m3-empty {
+  padding: 18px 12px;
+  text-align: center;
+  color: var(--ink-soft);
+  background: var(--paper-light);
+  border: 1px dashed var(--rule);
+  font-size: 13px;
+}
+
+/* ── Keeper Party Roster (.m3-roster) ─────────────────────────────────── */
+
+.m3-dossier .m3-roster {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.m3-dossier .m3-roster button.m3-roster-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  padding: 10px;
+  text-align: left;
+  background: var(--paper-light);
+  border: 1px solid var(--rule-strong);
+  box-shadow:
+    inset 0 0 0 1px var(--paper-light),
+    inset 0 0 0 2px rgba(161, 139, 87, 0.45);
+}
+
+.m3-roster-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.m3-roster-name {
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 700;
+  min-width: 0;
+}
+
+.m3-roster-player {
+  font-size: 12px;
+  color: var(--ink-soft);
+  min-width: 0;
+}
+
+.m3-roster-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.m3-roster-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-family: var(--typed);
+  font-size: 13px;
+  font-variant-numeric: lining-nums;
+  padding-top: 6px;
+  border-top: 1px dashed var(--rule);
+}
+
+.m3-roster-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+/* ── Investigator Sheet (.m3-sheet) ───────────────────────────────────── */
+
+.m3-dossier .m3-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px;
+  background: var(--paper);
+}
+
+.m3-dossier-card {
+  display: flex;
+  gap: 10px;
+  padding: 10px;
+  background: var(--paper-light);
+  border: 1px solid var(--rule-strong);
+  box-shadow:
+    inset 0 0 0 2px var(--paper-light),
+    inset 0 0 0 3px rgba(161, 139, 87, 0.45);
+}
+
+.m3-portrait {
+  width: 56px;
+  height: 70px;
+  flex: none;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper-dark);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.m3-portrait :is(img, svg) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.m3-identity {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.m3-identity-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px 6px;
+}
+
+.m3-name {
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.m3-subline {
+  font-size: 12px;
+  color: var(--ink-soft);
+  min-width: 0;
+}
+
+.m3-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+/* Tabs & Actions */
+.m3-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  border-bottom: 1px solid var(--rule-strong);
+  padding-bottom: 8px;
+}
+
+.m3-dossier .m3-sheet button.m3-tab {
+  gap: 5px;
+  padding: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--rule);
+  background: var(--paper-light);
+  color: var(--ink-soft);
+}
+
+.m3-dossier .m3-sheet button.m3-tab[aria-selected="true"] {
+  border-color: var(--blood);
+  background: var(--blood);
+  color: #f7efdc;
+}
+
+.m3-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.m3-dossier .m3-sheet button.m3-action-btn {
+  gap: 4px;
+  padding: 6px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper-light);
+  box-shadow:
+    inset 0 0 0 2px var(--paper-light),
+    inset 0 0 0 3px rgba(161, 139, 87, 0.45);
+}
+
+/* Sections & Grids */
+.m3-section,
+.m3-bg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.m3-section-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.m3-section-title h3 {
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.m3-section-title small {
+  font-family: var(--typed);
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.m3-resources,
+.m3-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.m3-derived {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.m3-dossier .m3-sheet .m3-res-card,
+.m3-dossier .m3-sheet .m3-stat-cell,
+.m3-derived-item,
+.m3-injury-bar,
+.m3-dossier .m3-sheet .m3-skill-row,
+.m3-bg-row {
+  background: var(--paper-light);
+  border: 1px solid var(--rule);
+}
+
+.m3-dossier .m3-sheet .m3-res-card,
+.m3-dossier .m3-sheet .m3-stat-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 54px;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.m3-dossier .m3-sheet button:is(.m3-res-card, .m3-stat-cell, .m3-skill-row) {
+  border-color: var(--rule-strong);
+}
+
+.m3-res-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.m3-res-val {
+  font-family: var(--typed);
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: lining-nums;
+}
+
+.m3-res-val small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+.m3-derived-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  text-align: center;
+}
+
+.m3-derived-item small,
+.m3-stat-tiers {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.m3-derived-item b,
+.m3-stat-tiers {
+  font-family: var(--typed);
+}
+
+.m3-derived-item b {
+  font-size: 14px;
+}
+
+.m3-injury-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.m3-stat-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.m3-stat-head strong {
+  font-family: var(--typed);
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.m3-stat-note {
+  font-size: 11px;
+  color: var(--brass-ink);
+  line-height: 1.3;
+}
+
+/* Skills Search & List */
+.m3-dossier .m3-sheet label.m3-search {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  background: var(--paper-light);
+  border: 1px solid var(--rule-strong);
+  color: var(--ink-soft);
+}
+
+.m3-dossier .m3-sheet label.m3-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 16px;
+  box-shadow: none;
+}
+
+.m3-skill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.m3-dossier .m3-sheet .m3-skill-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.m3-skill-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.m3-skill-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.m3-skill-spec {
+  font-weight: 400;
+  color: var(--ink-soft);
+  min-width: 0;
+}
+
+.m3-skill-values {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-family: var(--typed);
+  font-variant-numeric: lining-nums;
+}
+
+.m3-skill-values b {
+  font-size: 15px;
+}
+
+.m3-skill-values small {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+/* Background */
+.m3-bg-row {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.m3-bg-row header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.m3-bg-row p {
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+/* Interactive Hover / Active States */
+.m3-dossier .m3-roster button.m3-roster-item:hover:not(:disabled),
+.m3-dossier .m3-sheet button:is(.m3-res-card, .m3-stat-cell, .m3-skill-row):hover:not(:disabled) {
+  border-color: var(--blood);
+  background: var(--control-hover, var(--paper));
+  color: var(--ink);
+}
+
+.m3-dossier .m3-sheet button.m3-tab:hover:not(:disabled):not([aria-selected="true"]) {
+  border-color: var(--rule-strong);
+  background: var(--control-hover, var(--paper));
+  color: var(--ink);
+}
+
+.m3-dossier .m3-sheet button.m3-action-btn:hover:not(:disabled) {
+  border-color: var(--blood);
+  background: var(--control-hover, var(--paper));
+  color: var(--blood-ink);
+}
+
+.m3-dossier :is(.m3-sheet, .m3-roster) button:active:not(:disabled) {
+  opacity: 0.85;
+}

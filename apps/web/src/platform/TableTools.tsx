@@ -24,7 +24,9 @@ export function TableTools({
   table,
   request,
   chat,
+  drawerTarget,
 }: {
+  drawerTarget?: HTMLElement | null;
   table?: TacticalTable;
   request?: MapRequest;
   /** The room's chat, for the box on the map. */
@@ -59,6 +61,7 @@ export function TableTools({
       {(board || tactics) && (
         <BoardDrawer
           key={`${tableId}:${me}:${host}:${member}`}
+          drawerTarget={drawerTarget}
           {...{ tableId, host, member, ended, me, names, table, board, tactics, request, chat }}
         />
       )}

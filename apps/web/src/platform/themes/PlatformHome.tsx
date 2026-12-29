@@ -120,6 +120,9 @@ export default function PlatformHome() {
                   <Link className="os-enter" to={user ? "/workspace" : "/login"}>
                     {user ? "进入模块大厅" : "登录平台"}
                   </Link>
+                  <Link className="mobile-entry" to="/mobile">
+                    手机版
+                  </Link>
                   {!user && (
                     <Link to="/register">
                       注册账号 <ArrowUpRight size={18} />

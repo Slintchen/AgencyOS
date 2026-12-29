@@ -139,7 +139,7 @@
    tabs and its input in one line. `--seen-top` and `--seen-height` are what MapChat knows of the
    part still in sight. */
 @media (pointer: coarse) and (min-width: 480px) and (max-height: 500px) {
-  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) {
+  :is(#tw-type, .tw) .tw-chat[data-form-focus]:focus-within {
     position: fixed;
     z-index: 4;
     inset: var(--seen-top, 0px) 0 auto;
@@ -150,29 +150,29 @@
     border-width: 0 0 1px;
     background: rgb(12 16 22 / 94%);
   }
-  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) .tw-chat-edge {
+  :is(#tw-type, .tw) .tw-chat[data-form-focus]:focus-within .tw-chat-edge {
     display: none;
   }
-  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) .tw-chat-log {
+  :is(#tw-type, .tw) .tw-chat[data-form-focus]:focus-within .tw-chat-log {
     grid-area: 1 / 1 / auto / -1;
   }
-  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) .tw-chat-failed {
+  :is(#tw-type, .tw) .tw-chat[data-form-focus]:focus-within .tw-chat-failed {
     grid-area: 2 / 1 / auto / -1;
   }
-  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) .tw-chat-row {
+  :is(#tw-type, .tw) .tw-chat[data-form-focus]:focus-within .tw-chat-row {
     display: contents;
   }
-  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) .tw-chat-row > :first-child {
+  :is(#tw-type, .tw) .tw-chat[data-form-focus]:focus-within .tw-chat-row > :first-child {
     grid-area: 3 / 1;
     flex-wrap: nowrap;
     max-width: 45vw;
     overflow: auto hidden;
     border-top: 1px solid var(--chat-line);
   }
-  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) form {
+  :is(#tw-type, .tw) .tw-chat[data-form-focus]:focus-within form {
     grid-area: 3 / 2;
   }
-  :is(#tw-type, .tw) .tw-chat:has(form:focus-within) .tw-chat-close {
+  :is(#tw-type, .tw) .tw-chat[data-form-focus]:focus-within .tw-chat-close {
     grid-area: 3 / 3;
     border: solid var(--chat-line);
     border-width: 1px 0 0 1px;

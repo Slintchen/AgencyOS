@@ -10,7 +10,8 @@ function pageReader(base: string, query: Record<string, string>, signal: AbortSi
     signal.throwIfAborted();
     const params = new URLSearchParams(query);
     if (before) params.set("before", before);
-    const result = await api<MessagePage>(base + (params.size ? `?${params}` : ""), { signal });
+    const search = params.toString();
+    const result = await api<MessagePage>(base + (search ? `?${search}` : ""), { signal });
     signal.throwIfAborted();
     return result;
   };

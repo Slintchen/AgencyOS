@@ -46,6 +46,18 @@ body {
   color: #0f172a;
 }
 
+@media (min-width: 901px) and (pointer: fine) {
+  a.mobile-entry {
+    display: none !important;
+  }
+}
+.os-form-panel a.mobile-entry {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  color: inherit;
+}
+
 .loading {
   display: flex;
   flex-direction: column;

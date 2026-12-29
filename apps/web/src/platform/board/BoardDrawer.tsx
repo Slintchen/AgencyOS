@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Pin, Layers, Map as MapIcon } from "lucide-react";
 import { tacticalPresentation } from "../tactical-map/presentation";
 import { useFullMap } from "../tactical-map/screen";
@@ -25,7 +26,10 @@ export default function BoardDrawer({
   ended,
   names,
   chat,
+  drawerTarget,
 }: {
+  /** A rules room may place the same triggers in its mobile toolbar. */
+  drawerTarget?: HTMLElement | null;
   board?: boolean;
   tactics?: boolean;
   table?: TacticalTable;
@@ -65,14 +69,30 @@ export default function BoardDrawer({
     setOpen(true);
     setOpened(true);
   };
-  return (
+  const triggers = (
     <>
       {tactics && !open && map === "closed" && (
-        <button className="cb-drawer-tab cb-map-tab" onClick={pull} title={`拉出${name}`}>
+        <button
+          type="button"
+          className="cb-drawer-tab cb-map-tab"
+          onClick={pull}
+          title={`拉出${name}`}
+        >
           <MapSymbol size={15} />
           <span>{name}</span>
         </button>
       )}
+      {board && !open && map !== "drawer" && (
+        <button type="button" className="cb-drawer-tab" onClick={show} title="拉出线索板">
+          <Pin size={15} />
+          <span>线索板</span>
+        </button>
+      )}
+    </>
+  );
+  return (
+    <>
+      {drawerTarget ? createPortal(triggers, drawerTarget) : triggers}
       {tactics && table && loaded && (
         <Suspense fallback={<div className="cb-drawer-loading">正在载入{name}…</div>}>
           <TacticalRoom
@@ -91,12 +111,6 @@ export default function BoardDrawer({
           />
         </Suspense>
       )}
-      {board && !open && map !== "drawer" && (
-        <button type="button" className="cb-drawer-tab" onClick={show} title="拉出线索板">
-          <Pin size={15} />
-          <span>线索板</span>
-        </button>
-      )}
       {board && (
         <aside
           className={`cb-drawer ${open ? "is-open" : ""}`}
@@ -114,11 +128,13 @@ export default function BoardDrawer({
                 ended={ended}
                 names={names}
                 active={open}
+                mobile={!!drawerTarget}
+                openMap={drawerTarget && tactics && map === "closed" ? pull : undefined}
                 onClose={() => setOpen(false)}
               />
             </Suspense>
           )}
-          {tactics && map === "closed" && (
+          {!drawerTarget && tactics && map === "closed" && (
             <button className="cb-drawer-tab cb-map-tab" onClick={pull}>
               <MapSymbol size={15} />
               <span>{name}</span>
