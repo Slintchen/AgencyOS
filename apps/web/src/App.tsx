@@ -9,7 +9,6 @@ import { GrantManager } from "./platform/GrantManager";
 import { PlatformProvider, usePlatform } from "./platform/PlatformProvider";
 
 import { SheetList } from "./platform/sheets/SheetList";
-import { TableList } from "./platform/TableList";
 import { TemplateLibraryPage } from "./platform/troupe/TemplateLibraryPage";
 import { HomeRoute } from "./platform/themes/HomeRoute";
 import { FullLogo, Loading } from "./ui";
@@ -24,6 +23,9 @@ const MyDiceBots = lazy(() => import("./platform/dice-bots/BotManager"));
 const SystemSettings = lazy(() => import("./platform/SystemSettings"));
 const StorePage = lazy(() => import("./platform/shelf/StorePage"));
 const ProfilePage = lazy(() => import("./platform/ProfilePage"));
+const TableList = lazy(() =>
+  import("./platform/TableList").then((m) => ({ default: m.TableList })),
+);
 const TableRoom = lazy(() =>
   import("./platform/TableRoom").then((m) => ({ default: m.TableRoom })),
 );
@@ -234,7 +236,14 @@ function AppRoutes() {
                 </Lazy>
               }
             />
-            <Route path="modules/:moduleId/tables" element={<TableList />} />
+            <Route
+              path="modules/:moduleId/tables"
+              element={
+                <Lazy label="正在读取团桌列表…">
+                  <TableList />
+                </Lazy>
+              }
+            />
             <Route
               path="modules/:moduleId/bookshelf"
               element={
