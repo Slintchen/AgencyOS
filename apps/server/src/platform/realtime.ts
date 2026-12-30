@@ -103,6 +103,7 @@ export function createTableChannel(
     audience: ChannelAudience,
     event: string,
     payload: unknown,
+    musicHostTerm: number,
   ) {
     const room = tableRoom(tableId);
     const sockets = await io.in(room).fetchSockets();
@@ -126,7 +127,8 @@ export function createTableChannel(
     )
       return;
     if (event === "table:music") {
-      // A queued playing summary must not start audio after settlement. A stop is still useful.
+      // A play queued before a handover (including A → B → A) or settlement is obsolete.
+      // Compare the private term with the live projection, never add it to the wire payload.
       const music = payload as { module?: unknown; tableId?: unknown; playing?: unknown } | null;
       if (
         audience !== "seats" ||
@@ -134,7 +136,8 @@ export function createTableChannel(
         music.tableId !== tableId ||
         typeof music.playing !== "boolean" ||
         seats.table.status === "recruiting" ||
-        (music.playing && seats.table.status !== "active")
+        (music.playing &&
+          (seats.table.status !== "active" || musicHostTerm !== (seats.table.musicHostTerm ?? 0)))
       )
         return;
     }
@@ -155,9 +158,10 @@ export function createTableChannel(
     event: string,
     payload: unknown,
     onFailure: "log" | "throw" = "log",
+    musicHostTerm = 0,
   ) {
     const dispatch = (queues.get(tableId) ?? Promise.resolve()).then(() =>
-      deliver(module, tableId, audience, event, payload),
+      deliver(module, tableId, audience, event, payload, musicHostTerm),
     );
     // Even an event whose caller retries must not block later events on this table.
     const tail = dispatch.catch((err) => {

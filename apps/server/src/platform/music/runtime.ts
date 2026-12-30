@@ -27,7 +27,7 @@ type Options = {
   running(id: string): object | undefined;
   available(id: string): "on" | "down" | "off";
   candidate?: MusicCandidate;
-  push(summary: ReturnType<typeof musicSummary>): Promise<void>;
+  push(summary: ReturnType<typeof musicSummary>, hostTerm: number): Promise<void>;
   failed(): void;
 };
 type Entry = { store: MusicStore; controls: MusicControls };
@@ -83,7 +83,9 @@ export function createTableMusic(db: Db, options: Options) {
       },
       changed(state) {
         if (!enabled(id)) return;
-        void options.push(musicSummary(state, revisionOf(state))).catch(failed);
+        void options
+          .push(musicSummary(state, revisionOf(state)), state.hostTerm ?? 0)
+          .catch(failed);
       },
       async queuedSource(tableId, user, trackId) {
         const entry = requireModule(id);

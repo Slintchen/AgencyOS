@@ -982,9 +982,17 @@ async function assembleApp({ tableMusicCandidate, ...options }: AppOptions, open
     running,
     candidate,
     available: component("music"),
-    async push(summary) {
+    async push(summary, hostTerm) {
       pushed("table:music", summary);
-      await tableChannel.emit(summary.module, summary.tableId, "seats", "table:music", summary);
+      await tableChannel.emit(
+        summary.module,
+        summary.tableId,
+        "seats",
+        "table:music",
+        summary,
+        "log",
+        hostTerm,
+      );
     },
     failed: () =>
       app.log.warn("Table music reconciliation or notification failed; a later read will recheck"),
