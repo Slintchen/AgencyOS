@@ -267,6 +267,10 @@ Archives and Playwall must come from authorized APIs. Render Markdown with raw H
 
 Use the new table endpoints only if `/protocol` advertises `tables.music-v1` and `/modules` reports a running module with `tables.features.music === true`. The repository snapshot alone does not enable them. Paths below omit `/api/v1`; `M` means `/tables/{id}/music` (the investigation ID for CoC7).
 
+The [CoC7 Web panel](coc7-play.md#table-music) selects one path per seat. If the server advertises the candidate but the module flag is absent or false, hide the panel. Never switch to legacy on errors or denied access. Old and new clients share one queue; old clients still refresh the full list. On a seat or session change, unsubscribe and release the player before switching.
+
+Without a connected, joined push channel, Web checks the summary over HTTP at roughly 5, 10, 20 and then 30 second intervals with jitter, not the full queue. Stop polling offline and recheck on return. Do not automatically retry denied playback.
+
 1. With `tables.push-v1` use the existing connection, listen for `table:music`, join the table and read `GET M` once. Repeat on reconnect. Only current hosts and members receive the summary, not spectators. Apply newer summaries even across gaps. Ignore duplicates, late reads and the old `coc7:changed` music hint on this path. `GET M?since={version}` returns the summary or `{data:{unchanged:true,version}}` after access and consent checks.
 2. Active hosts load `GET M/queue` on expansion, then only when `queueVersion` changes. `PATCH M` takes the music `version`, a UUID `operationId` and `add`, `remove`, `select`, `play`, `pause` or `loop` with action-specific fields. The receipt contains only `version`. If the event lags, read the summary once. Retry an uncertain write with the same body and ID. Refresh on `409` rather than replaying against a new version.
 3. Only an opted-in listener requests `GET M/tracks/{trackId}/source` for the current playing track. Check table, track and `sourceRevision` again before using the result. Never persist or forward the private HTTPS URL. Stop on lost access, pause or closure. Respect `Retry-After` on `429`. No proxy or shared membership fallback is available.
@@ -274,7 +278,7 @@ Use the new table endpoints only if `/protocol` advertises `tables.music-v1` and
 
 ### Legacy CoC7 music
 
-Without the candidate capability, use `coc7.music` if available. GET/PATCH `/coc7/scenarios/:id/music` retains the shared queue. Only the Keeper controls playback. During an active investigation, even a paused or non-current entry can be queried; after sealing, source requests return `409 COC_MUSIC_CLOSED`. Respect browser gestures and local volume. Discard stale sources when `sourceRevision` changes.
+Without the candidate capability, use the legacy panel only if both the server and running CoC7 module advertise `coc7.music`. GET/PATCH `/coc7/scenarios/:id/music` retains the shared queue. Only the Keeper controls playback. During an active investigation, even a paused or non-current entry can be queried; after sealing, source requests return `409 COC_MUSIC_CLOSED`. Respect browser gestures and local volume. Discard stale sources when `sourceRevision` changes.
 
 The legacy `/coc7/music/account` requires hosting eligibility. GET reads status, PUT validates the caller's own login, and DELETE removes it. Clear masked input immediately. Never put credentials in browser storage, URLs, logs, exports or other listeners' requests. On a candidate server both source paths require independent permission for the listener; a Keeper login does not grant table-wide access. See [legacy account configuration](music-cookie.md).
 

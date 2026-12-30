@@ -248,7 +248,9 @@ Certbot adds the HTTPS server block and sets up certificate renewal. `X-Forwarde
 
 **8. Check it from the internet.** Over HTTPS: register a player, sign in as the GM, create, join and start a mission, then exchange chat and dice between two browsers (this also checks WebSocket). Upload an image, open a CoC room, and confirm that private CoC conversations are not visible to other participants.
 
-**9. Optional: music.** Install the music service into the ignored `.runtime/` folder:
+**9. Optional: legacy CoC7 music.** This helper does not enable [candidate table music](client-development.md#table-music). The candidate requires an isolated test instance with `NODE_ENV=test` and explicit `tableMusicCandidate` injection. Neither the helper nor a personal login grants group playback rights.
+
+Install the music service into the ignored `.runtime/` folder:
 
 ```bash
 cd /srv/agencyos
@@ -258,6 +260,10 @@ sudo -u agencyos npm install --prefix .runtime/coc7-music --ignore-scripts --no-
 Add a third unit, `agencyos-music.service`, built like the Web unit. Use `WorkingDirectory=/srv/agencyos/.runtime/coc7-music`, `Environment=HOST=127.0.0.1`, `Environment=PORT=3004`, and `ExecStart=/usr/bin/node node_modules/@neteasecloudmusicapienhanced/api/app.js`, and leave out `EnvironmentFile`. Then add `COC7_NETEASE_API_URL=http://127.0.0.1:3004` to the configuration file. To let Keepers sign in with their own Cookie, also add `COC7_MUSIC_COOKIE_KEY`, generated with `openssl rand -base64 32`. Restart the API afterwards. Back up the key separately from the database: if you lose or change it, saved Keeper sign-ins can no longer be read. See [music setup](coc7-music.md) and [music Cookie](music-cookie.md).
 
 **10. Back up, update and roll back.** Make a backup before every update:
+
+> **Exception for candidate music data:** do not mix incompatible server writers or restore the entire database to undo music changes. Roll back the panel first, retaining the compatible server. Before a server downgrade, freeze music writes, back up current state and verify queue versions, receipts and revocations. If the target cannot enforce revocations, keep binding and source access disabled or use a compatible build.
+>
+> Do not point an ordinary instance at a candidate database, even for inspection. Startup can invalidate music consent across tables. A legacy read or later candidate restart can then stop playback and unlink accounts. Removing the legacy helper alone does not disable source access. In isolation, retain the candidate and omit its source to deny new source requests on both routes.
 
 ```bash
 sudo install -d -m 0750 -o agencyos -g agencyos /var/backups/agencyos

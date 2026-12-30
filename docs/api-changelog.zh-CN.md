@@ -4,7 +4,7 @@
 
 ## 1.58.0 — 2026-12-28 — 桌音乐候选协议
 
-- SDK `0.3.14` 支持显式声明 `tables.features.music`。仅主动启用的测试实例提供 `tables.music-v1`：[8 项 HTTP 操作与仅在席成员可收的摘要事件](client-development.zh-CN.md#table-music)。未切换 Web，未接入生产音源。
+- SDK `0.3.14` 支持显式声明 `tables.features.music`。仅主动启用的测试实例提供 `tables.music-v1`：[8 项 HTTP 操作与仅在席成员可收的摘要事件](client-development.zh-CN.md#table-music)。CoC7 Web 仅为这些实例上符合条件的席位显示候选面板，未接入生产音源。
 - CoC7 `1.24.0` 与候选接口共用原有歌单和操作回执。调查封存后，旧入口也拒绝取源。见[兼容说明](api-compatibility.zh-CN.md#1580)。
 
 ## 1.56.0 — 2026-12-26 — CoC7 规则建议与结团复盘

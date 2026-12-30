@@ -267,6 +267,10 @@ CoC7（能力 `tables.push-v1` 与 `coc7.push-v1`）：`socket.emit('table:join'
 
 仅当 `/protocol` 声明 `tables.music-v1` 且 `/modules` 中模块运行正常、`tables.features.music === true` 时才调用新桌接口。仓库快照不等于实例已启用。下文省略 `/api/v1`，用 `M` 表示 `/tables/{id}/music`（CoC7 使用调查 ID）。
 
+[CoC7 Web 面板](coc7-play.zh-CN.md#table-music)在同一席位只用一条路径。已公告候选能力但模块开关缺失或关闭时隐藏入口；请求失败或无权时也不改走旧接口。新旧客户端共用一份歌单，旧端仍整单刷新。切换席位或登录会话前先退订并释放播放器。
+
+推送未连接或未成功入桌时，Web 仅用 HTTP 核对摘要，间隔约 5、10、20 秒，之后约 30 秒，均错峰执行。离线停止轮询，回网重新核对。播放许可被拒时不自动重试。
+
 1. 有 `tables.push-v1` 时，复用已有连接，先监听 `table:music`，入桌后读一次 `GET M`，重连时重复。只有投递时仍在席的主持人和玩家收到摘要，旁观者不收。较新摘要可跨版本直接应用；忽略重复、迟到的旧响应和旧 `coc7:changed` 音乐提示。`GET M?since={version}` 复核席位与授权后返回摘要或 `{data:{unchanged:true,version}}`。
 2. 进行中的主持人首次展开歌单才读 `GET M/queue`，之后仅在 `queueVersion` 改变时刷新。`PATCH M` 传音乐 `version`、UUID `operationId` 以及 `add/remove/select/play/pause/loop` 对应字段。回执只有 `version`，事件迟到时补读一次摘要。写入结果不明时用原请求和原编号重试，收到 `409` 先刷新，不换版本盲重放。
 3. 仅主动加入的听众为当前播放项请求 `GET M/tracks/{trackId}/source`，使用前再核对桌、曲目和 `sourceRevision`。不得持久化或转发私有 HTTPS 地址；失权、暂停或结团时停播。`429` 按 `Retry-After` 退避。不提供音频代理或共享会员回退。
@@ -274,7 +278,7 @@ CoC7（能力 `tables.push-v1` 与 `coc7.push-v1`）：`socket.emit('table:join'
 
 ### CoC7 旧版音乐
 
-没有候选能力时，可按 `coc7.music` 使用旧版 GET／PATCH `/coc7/scenarios/:id/music`。保留共享队列，只有 KP 控制播放。进行中仍可查询暂停或非当前的队列项；封存后取源返回 `409 COC_MUSIC_CLOSED`。尊重浏览器手势与本机音量，`sourceRevision` 变化时丢弃旧音源。
+没有候选能力时，只有服务器和运行中的 CoC7 模块均声明 `coc7.music` 才使用旧面板。旧版 GET／PATCH `/coc7/scenarios/:id/music` 保留共享队列，只有 KP 控制播放。进行中仍可查询暂停或非当前的队列项；封存后取源返回 `409 COC_MUSIC_CLOSED`。尊重浏览器手势与本机音量，`sourceRevision` 变化时丢弃旧音源。
 
 旧版 `/coc7/music/account` 要求具备开桌资格。GET 读取状态，PUT 验证本人登录，DELETE 删除。使用遮罩输入并在提交后清空；凭据不写入浏览器存储、URL、日志、导出或其他听众的请求。候选实例的新旧取源路径均需听众独立许可，KP 的个人登录不授予整桌播放权。见[旧版账号配置](music-cookie.zh-CN.md)。
 

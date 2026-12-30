@@ -4,7 +4,7 @@
 
 ## 1.58.0 — 2026-12-28 — Table music candidate
 
-- SDK `0.3.14` accepts explicit `tables.features.music`. Only opted-in test instances expose `tables.music-v1`: eight [HTTP operations and a seat-only summary event](client-development.md#table-music). No Web switch or production source is included.
+- SDK `0.3.14` accepts explicit `tables.features.music`. Only opted-in test instances expose `tables.music-v1`: eight [HTTP operations and a seat-only summary event](client-development.md#table-music). CoC7 Web uses the candidate panel only for eligible seats on those instances. No production source is included.
 - CoC7 `1.24.0` shares its existing queue and operation receipts with the candidate. Sealed investigations now refuse source requests even on the old endpoint. See [compatibility](api-compatibility.md#1580).
 
 ## 1.56.0 — 2026-12-26 — CoC7 rule suggestions and recaps
