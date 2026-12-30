@@ -107,6 +107,7 @@ function Editor({
   const title = useRef<HTMLHeadingElement>(null);
   const pending = useRef<{ id: string; next: string; timer: number } | null>(null);
   const [ready, setReady] = useState(false);
+  const [stage, setStage] = useState("正在加载角色卡程序…");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [review, setReview] = useState<Card>();
@@ -139,6 +140,18 @@ function Editor({
   useLayoutEffect(() => {
     function receive(event: MessageEvent) {
       const job = pending.current;
+      if (
+        !ready &&
+        !job &&
+        event.origin === location.origin &&
+        event.source &&
+        event.source === frame.current?.contentWindow &&
+        event.data?.type === "agencyos:card-stage-v1"
+      ) {
+        if (event.data.stage === "initialize") setStage("正在初始化编辑器和本机角色簿…");
+        if (event.data.stage === "failed") setError("角色卡程序加载失败，请检查网络后重试。");
+        return;
+      }
       const result = cardReply(
         event,
         location.origin,
@@ -161,6 +174,7 @@ function Editor({
             setError("无法确认本机原稿，请返回纸面卡或重试。");
           }, 16000);
           pending.current = { id: request, next: "open", timer };
+          setStage("正在核对桌卡与本机原稿…");
           frame.current?.contentWindow?.postMessage(
             {
               type: "agencyos:read-v1",
@@ -338,8 +352,10 @@ function Editor({
           ) : (
             `本机角色簿 · 每版独立保存。新建或切换人物请点「角色簿」。平台已有 ${count}/${kind?.limit} 张同版桌卡。`
           )
+        ) : error ? (
+          "角色簿尚未就绪。"
         ) : (
-          "正在打开角色簿和规则资料…"
+          stage
         )}
       </p>
       {stale && (

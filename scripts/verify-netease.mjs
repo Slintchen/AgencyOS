@@ -5,8 +5,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { isAbsolute, resolve } from "node:path";
-import { readFile } from "node:fs/promises";
-import { hashPassword } from "../apps/server/src/platform/accounts.ts";
+import { install } from "./dnd-fixture.mjs";
 import { preview } from "vite";
 import { buildApp } from "../apps/server/src/app.ts";
 import { coc7Module } from "../apps/server/src/coc7/module.ts";
@@ -144,59 +143,6 @@ async function prepare(app) {
   return { tableId, users: seats.map(({ login }) => login), module: moduleId };
 }
 
-async function install({ app, db }, file, previous) {
-  const email = `${randomUUID()}@example.test`;
-  const password = randomUUID();
-  await db.collection("users").insertOne({
-    _id: randomUUID(),
-    role: "gm",
-    displayName: "验收管理员",
-    email,
-    passwordHash: await hashPassword(password),
-    createdAt: new Date(),
-  });
-  const login = await app.inject({
-    method: "POST",
-    url: "/api/v1/auth/login",
-    payload: { email, password },
-  });
-  assert.equal(login.statusCode, 200);
-  const authorization = `Bearer ${login.json().data.token}`;
-  const boundary = randomUUID();
-  const url = "/api/v1/admin/modules";
-  const stage = await app.inject({
-    method: "POST",
-    url,
-    headers: { authorization, "content-type": `multipart/form-data; boundary=${boundary}` },
-    payload: Buffer.concat([
-      Buffer.from(
-        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="dnd5e.zip"\r\nContent-Type: application/zip\r\n\r\n`,
-      ),
-      await readFile(file),
-      Buffer.from(`\r\n--${boundary}--\r\n`),
-    ]),
-  });
-  assert.equal(stage.statusCode, 202, stage.json().error?.code);
-  const { id, version, previewId, sha256, upgradeFrom } = stage.json().data;
-  assert.equal(id, moduleId);
-  assert.equal(upgradeFrom, previous);
-  const result = await app.inject({
-    method: "POST",
-    url: `${url}/confirm`,
-    headers: { authorization },
-    payload: {
-      currentPassword: password,
-      previewId,
-      sha256,
-      trustServerCode: true,
-      trustWeb: true,
-      upgradeFrom,
-    },
-  });
-  assert.equal(result.statusCode, 202, result.json().error?.code);
-  console.log({ id, version, upgradeFrom, sha256 });
-  return version;
-}
 const host = "127.0.0.1";
 const port = 5372;
 const web = `http://${host}:${port}`;

@@ -1,5 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { extname } from "node:path";
+import { createHash } from "node:crypto";
+import { encodeStatic, selectEncoding } from "./sdk-encoding.js";
 
 const types = new Map([
   [".html", "text/html; charset=utf-8"],
@@ -25,7 +27,7 @@ export const webRoute = "/api/module-web/:id/*";
 // verified archive are readable; never interpret a request as a server filesystem path.
 export function registerSdkWeb(
   app: FastifyInstance,
-  files: (id: string) => Map<string, Buffer> | undefined,
+  lookup: (id: string) => { sha256: string; files: Map<string, Buffer> } | undefined,
 ) {
   app.get<{ Params: { id: string; "*": string } }>(
     webRoute,
@@ -33,11 +35,23 @@ export function registerSdkWeb(
       config: { rateLimit: false }, // static fan-out still goes through the global address limit
     },
     async (req, reply) => {
-      const name = req.params["*"] || "index.html";
+      const pack = lookup(req.params.id);
+      reply.header("X-Content-Type-Options", "nosniff").header("Cache-Control", "no-store");
+      if (!pack) return reply.code(404).send();
+      const path = req.params["*"];
+      // Archive names cannot contain dot-prefixed segments. Relative imports in
+      // embedded pages stay pinned, including workers and later dynamic imports.
+      const prefix = `.v/${pack.sha256}/`;
+      const pinned = path.startsWith(prefix);
+      const name = (pinned ? path.slice(prefix.length) : path) || "index.html";
       const type = webType(name);
-      const file = files(req.params.id)?.get(name);
-      reply.header("X-Content-Type-Options", "nosniff").header("Cache-Control", "no-cache");
+      const file = pack.files.get(name);
       if (!file || !type) return reply.code(404).send();
+      if (!path && req.headers["sec-fetch-dest"] === "iframe" && !req.url.includes("?")) {
+        return reply
+          .header("Vary", "Sec-Fetch-Dest")
+          .redirect(`/api/module-web/${encodeURIComponent(req.params.id)}/${prefix}`);
+      }
       reply
         .header("Referrer-Policy", "no-referrer")
         .header(
@@ -46,7 +60,29 @@ export function registerSdkWeb(
             ? "sandbox; default-src 'none'; style-src 'unsafe-inline'"
             : "base-uri 'none'; object-src 'none'; frame-ancestors 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:",
         );
-      return reply.type(type).send(file);
+      reply.header("Vary", !path ? "Accept-Encoding, Sec-Fetch-Dest" : "Accept-Encoding");
+      const encoding = selectEncoding(req.headers["accept-encoding"], type, file.length);
+      if (!encoding) return reply.code(406).send();
+      // The weak validator identifies the source across equivalent representations.
+      const tag = `"${pack.sha256}-${createHash("sha256").update(name).digest("hex")}"`;
+      reply
+        .header(
+          "Cache-Control",
+          pinned && !type.startsWith("text/html")
+            ? "public, max-age=31536000, immutable"
+            : "no-cache",
+        )
+        .header("ETag", `W/${tag}`);
+      if (
+        req.headers["if-none-match"]?.split(",").some((raw) => {
+          const value = raw.trim();
+          return value === "*" || value === tag || value === `W/${tag}`;
+        })
+      )
+        return reply.code(304).send();
+      const body = await encodeStatic(file, encoding);
+      if (encoding !== "identity") reply.header("Content-Encoding", encoding);
+      return reply.type(type).send(body);
     },
   );
 }

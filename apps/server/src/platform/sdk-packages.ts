@@ -153,7 +153,7 @@ export function sdkRuntime(db: Db) {
   const owned = new Set<string>();
   const collection = packagesOf(db);
   const loaded = new Map<string, { manifest: AnyModule; sha256: string }>();
-  const web = new Map<string, Map<string, Buffer>>();
+  const web = new Map<string, { sha256: string; files: Map<string, Buffer> }>();
   async function materialize(pack: SdkArchive) {
     await mkdir(root, { recursive: true, mode: 0o700 });
     const dir = await mkdtemp(join(root, "run-"));
@@ -233,7 +233,7 @@ export function sdkRuntime(db: Db) {
         const files = new Map<string, Buffer>();
         for (const [name, data] of pack.files)
           if (name.startsWith("web/")) files.set(name.slice(4), data);
-        web.set(doc._id, files);
+        web.set(doc._id, { sha256: sdk.sha256, files });
       }
       return { index, manifest: m };
     } catch {
