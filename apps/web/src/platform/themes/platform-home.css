@@ -9,6 +9,8 @@
   padding: 0 var(--os-edge);
   font:
     16px/1.65 "HarmonyOS Sans SC",
+    system-ui,
+    "Microsoft YaHei",
     sans-serif;
   isolation: isolate;
 }
@@ -179,6 +181,8 @@
 .os-actions {
   min-height: 58px;
   font-weight: 600;
+  flex-wrap: wrap;
+  white-space: nowrap;
   gap: clamp(18px, 2.5vw, 48px);
 }
 .os-home .os-enter {
@@ -455,7 +459,14 @@
   }
   .os-actions {
     min-height: 48px;
-    gap: 28px;
+    gap: 8px clamp(12px, 4vw, 28px);
+  }
+  .os-actions > a {
+    min-height: 44px;
+  }
+  .os-home .os-enter {
+    gap: 8px;
+    padding-inline: 14px 34px;
   }
   .os-stack {
     width: 100%;
@@ -535,6 +546,9 @@
   }
 }
 @media (max-width: 360px) {
+  .os-actions > a svg {
+    display: none;
+  }
   .os-brand span {
     font-size: 19px;
   }

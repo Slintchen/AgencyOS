@@ -6,25 +6,25 @@
  */
 @font-face {
   font-family: "Poppins";
-  src: url("/fonts/poppins/poppins_medium.ttf") format("truetype");
+  src: url("/fonts/poppins/poppins-latin-500-normal.woff2") format("woff2");
   font-weight: 500;
   font-display: swap;
 }
 @font-face {
   font-family: "Poppins";
-  src: url("/fonts/poppins/poppins_semibold.ttf") format("truetype");
+  src: url("/fonts/poppins/poppins-latin-600-normal.woff2") format("woff2");
   font-weight: 600;
   font-display: swap;
 }
 @font-face {
   font-family: "Poppins";
-  src: url("/fonts/poppins/poppins_bold.ttf") format("truetype");
+  src: url("/fonts/poppins/poppins-latin-700-normal.woff2") format("woff2");
   font-weight: 700;
   font-display: swap;
 }
 @font-face {
   font-family: "Poppins";
-  src: url("/fonts/poppins/poppins_black.ttf") format("truetype");
+  src: url("/fonts/poppins/poppins-latin-900-normal.woff2") format("woff2");
   font-weight: 800 900;
   font-display: swap;
 }

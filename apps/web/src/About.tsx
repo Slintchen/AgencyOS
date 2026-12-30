@@ -39,7 +39,7 @@ const artwork = [
   },
 ] as const;
 const fonts = [
-  ["HarmonyOS Sans SC", "中文正文", "harmonyos-sans/LICENSE.txt"],
+  ["HarmonyOS Sans SC", "设备字体", "harmonyos-sans/LICENSE.txt"],
   ["Noto Sans SC Black", "平台标题", "run-sc/OFL.txt"],
   ["Poppins", "英文与数字", "poppins/OFL.txt"],
   ["Noto Serif SC", "CoC7 中文", "noto-serif-sc/OFL.txt"],
@@ -135,8 +135,8 @@ export function About() {
           <div className="credits-columns">
             <div>
               <p>
-                中文正文使用华为提供的 HarmonyOS Sans SC。标题使用 Noto Sans SC Black
-                的网页子集，英文和数字使用 Poppins。
+                中文正文优先使用设备上的 HarmonyOS Sans SC，未安装时使用系统字体。标题使用 Noto Sans
+                SC Black 的网页子集，英文和数字使用 Poppins 拉丁字母子集。
               </p>
               <p>
                 Special Elite 采用 Apache License 2.0。Noto Sans SC、Poppins、Noto Serif SC 和 IM
