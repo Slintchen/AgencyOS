@@ -1,6 +1,8 @@
 import { registerDiceBridge } from "./platform/dice-bridge.js";
 import { registerCharacterPacks } from "./platform/character-packs.js";
 import { hostingPolicies, registerAdmin } from "./platform/admin.js";
+import { createRegistration } from "./platform/registration.js";
+import { registrationCodeRequest } from "./platform/registration-contract.js";
 import { sdkRuntime } from "./platform/sdk-packages.js";
 import { registerSdkWeb, webRoute } from "./platform/sdk-web.js";
 import { packageModule, packagesOf } from "./platform/module-packages.js";
@@ -626,20 +628,40 @@ async function assembleApp({ tableMusicCandidate, ...options }: AppOptions, open
   await registerQuotes(app, db);
   registerThemes(app, themes.themes, defaultTheme);
   app.get("/api/v1/openapi.json", async () => openapi);
+  const registration = await createRegistration(db, options.mailDelivery);
+  app.get("/api/v1/auth/registration-policy", async (_req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    return { data: await registration.policy() };
+  });
+  app.post(
+    "/api/v1/auth/register/code",
+    { bodyLimit: 32768, config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
+      const locale = /^en\b/i.test(req.headers["accept-language"] ?? "") ? "en" : "zh-CN";
+      return {
+        data: await registration.send(req.ip, registrationCodeRequest.parse(req.body), locale),
+      };
+    },
+  );
   app.post(
     "/api/v1/auth/register",
-    { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+    { bodyLimit: 32768, config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
     async (req, reply) => {
       const body = registerSchema.parse(req.body);
+      const verified = await registration.authorize(req.ip, body);
       const user: UserDoc = {
         _id: randomUUID(),
         email: body.email,
+        ...(verified ? { emailVerifiedAt: new Date() } : {}),
         displayName: body.displayName,
         role: "player",
         passwordHash: await hashPassword(body.password),
         createdAt: new Date(),
       };
+      await registration.confirm(verified);
       await users.insertOne(user);
+      await registration.registered();
       await signedIn(user);
       if (readBrowserSession(req)) setBrowserSession(reply);
       return reply
@@ -1334,6 +1356,7 @@ async function assembleApp({ tableMusicCandidate, ...options }: AppOptions, open
   await sdk.finish(registry, ready);
   let installing = false;
   registerAdmin(app, db, {
+    registration,
     registry: () => registry,
     ready,
     hasTables: (id) => !!tables.module(id),

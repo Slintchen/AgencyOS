@@ -1,0 +1,68 @@
+.os-form-panel .registration-code,
+.os-form-panel .registration-retry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 10px;
+  margin-bottom: 18px;
+}
+.os-form-panel .registration-code label {
+  grid-column: 1 / -1;
+  color: inherit;
+  font:
+    600 15px/1.6 "HarmonyOS Sans SC",
+    sans-serif;
+  margin: 0;
+}
+.os-form-panel .registration-code input {
+  grid-area: 2 / 1;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  border: 1.5px solid var(--os-ink);
+  background: transparent;
+  padding: 13px 14px;
+  border-radius: 0;
+  font:
+    400 16px/1.4 "HarmonyOS Sans SC",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  scroll-margin: 18px;
+}
+.os-form-panel .registration-code .button.registration-send {
+  grid-area: 2 / 2;
+  min-height: 44px;
+  font-variant-numeric: tabular-nums;
+}
+.os-form-panel .registration-hint {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  padding: 0;
+  line-height: 1.55;
+}
+.os-form-panel .registration-retry .os-auth-error {
+  align-self: center;
+  margin: 0;
+}
+.mob-app .os-form-panel .registration-code {
+  margin-bottom: 12px;
+}
+.mob-app .os-form-panel .registration-code label {
+  font:
+    600 14px/1.5 system-ui,
+    sans-serif;
+}
+.mob-app .os-form-panel .registration-code input {
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-family: system-ui, sans-serif;
+}
+@media (max-width: 340px) {
+  .os-form-panel .registration-code .button.registration-send {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .os-form-panel .registration-code input {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+}

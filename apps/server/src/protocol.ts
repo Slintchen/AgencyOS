@@ -8,6 +8,7 @@ const platformCapabilities = (modules: readonly AnyModule[], musicCandidate: boo
   "public-client-parity",
   "auth.browser-session-v1",
   "auth.profile-v1",
+  "auth.registration-email-v1",
   "admin.settings-v1",
   "storage.scenario-shelf-v1",
   "storage.scenario-repository-v1",
@@ -59,7 +60,7 @@ const platformCapabilities = (modules: readonly AnyModule[], musicCandidate: boo
 /** `GET /protocol` for a server running `modules`. */
 export const protocolFor = (modules: readonly AnyModule[], musicCandidate = false) => ({
   apiVersion: "v1",
-  contractVersion: "1.60.0",
+  contractVersion: "1.61.0",
   minimumClientContract: "1.0.0",
   capabilities: [
     ...platformCapabilities(modules, musicCandidate),

@@ -4,6 +4,7 @@ import { branchRoutes } from "./ta/branches.js";
 import { bridgeContract } from "./platform/dice-bridge.js";
 import { shelfRoutes } from "./platform/bookshelf.js";
 import { adminRoutes } from "./platform/admin-contract.js";
+import { registrationPolicyResponse } from "./platform/registration-contract.js";
 import { completeContract, contractFor, dataResponse, movedTo, operationOf } from "./contract.js";
 import { z } from "zod";
 import { sendMailSchema } from "./mail.js";
@@ -1171,9 +1172,27 @@ const entries: RouteContract[] = [
     response: ref("Catalog"),
   },
   {
+    path: "/auth/registration-policy",
+    method: "get",
+    summary: "公开读取注册邮箱验证开关、验证码有效期和重发间隔",
+    public: true,
+    response: registrationPolicyResponse,
+  },
+  {
+    path: "/auth/register/code",
+    method: "post",
+    summary: "请求发送注册邮箱验证码，返回再次请求前的等待秒数",
+    description:
+      "限流返回 429 REGISTRATION_RATE_LIMIT；服务不可用返回 503 REGISTRATION_UNAVAILABLE。humanToken 为预留字段，人机校验失败返回 400 HUMAN_VERIFICATION_FAILED。",
+    public: true,
+    response: obj({ sent: { const: true }, retryAfterSeconds: int }, ["sent", "retryAfterSeconds"]),
+  },
+  {
     path: "/auth/register",
     method: "post",
     summary: "员工入职，仅创建玩家账号和唯一角色卡",
+    description:
+      "邮箱验证开启时须提交六位数字字符串 code。缺少验证码返回 409 EMAIL_VERIFICATION_REQUIRED，验证码无效返回 400 REGISTRATION_CODE_INVALID。humanToken 为预留字段。",
     public: true,
     schema: registerSchema,
     response: ref("Session"),

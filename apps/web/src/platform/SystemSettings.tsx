@@ -46,6 +46,22 @@ type Smtp = {
   enabled: boolean;
   hasPassword: boolean;
 };
+type RegistrationPolicy = {
+  emailVerification: boolean;
+  codeTtlSeconds: number;
+  resendSeconds: number;
+  humanVerification: "off";
+};
+type RegistrationStats = {
+  policy: RegistrationPolicy;
+  sentToday: number;
+  registeredToday: number;
+  limitedToday: number;
+  failedToday: number;
+  dailyLimit: number;
+  lastDelivery: "sent" | "failed" | null;
+  lastDeliveryAt: string | null;
+};
 type SdkPack = { id: string; name: string; version: string; sha256: string };
 type Preview = SdkPack & {
   web?: true;
@@ -458,8 +474,75 @@ function MailSettings({ smtp, onSave }: { smtp: Smtp | null; onSave: (s: Smtp) =
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [enabled, setEnabled] = useState(!!smtp?.enabled);
+  const [stats, setStats] = useState<RegistrationStats | null>();
+  const [statsError, setStatsError] = useState("");
+  const [refreshing, setRefreshing] = useState(true);
+  const [policyError, setPolicyError] = useState("");
+  const [policyNotice, setPolicyNotice] = useState("");
+  const [draft, setDraft] = useState<boolean>();
+  const verified = stats?.policy.emailVerification;
+  const requireSmtp = !!verified || (!!smtp?.enabled && stats === undefined);
+  const canToggle = !!verified || (!!smtp?.enabled && enabled);
+  const policyChanged = canToggle && draft !== undefined && draft !== verified;
+  const canSavePolicy = policyChanged && !busy && !refreshing;
+
+  useEffect(() => {
+    if (!refreshing) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void api<RegistrationStats>("/admin/registration-stats", { signal, cache: "no-store" })
+      .then((next) => {
+        if (signal.aborted) return;
+        if (typeof next?.policy?.emailVerification !== "boolean") {
+          throw new Error("未收到有效的注册策略，请刷新重试。");
+        }
+        setStats(next);
+        setDraft((value) => (value === next.policy.emailVerification ? undefined : value));
+        if (next.policy.emailVerification) setEnabled(true);
+      })
+      .catch((e) => {
+        if (signal.aborted) return;
+        // Old servers have no registration policy. Keep their SMTP controls available.
+        if (e instanceof ApiError && [404, 405].includes(e.status)) setStats(null);
+        else setStatsError(feedback(e));
+      })
+      .finally(() => {
+        if (!signal.aborted) setRefreshing(false);
+      });
+    return () => controller.abort();
+  }, [refreshing]);
+
+  async function savePolicy(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!stats || !canSavePolicy) return;
+    const password = event.currentTarget.querySelector<HTMLInputElement>(
+      '[name="currentPassword"]',
+    );
+    if (!password?.value) return;
+    const currentPassword = password.value;
+    password.value = "";
+    setBusy("policy");
+    setPolicyError("");
+    setPolicyNotice("");
+    try {
+      const policy = await put<RegistrationPolicy>("/admin/registration-policy", {
+        emailVerification: draft,
+        currentPassword,
+      });
+      setStats({ ...stats, policy });
+      setDraft(undefined);
+      setPolicyNotice(policy.emailVerification ? "注册邮箱验证已开启。" : "注册邮箱验证已关闭。");
+    } catch (e) {
+      setPolicyError(feedback(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || (requireSmtp && !enabled)) return;
     const form = event.currentTarget;
     const input = new FormData(form);
     setBusy("save");
@@ -472,7 +555,7 @@ function MailSettings({ smtp, onSave }: { smtp: Smtp | null; onSave: (s: Smtp) =
         secure: input.get("secure") === "tls",
         username: input.get("username"),
         from: input.get("from"),
-        enabled: input.has("enabled"),
+        enabled,
         password: input.get("password") || undefined,
         currentPassword: input.get("currentPassword"),
       });
@@ -480,6 +563,8 @@ function MailSettings({ smtp, onSave }: { smtp: Smtp | null; onSave: (s: Smtp) =
         .querySelectorAll<HTMLInputElement>('input[type="password"]')
         .forEach((i) => (i.value = ""));
       onSave(saved);
+      setEnabled(saved.enabled);
+      if (!saved.enabled) setDraft(undefined);
       setDirty(false);
       setResult("发信设置已保存。可以发送测试邮件确认配置。");
     } catch (e) {
@@ -506,13 +591,16 @@ function MailSettings({ smtp, onSave }: { smtp: Smtp | null; onSave: (s: Smtp) =
       <div className="sys-heading">
         <div>
           <h2>配置发信邮箱</h2>
-          <p>使用邮箱服务商提供的 SMTP 地址和授权码。建议先保存、测试，再开启自动发信。</p>
+          <p>
+            使用邮箱服务商提供的 SMTP 地址和授权码。建议先保存并测试，确认收到邮件后再开启自动发信。
+          </p>
         </div>
         <span className={`sys-tag ${smtp?.enabled ? "active" : ""}`}>
           {smtp?.enabled ? "发信已开启" : "发信未开启"}
         </span>
       </div>
       <form
+        aria-label="配置发信邮箱"
         className="sys-form"
         onSubmit={submit}
         onChange={() => {
@@ -588,9 +676,19 @@ function MailSettings({ smtp, onSave }: { smtp: Smtp | null; onSave: (s: Smtp) =
           </label>
         </div>
         <label className="sys-toggle">
-          <input type="checkbox" name="enabled" defaultChecked={smtp?.enabled} />
-          重置用户密码时，自动发送临时密码
+          <input
+            type="checkbox"
+            name="enabled"
+            checked={enabled}
+            disabled={!!busy || requireSmtp}
+            onChange={(e) => setEnabled(e.target.checked)}
+          />
+          启用 SMTP 自动发信（重置用户密码时，自动发送临时密码）
         </label>
+        {verified && <small>请先在下方关闭注册邮箱验证并保存，再关闭 SMTP 自动发信。</small>}
+        {requireSmtp && !verified && statsError && (
+          <small>请先刷新注册统计，确认验证状态后再关闭 SMTP。</small>
+        )}
         <ConfirmPassword />
         {error && (
           <div className="p-alert error" role="alert">
@@ -602,6 +700,9 @@ function MailSettings({ smtp, onSave }: { smtp: Smtp | null; onSave: (s: Smtp) =
             {result}
           </div>
         )}
+        <small>
+          测试邮件只使用已保存的配置，发送到当前平台 GM 的邮箱。即使未开启自动发信也可测试。
+        </small>
         {dirty && !busy && <small role="status">有未保存的更改。请先保存，再发送测试邮件。</small>}
         <div className="p-actions">
           <button disabled={!!busy} className="p-btn primary">
@@ -618,6 +719,107 @@ function MailSettings({ smtp, onSave }: { smtp: Smtp | null; onSave: (s: Smtp) =
           </button>
         </div>
       </form>
+      {stats !== null && (
+        <>
+          <div className="sys-heading">
+            <div>
+              <h2>注册邮箱验证</h2>
+              <p>开启后，新用户注册时必须填写邮箱验证码。已有账号登录不受影响。</p>
+            </div>
+            {stats && (
+              <span className={`sys-tag ${verified ? "active" : ""}`}>
+                {verified ? "验证已开启" : "验证未开启"}
+              </span>
+            )}
+          </div>
+          {stats && (
+            <form className="sys-form" aria-label="注册邮箱验证" onSubmit={savePolicy}>
+              <div>
+                <label className="sys-toggle">
+                  <input
+                    type="checkbox"
+                    name="emailVerification"
+                    disabled={!canToggle || !!busy || refreshing}
+                    checked={draft ?? verified}
+                    onChange={(event) => {
+                      setDraft(
+                        event.target.checked === verified ? undefined : event.target.checked,
+                      );
+                      setPolicyError("");
+                      setPolicyNotice("");
+                    }}
+                  />
+                  注册时验证邮箱
+                </label>
+                {!canToggle && <small>请先在上方启用 SMTP 自动发信并保存。</small>}
+                <small>
+                  验证码有效期 {stats.policy.codeTtlSeconds} 秒 · 重发冷却{" "}
+                  {stats.policy.resendSeconds} 秒 · 人机验证未接入
+                </small>
+              </div>
+              {policyChanged && <ConfirmPassword />}
+              {policyError && (
+                <div className="p-alert error" role="alert">
+                  {policyError}
+                </div>
+              )}
+              {policyNotice && (
+                <div className="sys-success" role="status">
+                  {policyNotice}
+                </div>
+              )}
+              <button type="submit" className="p-btn primary" disabled={!canSavePolicy}>
+                {busy === "policy" ? "保存中…" : "保存注册设置"}
+              </button>
+            </form>
+          )}
+          <div className="sys-list">
+            <div className="sys-policy">
+              <div>
+                <strong>今日注册统计（北京时间）</strong>
+                {stats && (
+                  <>
+                    <small>
+                      验证码已发送 {stats.sentToday} · 注册成功 {stats.registeredToday} · 触发限流{" "}
+                      {stats.limitedToday} · 发送失败 {stats.failedToday}
+                    </small>
+                    <small>
+                      全站每 24 小时最多发送 {stats.dailyLimit} 封验证码邮件（滚动计算） ·{" "}
+                      最近一次发信：
+                      {stats.lastDelivery === "sent"
+                        ? "已发送"
+                        : stats.lastDelivery === "failed"
+                          ? "失败"
+                          : "暂无记录"}
+                      {stats.lastDeliveryAt &&
+                        ` · ${new Date(stats.lastDeliveryAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}`}
+                    </small>
+                  </>
+                )}
+                {statsError && (
+                  <div className="p-alert error" role="alert">
+                    读取注册统计失败：{statsError}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                className="p-btn small"
+                disabled={refreshing || !!busy}
+                onClick={() => {
+                  setStatsError("");
+                  setPolicyError("");
+                  setPolicyNotice("");
+                  setRefreshing(true);
+                }}
+              >
+                <RefreshCw size={15} />
+                {refreshing ? "正在刷新…" : "刷新统计"}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
     </section>
   );
 }

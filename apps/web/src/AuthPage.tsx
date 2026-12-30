@@ -5,6 +5,7 @@ import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { ApiError, post } from "./api";
 import type { User } from "./api";
 import { loginDestination, useAuth } from "./Auth";
+import { RegistrationCode, useRegistrationCode } from "./RegistrationCode";
 import { PlatformFrame, RunDie } from "./platform/themes/PlatformFrame";
 import "./platform/account.css";
 import {
@@ -17,18 +18,22 @@ import {
   shouldRememberPassword,
 } from "./browserLogin";
 import "./login-options.css";
+import "./registration-code.css";
 
 function AccountFrame({ mobile, children }: { mobile: boolean; children: ReactNode }) {
   return mobile ? <>{children}</> : <PlatformFrame page="account">{children}</PlatformFrame>;
 }
 
-export function AuthPage({
-  mode,
-  mobile = false,
-}: {
+type AuthPageProps = {
   mode: "register" | "player" | "gm";
   mobile?: boolean;
-}) {
+};
+
+export function AuthPage(props: AuthPageProps) {
+  return <AuthForm key={props.mode} {...props} />;
+}
+
+function AuthForm({ mode, mobile = false }: AuthPageProps) {
   const [error, setError] = useState("");
   const [temporary, setTemporary] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,6 +50,8 @@ export function AuthPage({
   const gm = mode === "gm";
   const cookiesAllowed = consent === "allow";
   const allowAutofill = cookiesAllowed && remember;
+  const verification = useRegistrationCode(register, emailInput, setError);
+  const blocked = busy || loading || verification.blocked;
 
   useEffect(() => {
     if (register || loading || user || !allowAutofill || !shouldRememberPassword()) return;
@@ -90,7 +97,7 @@ export function AuthPage({
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy || loading) return;
+    if (blocked) return;
     if (!register && consent === null) {
       setCookiePrompt(true);
       setCookieHint("请先选择是否允许 Cookies。选择不允许后仍可登录。");
@@ -116,7 +123,10 @@ export function AuthPage({
           password,
           ...(temporary && { newPassword }),
           ...(register
-            ? { displayName: d.get("displayName") }
+            ? {
+                displayName: d.get("displayName"),
+                ...(verification.required && { code: d.get("code") }),
+              }
             : { role: gm ? "gm" : "player", ...(keep ? { keepSignedIn: true } : {}) }),
         },
       );
@@ -129,7 +139,8 @@ export function AuthPage({
       navigate(mobile ? "/mobile" : loginDestination(result.user), { replace: mobile });
     } catch (e) {
       if (e instanceof ApiError && e.code === "TEMPORARY_PASSWORD") setTemporary(true);
-      setError((e as Error).message);
+      if (register) verification.handleError(e);
+      else setError((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -187,12 +198,17 @@ export function AuthPage({
                   type="email"
                   name="email"
                   ref={emailInput}
-                  onChange={() => setTemporary(false)}
+                  readOnly={register && busy}
+                  onChange={() => {
+                    setTemporary(false);
+                    if (register) verification.changeEmail();
+                  }}
                   autoComplete={register ? "email" : allowAutofill ? "username" : "off"}
                   placeholder="you@example.com"
                   required
                 />
               </label>
+              {register && <RegistrationCode {...verification.field} disabled={busy || loading} />}
               <label>
                 {temporary ? "临时密码" : "密码"}
                 <input
@@ -294,7 +310,7 @@ export function AuthPage({
                   {error}
                 </p>
               )}
-              <button className="button primary full os-enter" disabled={busy || loading}>
+              <button className="button primary full os-enter" disabled={blocked}>
                 {busy
                   ? "正在验证…"
                   : temporary

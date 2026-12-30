@@ -12,6 +12,7 @@ export type UserDoc = {
   displayName: string;
   role: Role;
   passwordHash: string;
+  emailVerifiedAt?: Date;
   temporaryPasswordUntil?: Date;
   passwordChange?: { revision: string; sessionId: string };
   signature?: string;
@@ -30,6 +31,11 @@ export const registerSchema = z
       .transform((v) => v.trim().toLowerCase()),
     password: newPasswordSchema,
     displayName: displayNameSchema,
+    code: z
+      .string()
+      .regex(/^\d{6}$/)
+      .optional(),
+    humanToken: z.string().min(1).max(4096).optional(),
   })
   .strict();
 export const loginSchema = z

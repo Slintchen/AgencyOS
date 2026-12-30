@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.60.0",
+  "contractVersion": "1.61.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -987,6 +987,11 @@
       "message": "See error.message and validation details; do not infer success from an unknown code."
     },
     {
+      "code": "EMAIL_VERIFICATION_REQUIRED",
+      "status": 409,
+      "message": "注册需要邮箱验证码，请刷新或更新客户端后再试。"
+    },
+    {
       "code": "FACTION_CHAT_FORBIDDEN",
       "status": 403,
       "message": "你的棋子不属于这个阵营，消息没有发出。"
@@ -1075,6 +1080,11 @@
       "code": "HOSTING_GM_ONLY",
       "status": 409,
       "message": "该模块仅允许平台 GM 开桌，不能发放新桌授权。"
+    },
+    {
+      "code": "HUMAN_VERIFICATION_FAILED",
+      "status": 400,
+      "message": "请重试人机验证。"
     },
     {
       "code": "IMAGE_REQUIRED",
@@ -1295,6 +1305,21 @@
       "code": "QA_GM_REQUIRED",
       "status": 403,
       "message": "初始 QA 总计必须为 9；入职后的资源变更由总经理核定。"
+    },
+    {
+      "code": "REGISTRATION_CODE_INVALID",
+      "status": 400,
+      "message": "邮箱或验证码无效、已过期或已使用，请检查或重新获取。"
+    },
+    {
+      "code": "REGISTRATION_RATE_LIMIT",
+      "status": 429,
+      "message": "请求过于频繁，请稍后再试。"
+    },
+    {
+      "code": "REGISTRATION_UNAVAILABLE",
+      "status": 503,
+      "message": "暂时无法发送或验证邮件，请稍后再试。"
     },
     {
       "code": "REPORT_LOCKED",
@@ -1554,17 +1579,22 @@
     {
       "code": "SMTP_FAILED",
       "status": 503,
-      "message": "邮件发送失败。请核对 SMTP 地址、加密方式、授权码及收件地址。账号密码未修改。"
+      "message": "邮件发送失败。请核对 SMTP 地址、加密方式、授权码及收件地址。"
     },
     {
       "code": "SMTP_KEY_UNAVAILABLE",
       "status": 503,
-      "message": "无法使用本机的邮件加密密钥，请检查服务账号的存储权限。"
+      "message": "无法读取发信配置。"
     },
     {
       "code": "SMTP_PASSWORD_REQUIRED",
       "status": 400,
       "message": "首次配置或变更 SMTP 连接时请填写邮箱授权码。"
+    },
+    {
+      "code": "SMTP_REQUIRED",
+      "status": 409,
+      "message": "发信配置已变更，请刷新后重试。"
     },
     {
       "code": "SMTP_UNCONFIGURED",

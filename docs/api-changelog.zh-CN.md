@@ -2,6 +2,12 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.61.0 — 2026-12-31 — 注册邮箱验证
+
+- 服务端公告 `auth.registration-email-v1` 时，客户端可在登录前通过 `GET /auth/registration-policy` 读取注册策略。`emailVerification` 为真时，向 `POST /auth/register/code` 提交 `email` 申请验证码，再向 `POST /auth/register` 提交六位数字字符串 `code`；重发前需等待 `retryAfterSeconds` 秒。缺少验证码返回 `409 EMAIL_VERIFICATION_REQUIRED`，验证码无效返回 `400 REGISTRATION_CODE_INVALID`。验证关闭时仍可使用原注册请求。
+- 限流和服务不可用分别返回 `429 REGISTRATION_RATE_LIMIT` 和 `503 REGISTRATION_UNAVAILABLE`。`humanVerification` 当前为 `off`；`humanToken` 为预留字段，校验失败对应 `400 HUMAN_VERIFICATION_FAILED`。
+- 平台 GM 可通过 `GET /admin/registration-stats` 查看发信与注册汇总，通过 `PUT /admin/registration-policy` 提交 `emailVerification` 和本人密码 `currentPassword` 修改策略。开启验证须先启用 SMTP，否则返回 `409 SMTP_REQUIRED`。
+
 ## 1.60.0 — 2026-12-30 — 网易云公开曲目
 
 公告 `tables.music-netease-v1` 的实例允许进行中桌的主持人通过 `POST /tables/{id}/music/netease` 搜索、预览单曲或公开歌单，再通过 `PATCH /tables/{id}/music`（`action: import`）一次追加 1～30 个编号。预览不改变播放状态。每位听众直接向音源站请求公开音频，不保证每首都能播放。SDK 仍为 `0.3.17`。见[兼容说明](api-compatibility.zh-CN.md#1600)。

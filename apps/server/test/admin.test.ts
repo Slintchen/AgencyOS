@@ -110,6 +110,8 @@ test("admin: only platform GMs, independent launch policies, existing seats and 
   );
   for (const [method, url] of [
     ["GET", "/admin/settings"],
+    ["GET", "/admin/registration-stats"],
+    ["PUT", "/admin/registration-policy"],
     ["GET", "/admin/users"],
     ["POST", "/admin/gms"],
     ["POST", `/admin/users/${gm.user.id}/password`],

@@ -1,10 +1,14 @@
 import { z } from "zod";
 import { registerSchema } from "./accounts.js";
+import { registrationPolicyResponse, registrationPolicyUpdate } from "./registration-contract.js";
 import { arr, bool, date, en, int, nullable, obj, str, uuid, type Schema } from "../sdk/schema.js";
 import type { RouteContract } from "../sdk/index.js";
 
 const confirmation = z.string().min(1).max(128);
-export const createGm = registerSchema.extend({ currentPassword: confirmation }).strict();
+export const createGm = registerSchema
+  .omit({ code: true, humanToken: true })
+  .extend({ currentPassword: confirmation })
+  .strict();
 export const resetAccount = z
   .object({
     currentPassword: confirmation,
@@ -77,6 +81,7 @@ export const adminRequests = {
   "POST /admin/gms": createGm,
   "POST /admin/users/{id}/password": resetAccount,
   "PUT /admin/hosting/{id}": policyUpdate,
+  "PUT /admin/registration-policy": registrationPolicyUpdate,
   "PUT /admin/smtp": mailUpdate,
 };
 const all = (fields: Record<string, Schema>) => obj(fields, Object.keys(fields));
@@ -229,6 +234,28 @@ export const adminRoutes: RouteContract[] = [
     description:
       "开启 SMTP 时自动生成并发送，失败不修改密码；未启用时必须提供 temporaryPassword。登录时用 newPassword 换取正式密码。",
     response: all({ delivery: en("manual", "email"), expiresAt: date }),
+  },
+  {
+    path: "/admin/registration-stats",
+    method: "get",
+    summary: "平台 GM：读取注册策略、今日统计、每日限额与最近一次发信结果",
+    response: all({
+      policy: registrationPolicyResponse,
+      sentToday: int,
+      registeredToday: int,
+      limitedToday: int,
+      failedToday: int,
+      dailyLimit: int,
+      lastDelivery: nullable(en("sent", "failed")),
+      lastDeliveryAt: nullable(date),
+    }),
+  },
+  {
+    path: "/admin/registration-policy",
+    method: "put",
+    summary: "平台 GM：验证本人密码并启停注册邮箱验证",
+    description: "开启前须启用 SMTP，否则返回 409 SMTP_REQUIRED。",
+    response: registrationPolicyResponse,
   },
   {
     path: "/admin/smtp",

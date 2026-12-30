@@ -3,6 +3,7 @@ import { bridgeRequests } from "./platform/dice-bridge.js";
 // Request body validators for the contract generator: the platform's own and each module's.
 import { shelfRequests } from "./platform/bookshelf.js";
 import { adminRequests } from "./platform/admin-contract.js";
+import { registrationCodeRequest } from "./platform/registration-contract.js";
 import type { ZodType } from "zod";
 import {
   loginSchema,
@@ -33,6 +34,7 @@ import { bundledModules } from "./modules.js";
 import type { ModuleContract } from "./sdk/index.js";
 
 const platformRequestSchemas: Record<string, ZodType> = {
+  "POST /auth/register/code": registrationCodeRequest,
   "POST /auth/register": registerSchema,
   "POST /auth/login": loginSchema,
   "PATCH /auth/me": profilePatchSchema,

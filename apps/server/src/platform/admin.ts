@@ -29,6 +29,8 @@ import {
   packagesOf,
 } from "./module-packages.js";
 import { createSender, type MailDelivery } from "./sender.js";
+import type { createRegistration } from "./registration.js";
+import { registrationPolicyUpdate } from "./registration-contract.js";
 import type { AnyModule, ModuleRegistry } from "../sdk/index.js";
 
 type Policy = { _id: string; peers: boolean };
@@ -68,6 +70,7 @@ export function registerAdmin(
     disconnect: (id: string, revision: string) => void;
     install: (json: string, actor: string) => Promise<AnyModule>;
     deliver?: MailDelivery;
+    registration: Awaited<ReturnType<typeof createRegistration>>;
     reloadApi?: () => void;
   },
 ) {
@@ -245,6 +248,14 @@ export function registerAdmin(
     };
     await users.insertOne(user);
     return reply.code(201).send({ data: accountView(user) });
+  });
+  app.get("/api/v1/admin/registration-stats", async () => ({
+    data: await options.registration.stats(),
+  }));
+  app.put("/api/v1/admin/registration-policy", limited, async (req) => {
+    const body = registrationPolicyUpdate.parse(req.body);
+    await actor(req, body.currentPassword);
+    return { data: await options.registration.update(body.emailVerification) };
   });
   app.put("/api/v1/admin/smtp", limited, async (req) => {
     const body = mailUpdate.parse(req.body);

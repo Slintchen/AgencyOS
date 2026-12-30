@@ -2,6 +2,12 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.61.0 — 2026-12-31 — Email verification for registration
+
+- With `auth.registration-email-v1`, clients can read `GET /auth/registration-policy` before signing in. When `emailVerification` is true, request a code with `POST /auth/register/code` (`email`), wait `retryAfterSeconds` before resending, and pass `code` as a six-digit string to `POST /auth/register`. Missing codes return `409 EMAIL_VERIFICATION_REQUIRED`; invalid codes return `400 REGISTRATION_CODE_INVALID`. When verification is off, the existing registration request still works.
+- `429 REGISTRATION_RATE_LIMIT` and `503 REGISTRATION_UNAVAILABLE` indicate throttling and unavailability. `humanVerification` is `off`; `humanToken` is reserved for future checks (`400 HUMAN_VERIFICATION_FAILED`).
+- Platform GMs can read aggregate delivery and registration counts at `GET /admin/registration-stats` and change `emailVerification` with `PUT /admin/registration-policy` and their `currentPassword`. Enabling verification requires SMTP (`409 SMTP_REQUIRED`).
+
 ## 1.60.0 — 2026-12-30 — Public NetEase catalogue
 
 With `tables.music-netease-v1`, the active host can preview songs, search results or a public playlist via `POST /tables/{id}/music/netease` and append 1–30 IDs in one `PATCH /tables/{id}/music` (`action: import`). Previews do not change playback. Each listener requests public audio directly; availability is not guaranteed. SDK `0.3.17` remains sufficient. See [compatibility](api-compatibility.md#1600).

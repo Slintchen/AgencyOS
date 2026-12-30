@@ -1269,6 +1269,8 @@ test(
       ["/health", "/health"],
       ["/openapi.json", "/openapi.json"],
       ["/auth/me", "/auth/me"],
+      ["/auth/registration-policy", "/auth/registration-policy"],
+      ["/admin/registration-stats", "/admin/registration-stats"],
       ["/admin/settings", "/admin/settings"],
       ["/admin/users", "/admin/users"],
       ["/auth/quotes", "/auth/quotes"],
