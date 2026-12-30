@@ -19,7 +19,7 @@ import {
   type RouteContract,
   type Schema,
 } from "./sdk/index.js";
-function jsonBody(input: ZodType, method: string, path: string) {
+export function jsonBody(input: ZodType, method: string, path: string) {
   const schema = z.toJSONSchema(input, { io: "input", unrepresentable: "any" });
   // Zod's #/$defs/... references belong to this request, not the enclosing OpenAPI
   // document. Give each such schema its own resource URI, also valid when extracted.

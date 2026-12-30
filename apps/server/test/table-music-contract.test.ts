@@ -7,9 +7,11 @@ import { musicCommand as legacyCommand } from "../src/coc7/music-store.js";
 import {
   musicBindingSchema,
   musicCommandSchema,
+  musicNeteaseSchema,
   musicSinceSchema,
 } from "../src/platform/music/contract.js";
 import { emptyMusic, musicQueue, musicSummary } from "../src/platform/music/kernel.js";
+import { omitNeteaseCandidate } from "../src/platform/music/omit-netease.js";
 import { requestSchemas } from "../src/request-schemas.js";
 
 const root = "/tables/{id}/music";
@@ -72,6 +74,76 @@ test("music commands: strict action-specific bodies preserve old retry normaliza
     const body = { ...base, ...fields };
     assert.ok(!validate(body) && !musicCommandSchema.safeParse(body).success);
   }
+});
+
+test("NetEase previews: strict host queries and bounded metadata without playback fields", () => {
+  const path = `${root}/netease`;
+  const op = openapi.paths[path].post;
+  assert.match(op.description, /tables\.music-netease-v1/);
+  const query = ajv.compile(op.requestBody.content["application/json"].schema);
+  for (const kind of ["song", "playlist", "search"]) {
+    const input = "x".repeat(kind === "search" ? 100 : 500);
+    assert.ok(query({ kind, input }));
+    assert.deepEqual(musicNeteaseSchema.parse({ kind, input: ` ${input} ` }), { kind, input });
+    assert.ok(!musicNeteaseSchema.safeParse({ kind, input: " " }).success);
+    for (const body of [
+      { kind, input: "" },
+      { kind, input: input + "x" },
+      { kind, input, headers: {} },
+      { kind: "album", input },
+    ])
+      assert.ok(!query(body) && !musicNeteaseSchema.safeParse(body).success);
+  }
+  const preview = response(path, "post");
+  const data = { name: "歌单", truncated: false, queueVersion: 0, tracks: [] };
+  const track = {
+    id: "123456789012345678",
+    title: "序曲",
+    artist: "",
+    album: "",
+    duration: 0.5,
+    inQueue: false,
+  };
+  assert.ok(preview(data) && preview({ ...data, tracks: Array(100).fill(track) }));
+  assert.ok(!preview({ ...data, tracks: Array(101).fill(track) }));
+  assert.ok(!preview({ ...data, owner: tableId }));
+  for (const duration of [null, 86400])
+    assert.ok(preview({ ...data, tracks: [{ ...track, duration }] }));
+  for (const fields of [
+    { id: "01" },
+    { id: trackId },
+    { title: "" },
+    { album: "x".repeat(101) },
+    { artist: "x".repeat(101) },
+    { duration: 0 },
+    { duration: 86401 },
+    { inQueue: 1 },
+    { url: "https://example.invalid/" },
+  ])
+    assert.ok(!preview({ ...data, tracks: [{ ...track, ...fields }] }));
+});
+
+test("NetEase imports belong only to the enabled platform contract, not legacy CoC7", () => {
+  const validate = patch(root);
+  const body = { ...base, action: "import", ids: ["123456789012345678"] };
+  assert.ok(validate(body) && musicCommandSchema.safeParse(body).success);
+  assert.ok(validate({ ...body, ids: Array.from({ length: 30 }, (_, i) => String(i + 1)) }));
+  for (const ids of [[], [0], ["0"], ["01"], ["9".repeat(19)], Array(31).fill("1")]) {
+    const invalid = { ...body, ids };
+    assert.ok(!validate(invalid) && !musicCommandSchema.safeParse(invalid).success);
+  }
+  assert.ok(!validate({ ...body, input: "1" }));
+  assert.ok(!validate({ ...body, version: undefined }));
+  assert.ok(!validate({ ...body, operationId: undefined }));
+  assert.ok(!patch("/coc7/scenarios/{id}/music")(body) && !legacyCommand.safeParse(body).success);
+  const local = structuredClone(openapi);
+  omitNeteaseCandidate(local);
+  assert.equal(local.paths[`${root}/netease`], undefined);
+  assert.equal(local.components.schemas.TableMusicNetease, undefined);
+  const controls = local.paths[root].patch;
+  const ordinary = ajv.compile(controls.requestBody.content["application/json"].schema);
+  assert.ok(!ordinary(body) && ordinary({ ...base, action: "play" }));
+  assert.ok(openapi.paths[`${root}/netease`] && openapi.components.schemas.TableMusicNetease);
 });
 
 test("binding commands accept only a provider for bind; since is one nonnegative integer", () => {

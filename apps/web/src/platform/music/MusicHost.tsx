@@ -1,10 +1,13 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { accountStatus, addTrackAction, providerName, queueLimit } from "./host";
+import { NeteaseBrowser } from "./NeteaseBrowser";
 import type { MusicAccount, MusicAction, MusicBinding, MusicQueue, MusicSummary } from "./protocol";
 
 type HostProps = {
   tableName: string;
   library?: boolean;
+  netease?: boolean;
+  children?: ReactNode;
   summary: MusicSummary;
   busy: boolean;
   expanded: boolean;
@@ -67,8 +70,9 @@ export function MusicHost(props: HostProps) {
   const [draft, setDraft] = useState(emptyDraft);
   const tracks = queue?.queueVersion === summary.queueVersion ? queue.tracks : undefined;
   const full = tracks && tracks.length >= queueLimit;
-  const add = addTrackAction(draft, props.library);
-  const details = props.library ? "歌单" : "歌单与账号";
+  const add = addTrackAction(draft, props.library, props.netease);
+  const showAccounts = !props.library && !props.netease;
+  const details = showAccounts ? "歌单与账号" : "歌单";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -99,6 +103,18 @@ export function MusicHost(props: HostProps) {
           {details}
         </button>
       </div>
+      {expanded && props.netease && (
+        <NeteaseBrowser
+          key={summary.tableId}
+          tableId={summary.tableId}
+          queueVersion={summary.queueVersion}
+          count={tracks?.length}
+          busy={busy}
+          command={command}
+          reload={reload}
+        />
+      )}
+      {props.children}
       {expanded && (
         <>
           {problem ? (
@@ -109,15 +125,20 @@ export function MusicHost(props: HostProps) {
               </button>
             </div>
           ) : (
-            (!tracks || (!props.library && (!props.binding || !props.accounts))) && (
+            (!tracks || (showAccounts && (!props.binding || !props.accounts))) && (
               <span role="status">正在读取{details}…</span>
             )
           )}
           {tracks && (
             <>
               <form className="music-host-add" onSubmit={submit}>
+                {props.netease && <strong>手动添加</strong>}
                 <label>
-                  {props.library ? "曲库编号" : "曲目 ID 或受支持的分享链接"}
+                  {props.library
+                    ? props.netease
+                      ? "曲库编号、单曲 ID 或链接"
+                      : "曲库编号"
+                    : "曲目 ID 或受支持的分享链接"}
                   <input
                     autoComplete="off"
                     placeholder={props.library ? "library:10001" : undefined}
@@ -130,7 +151,9 @@ export function MusicHost(props: HostProps) {
                 </label>
                 {props.library && (
                   <span className="music-host-note">
-                    请使用管理员提供的编号，如 library:10001。仅支持本服公开曲库。
+                    {props.netease
+                      ? "本服曲库使用管理员提供的编号，如 library:10001。网易云单曲可直接填 ID 或链接。"
+                      : "请使用管理员提供的编号，如 library:10001。仅支持本服公开曲库。"}
                   </span>
                 )}
                 <label>
@@ -186,7 +209,7 @@ export function MusicHost(props: HostProps) {
               )}
             </>
           )}
-          {!props.library && <TableBinding {...props} />}
+          {showAccounts && <TableBinding {...props} />}
         </>
       )}
     </section>

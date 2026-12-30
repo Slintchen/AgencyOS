@@ -24,11 +24,18 @@ export const queueLimit = 30;
 export function addTrackAction(
   draft: { input: string; title: string },
   library = false,
+  netease = false,
 ): Extract<MusicAction, { action: "add" }> | undefined {
   const input = draft.input.trim();
   const title = draft.title.trim();
   if (!input || input.length > 500 || title.length > 100) return;
-  if (library && !/^library:[1-9][0-9]{0,17}$/.test(input)) return;
+  if (
+    library &&
+    (!netease || input.startsWith("library:")) &&
+    !/^library:[1-9][0-9]{0,17}$/.test(input)
+  )
+    return;
+  if (netease && !library && input.startsWith("library:")) return;
   return { action: "add", input, ...(title && { title }) };
 }
 

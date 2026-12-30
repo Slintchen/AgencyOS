@@ -298,6 +298,7 @@ export function createModuleRegistry(
       if (
         capability === "tables.music-v1" ||
         capability === "tables.music-library-v1" ||
+        capability === "tables.music-netease-v1" ||
         capabilities.has(capability) ||
         declared.has(capability)
       )

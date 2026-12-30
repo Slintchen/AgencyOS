@@ -2,7 +2,7 @@
 
 [English](module-sdk.md) | **简体中文**
 
-**当前 SDK 版本**：`0.3.17` · **平台公开契约**：`1.59.0` · **文档索引**：[文档总览](README.zh-CN.md)
+**当前 SDK 版本**：`0.3.17` · **平台公开契约**：`1.60.0` · **文档索引**：[文档总览](README.zh-CN.md)
 
 AgencyOS 通过模块 SDK 将规则模块接入平台：平台负责账号、会话、通用桌生命周期、桌内聊天、掷骰记录、规则书阅读器、共享线索板、主持授权与实时推送；规则模块只关注自身规则、角色卡结构、检定语义与扩展接口。
 
@@ -103,7 +103,7 @@ AGENCY_MODULES=./examples/modules/my-rules.ts
 - `entry` 是 ZIP 内的相对路径，使用 `/` 分隔，支持 `.mjs`、`.js`、`.cjs`、`.ts`、`.mts`。按 SDK 导出默认清单或具名 `module`，`id`、`name`、`version`、`sdk` 须一致。仍可声明自己的路由、事件、桌适配器、卡面和规则钩子。
 - **可选网页**（`admin.sdk-web-v1`）：在 ZIP 清单加 `"web": true`，放入 `web/index.html` 和使用相对路径的资源（HTML、JS/MJS、CSS、JSON、TXT、MD、PNG、JPG/JPEG、WebP、GIF、SVG、ICO、WOFF2）。服务端入口必须在 `web/` 之外。模块运行后，`GET /protocol` 公告 `<id>.sdk-web-v1`，反向代理须将 `/api/module-web/<id>/` 及其子路径转发给 API。**网页无需登录，脚本与平台同源，可读取本站浏览器数据。** 不放秘密或私人资料，管理员须审查全部脚本；不会向平台主页面注入脚本。
 - 可为已运行且原先无网页的同版 SDK 包补装一次。清单除 `web` 外须相同，原有服务端文件与依赖须逐字节相同（根目录 README.md 和 README.zh-CN.md 可更新）。这不是通用升级或卸载功能。
-- **升级**（`admin.sdk-upgrade-v1`）：已运行的包可换成三段数字版本更高、同 ID、同名、同 SDK、同入口的包，不能移除已有网页。请先备份数据并验证卡和旧桌兼容性；平台会备份旧包，只有升级加载失败或中断才可[恢复旧包](api-compatibility.zh-CN.md#1390)，不回滚数据。
+- **升级**（`admin.sdk-upgrade-v1`）：升级运行中的包须提高模块的三段数字版本并由管理员明确确认。须保留原 ID、名称、入口和已有网页。SDK 版本可保持不变；自 API 1.60.0 起，也可在主、次版本不变时上调到宿主支持的补丁版本（如 `0.3.7` → `0.3.17`），不可降级或跨系列升级。请先备份数据并验证卡和旧桌兼容性；平台会备份旧包，只有升级加载失败或中断才可[恢复旧包](api-compatibility.zh-CN.md#1390)，不回滚数据。
 - ZIP 不超过 8 MiB，展开后总量不超过 24 MiB、最多 256 项，UTF-8 清单不超过 256 KiB。不要包含隐藏文件、软链接、`node_modules` 或加密条目。平台提供 `@agencyos/module-sdk`，其他依赖请打包进产物；平台不执行 `npm install` 或安装脚本。
 - **代码与 API 同权限，能访问文件、数据库和服务密钥。** 上传只检查包结构，不导入代码。核对来源和 SHA-256 后才勾选信任并输入当前 GM 密码；指纹一致不代表代码安全。确认仅限同一会话、同一实例，5 分钟内一次有效。取消或超时不会安装。
 - 确认后包保存在 MongoDB，独立 API 重载并执行 SDK 注册。在线用户可能短暂断线，请避开跑团时段。多实例部署请在其他实例滚动重启，嵌入式服务没有重载回调时需由宿主重启。API 账号须能写入平台的 `var/sdk-modules/`；不要将此目录对外公开。启动失败的包可在设置页移除，不清除团务数据，也不能撤销模块代码已产生的副作用。
@@ -275,7 +275,7 @@ tables: {
 - `tables.tactical.exhaust: true`（SDK 0.3.6）允许主持和事件在统一或顺序回合中使用 `manage` 的 `exhaust: true`。它只耗尽棋子本轮的剩余移动额度，与倒地姿态覆盖相互独立，不写入角色卡。省略该开关或设为 `false` 时不允许耗尽额度。
 - `tables.tacticalEventAction`（SDK 0.3.5）接收已提交的事件步骤和稳定 `idempotencyKey`。模块必须将幂等记录与规则状态变更一起持久化。裁定和角色卡写入由规则模块处理，事件动作不能绕过模块规则。详见[战棋地图](tactical-map.zh-CN.md#每桌事件)。
 - `sceneChat`（SDK 0.3.4）让每个场景拥有独立聊天频道，由主持按桌开启；玩家分属两个以上阵营时，每个阵营也有自己的频道。有沙盘和平台聊天的模块默认参与，声明 `false` 可退出。平台聊天、自由骰和卡面动作自动处理 `scene` 与 `faction`。模块自己的路由若会掷骰或发系统消息，在请求体中加入 SDK 导出的 `channelBody`，先用 `ctx.tactical.scenes.tag(tableId, user, body)` 校验，再用 `ctx.tactical.scenes.speakIn(tableId, fields, task)` 执行，期间的掷骰和系统消息就进入该频道。自带聊天的模块须显式声明 `true`，并用 `tag`、`reader`、`audiences` 以及 SDK 导出的 `readerFilter`、`seesChannel`、`channelQuery`、`channelFilter`、`channelView` 处理写入、读取和推送；完整示例见 [CoC7 模块](../apps/server/src/coc7/api.ts)。
-- `music` 在通用桌和自管桌均默认关闭。声明 `tables.features.music: true` 需要 SDK `0.3.17` 或更高版本，声明式安装包同样适用。仅在已启用[桌内配乐](client-development.zh-CN.md#table-music)的实例生效。[公开曲库](music-library.md)由管理员配置。模块不能自行声明 `tables.music-v1` 或 `tables.music-library-v1`、发送 `table:music` 或借此注册音源。未知组件字段和非布尔值仍然无效。
+- `music` 在通用桌和自管桌均默认关闭。声明 `tables.features.music: true` 需要 SDK `0.3.17` 或更高版本，声明式安装包同样适用。仅在已启用[桌内配乐](client-development.zh-CN.md#table-music)的实例生效。管理员可配置[公开曲库、网易云匿名访问或两者并用](music-library.md)。模块不能自行声明 `tables.music-v1`、`tables.music-library-v1` 或 `tables.music-netease-v1`、发送 `table:music` 或借此注册音源。未知组件字段和非布尔值仍然无效。
 - 自管桌应在权威投影中提供从 `0` 开始的 `musicHostTerm`，每次换主持都和主持变更一起原子递增，包括原主持回任。没有任期时，服务拒绝绑定账号。歌单、回执和取源检查由平台管理，不把个人账号复制到桌记录。
 
 ---

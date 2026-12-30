@@ -461,7 +461,9 @@ async function upgrades(t: test.TestContext, web: boolean) {
       manifest.entry,
       broken
         ? "export default {}"
-        : (await zip.file(descriptor.entry)!.async("string")).replace("1.0.0", version),
+        : (await zip.file(descriptor.entry)!.async("string"))
+            .replace("1.0.0", version)
+            .replace(descriptor.sdk, manifest.sdk),
     );
     zip.file("src/message.mjs", `export const greeting = "${version}";`);
     if (manifest.web) zip.file("web/index.html", `<main>${version}</main>`);
@@ -528,8 +530,20 @@ test("SDK upgrade: explicit version and web trust, stale confirmation, existing 
   await stage("1.01.0", 409);
   await stage("1.2.0", 409, { web: undefined });
   await stage("1.2.0", 409, { name: "改名" });
-  await stage("1.2.0", 409, { sdk: "0.3.2" });
   await stage("1.2.0", 409, { entry: "src/other.mjs" });
+});
+
+test("SDK upgrade: allow only supported additive SDK patches on a newer package", async (t) => {
+  const { stage, confirm, restart, settings } = await upgrades(t, true);
+  for (const sdk of ["0.3.0", "0.3.999", "0.4.0"]) await stage("1.1.0", 409, { sdk });
+  await stage("1.0.0", 409, { sdk: "0.3.17" });
+  const raised = await stage("1.1.0", 202, { sdk: "0.3.17" });
+  assert.equal(raised.upgradeFrom, "1.0.0");
+  await confirm(raised);
+  await restart();
+  assert.equal((await settings()).state, "running");
+  assert.equal((await settings()).sha256, raised.sha256);
+  await stage("1.2.0", 409, { sdk: "0.3.7" });
 });
 
 test("SDK upgrade: failed activation retains previous web package for explicit, digest-bound recovery", async (t) => {

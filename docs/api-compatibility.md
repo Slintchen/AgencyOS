@@ -2,7 +2,12 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.59.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.60.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.60.0
+
+- Minimum client contract remains `1.0.0`. In addition to the [table music checks](client-development.md#table-music), require `tables.music-netease-v1` for NetEase preview and atomic import. It can coexist with `tables.music-library-v1`. Neither source needs a NetEase Cookie. Preview metadata does not grant playback rights. Never fall back to host credentials.
+- `admin.sdk-upgrade-v1`: when an administrator explicitly confirms an upgrade to a higher module version, the SDK may stay the same or advance to a host-supported patch within the same major and minor version (e.g. `0.3.7` → `0.3.17`). Keep the ID, name, entry and any existing Web app. [Confirmation](#1390) and same-version Web addition rules are unchanged.
 
 ## 1.59.0
 

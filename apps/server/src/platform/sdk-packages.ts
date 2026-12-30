@@ -93,7 +93,7 @@ export async function sdkReplacement(doc: PackageDoc, pack: SdkArchive): Promise
     new ApiError(
       409,
       "PACKAGE_CONFLICT",
-      "运行中的 SDK 包仅可同版补装网页，或升级到同名、同 SDK、同入口的更高版本，不能去掉已有网页。",
+      "运行中的 SDK 包仅可同版补装网页，或升级到同名、同入口的更高版本；SDK 只允许同系列补丁升级，不能去掉已有网页。",
     );
   const sdk = doc.sdkPackage;
   if (sdk?.state !== "running") throw conflict();
@@ -110,10 +110,14 @@ export async function sdkReplacement(doc: PackageDoc, pack: SdkArchive): Promise
   const { web, ...base } = pack.descriptor;
   const current = old.descriptor;
   if (newer(base.version, current.version)) {
+    // inspectArchive already checked both SDKs against the running host. A newer package
+    // may need an additive patch (e.g. table music), never a different series or rollback.
+    const series = (sdk: string) => sdk.slice(0, sdk.lastIndexOf("."));
     if (
       base.id !== current.id ||
       base.name !== current.name ||
-      base.sdk !== current.sdk ||
+      series(base.sdk) !== series(current.sdk) ||
+      (base.sdk !== current.sdk && !newer(base.sdk, current.sdk)) ||
       base.entry !== current.entry ||
       (current.web && !web)
     )

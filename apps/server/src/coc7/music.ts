@@ -94,8 +94,12 @@ export async function registerCocMusic(
         ...(project(legacy, musicFields) as Record<string, unknown>),
         scenarioId: state.tableId,
         serverTime: new Date(),
-        provider: library === undefined ? accounts.provider : "library",
-        providerConfigured: library ?? accounts.providerConfigured,
+        provider: music().publicNetease
+          ? "netease-public"
+          : library === undefined
+            ? accounts.provider
+            : "library",
+        providerConfigured: music().publicNetease || (library ?? accounts.providerConfigured),
         sourceRevision: music().queuedSource
           ? musicSourceRevision(state)
           : await accounts.revision(table.hostIds[0]),
@@ -139,7 +143,12 @@ export async function registerCocMusic(
           return {
             data: {
               songId,
-              provider: track.provider === "library" ? "library" : accounts.provider,
+              provider:
+                track.provider === "library"
+                  ? "library"
+                  : controls.publicNetease
+                    ? "netease-public"
+                    : accounts.provider,
               url,
             },
           };

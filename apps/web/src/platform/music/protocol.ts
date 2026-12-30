@@ -15,6 +15,19 @@ export type MusicSummary = {
   sourceRevision: string;
 };
 export type MusicQueue = { queueVersion: number; tracks: { id: string; title: string }[] };
+export type NeteaseResult = {
+  name: string;
+  truncated: boolean;
+  queueVersion: number;
+  tracks: {
+    id: string;
+    title: string;
+    artist: string;
+    album: string;
+    duration: number | null;
+    inQueue: boolean;
+  }[];
+};
 export type MusicSource = { url: string; sourceRevision: string; expiresAt?: string };
 export type MusicBinding =
   | { version: number; bound: true; provider: string; scope: "catalog" }
@@ -27,6 +40,7 @@ export type MusicAccount = {
 };
 export type MusicAction =
   | { action: "add"; input: string; title?: string }
+  | { action: "import"; ids: string[] }
   | { action: "remove" | "select"; trackId: string }
   | { action: "play" | "pause" | "unbind" }
   | { action: "loop"; loop: boolean }
@@ -166,6 +180,47 @@ export function parseMusicSource(value: unknown): MusicSource | undefined {
   } catch {
     return;
   }
+}
+
+export async function browseNetease(
+  tableId: string,
+  query: { kind: "search" | "song" | "playlist"; input: string },
+  signal: AbortSignal,
+): Promise<NeteaseResult> {
+  const value = await request(`/tables/${encodeURIComponent(tableId)}/music/netease`, signal, {
+    method: "POST",
+    body: JSON.stringify(query),
+  });
+  if (
+    !object(value) ||
+    !name(value.name) ||
+    typeof value.truncated !== "boolean" ||
+    !version(value.queueVersion) ||
+    !Array.isArray(value.tracks) ||
+    value.tracks.length > 100 ||
+    Object.keys(value).some((k) => !["name", "truncated", "queueVersion", "tracks"].includes(k))
+  )
+    invalid();
+  const tracks = value.tracks.map((track: unknown) => {
+    if (!object(track)) invalid();
+    const { id, title, artist, album, duration, inQueue } = track;
+    if (
+      typeof id !== "string" ||
+      !/^[1-9]\d{0,17}$/.test(id) ||
+      !name(title) ||
+      !title.trim() ||
+      !name(artist) ||
+      !name(album) ||
+      !(duration === null || (typeof duration === "number" && duration > 0 && duration <= 86400)) ||
+      typeof inQueue !== "boolean" ||
+      Object.keys(track).some(
+        (k) => !["id", "title", "artist", "album", "duration", "inQueue"].includes(k),
+      )
+    )
+      invalid();
+    return { id, title, artist, album, duration, inQueue };
+  });
+  return { name: value.name, truncated: value.truncated, queueVersion: value.queueVersion, tracks };
 }
 
 export function musicApi(tableId: string, module: string) {

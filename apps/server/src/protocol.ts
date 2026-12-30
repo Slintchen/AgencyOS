@@ -59,7 +59,7 @@ const platformCapabilities = (modules: readonly AnyModule[], musicCandidate: boo
 /** `GET /protocol` for a server running `modules`. */
 export const protocolFor = (modules: readonly AnyModule[], musicCandidate = false) => ({
   apiVersion: "v1",
-  contractVersion: "1.59.0",
+  contractVersion: "1.60.0",
   minimumClientContract: "1.0.0",
   capabilities: [
     ...platformCapabilities(modules, musicCandidate),

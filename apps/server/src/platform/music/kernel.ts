@@ -1,5 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 
+export const musicQueueLimit = 30;
+export const neteaseSongIdPattern = /^[1-9]\d{0,17}$/;
+
 export type MusicReference = { provider: string; ref: string };
 export type MusicTrack = MusicReference & {
   id: string;
@@ -39,8 +42,9 @@ export type BindingCommand = { version: number; operationId: string } & (
 export type MusicCommand = {
   version: number;
   operationId: string;
-  action: "add" | "remove" | "select" | "play" | "pause" | "loop";
+  action: "add" | "import" | "remove" | "select" | "play" | "pause" | "loop";
   input?: string;
+  ids?: string[];
   title?: string;
   trackId?: string;
   loop?: boolean;
@@ -51,6 +55,8 @@ export type MusicCatalog = {
   localMetadata?: boolean;
   parse(input: string): MusicReference | null;
   describe(song: MusicReference): Promise<{ title: string; duration?: number }>;
+  /** One public metadata result per id, in request order. */
+  importNetease?(ids: string[]): Promise<{ title: string; duration?: number }[]>;
 };
 
 export class MusicError extends Error {
@@ -118,6 +124,7 @@ export function musicReceipt(
           title: command.title,
           trackId: command.trackId,
           loop: command.loop,
+          ids: action === "import" ? command.ids : undefined,
         };
   const digest = createHash("sha256")
     .update(JSON.stringify([scope.module, scope.tableId, userId, body]))
@@ -201,6 +208,16 @@ export function musicQueue(state: MusicState) {
   };
 }
 
+function trackFromMetadata(song: MusicReference, title: string, duration?: number): MusicTrack {
+  return {
+    id: randomUUID(),
+    provider: song.provider,
+    ref: song.ref,
+    title: title.slice(0, 100),
+    ...(duration && Number.isFinite(duration) && duration > 0 ? { duration } : {}),
+  };
+}
+
 async function newTrack(
   state: MusicState,
   command: MusicCommand,
@@ -208,20 +225,33 @@ async function newTrack(
 ): Promise<MusicTrack> {
   const song = catalog.parse(command.input ?? "");
   if (!song) throw new MusicError("reference");
-  if (state.tracks.length >= 30) throw new MusicError("capacity");
+  if (state.tracks.length >= musicQueueLimit) throw new MusicError("capacity");
   if (state.tracks.some((t) => t.provider === song.provider && t.ref === song.ref))
     throw new MusicError("duplicate");
   const { title, duration } =
     command.title && !catalog.localMetadata
       ? { title: command.title }
       : await catalog.describe(song);
-  return {
-    id: randomUUID(),
-    provider: song.provider,
-    ref: song.ref,
-    title: (command.title || title).slice(0, 100),
-    ...(duration && Number.isFinite(duration) && duration > 0 ? { duration } : {}),
-  };
+  return trackFromMetadata(song, command.title || title, duration);
+}
+
+async function importTracks(state: MusicState, ids: string[] | undefined, catalog: MusicCatalog) {
+  if (!catalog.importNetease) throw new MusicError("unsupported");
+  if (!Array.isArray(ids) || !ids.length) throw new MusicError("reference");
+  if (state.tracks.length + ids.length > musicQueueLimit) throw new MusicError("capacity");
+  const seen = new Set(state.tracks.filter((t) => t.provider === "netease").map((t) => t.ref));
+  for (const id of ids) {
+    if (typeof id !== "string" || !neteaseSongIdPattern.test(id)) throw new MusicError("reference");
+    if (seen.has(id)) throw new MusicError("duplicate");
+    seen.add(id);
+  }
+  const metadata = await catalog.importNetease([...ids]);
+  if (metadata.length !== ids.length) throw new MusicError("reference");
+  return ids.map((ref, index) => {
+    const item = metadata[index];
+    if (!item?.title) throw new MusicError("reference");
+    return trackFromMetadata({ provider: "netease", ref }, item.title, item.duration);
+  });
 }
 
 /** Prepares a successor; only the repository's version check can make it visible. */
@@ -232,16 +262,18 @@ export async function nextMusic(
   clock = Date.now,
 ): Promise<MusicState> {
   if (state.version !== command.version) throw new MusicError("stale");
-  const added = command.action === "add" ? await newTrack(state, command, catalog) : null;
+  let added: MusicTrack[] = [];
+  if (command.action === "add") added = [await newTrack(state, command, catalog)];
+  if (command.action === "import") added = await importTracks(state, command.ids, catalog);
   const now = clock();
   const next = { ...musicAt(state, now), updatedAt: new Date(now), version: state.version + 1 };
   const duration = next.tracks.find((t) => t.id === next.currentId)?.duration;
   next.position = musicPosition(next, now);
   if (next.loop && duration) next.position %= duration;
 
-  if (added) {
-    next.tracks = [...next.tracks, added];
-    if (!state.tracks.length) next.currentId = added.id;
+  if (added.length) {
+    next.tracks = [...next.tracks, ...added];
+    if (!state.tracks.length) next.currentId = added[0].id;
     next.queueVersion++;
   } else if (command.action === "remove" || command.action === "select") {
     const track = next.tracks.find((t) => t.id === command.trackId);

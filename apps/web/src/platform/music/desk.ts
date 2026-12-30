@@ -162,17 +162,25 @@ export function createMusicDesk({ api, changed, check, receipt, revoked, library
 
   async function send(action?: MusicAction): Promise<boolean> {
     if (disposed || view.busy || !summary || (pending && action)) return false;
-    if (action) pending = { ...action, version: summary.version, operationId: createOperationId() };
+    if (action) {
+      // Keep the original selection even if the host edits it before retrying a lost reply.
+      const snapshot = action.action === "import" ? { ...action, ids: [...action.ids] } : action;
+      pending = { ...snapshot, version: summary.version, operationId: createOperationId() };
+    }
     if (!pending) return false;
     const request = (sending = new AbortController());
     show({ feedback: "", failed: false });
     try {
       const result = await api.command(pending, request.signal);
       if (disposed) return false;
+      const feedback =
+        pending.action === "import"
+          ? `已添加 ${pending.ids.length} 首网易云曲目。`
+          : "本桌操作已生效。";
       pending = undefined;
       waitingFor = result;
       receipt(result);
-      show({ feedback: "本桌操作已生效。" });
+      show({ feedback });
       return true;
     } catch (error) {
       if (disposed) return false;

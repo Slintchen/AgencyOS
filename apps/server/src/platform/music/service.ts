@@ -31,6 +31,7 @@ export type MusicAccount = {
 };
 export type MusicPolicy = {
   libraryConfigured?: boolean;
+  publicNetease?: boolean;
   generation(): Promise<string>;
   valid(moduleRevision: string, binding?: MusicBinding | null): Promise<boolean>;
   bind(userId: string, provider: string): Promise<MusicBinding>;
@@ -231,6 +232,7 @@ export function createMusicControls(
     control,
     reconcile: (tableId: string) => load(tableId),
     libraryConfigured: policy?.libraryConfigured,
+    publicNetease: policy?.publicNetease,
     queuedSource: policy?.queuedSource,
   };
 }

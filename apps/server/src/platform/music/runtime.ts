@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "mongodb";
 import type { AuthUser } from "../accounts.js";
 import type { TableService } from "../tables.js";
+import type { createNetease } from "./netease.js";
 import { MusicError, musicSummary, revisionOf, type MusicCatalog } from "./kernel.js";
 import {
   createMusicControls,
@@ -17,7 +18,10 @@ import { defaultMusicStore, type MusicStore } from "./store.js";
 
 /** Server-managed only. No installed module can register a source through its SDK. */
 export type MusicCandidate = {
+  /** A misconfigured public service must not fall back to legacy personal playback. */
+  disabled?: boolean;
   library?: boolean;
+  netease?: ReturnType<typeof createNetease>["browse"];
   catalog?: MusicCatalog;
   accounts?: readonly MusicAccount[];
   source?: MusicSource;
@@ -49,6 +53,7 @@ export function createTableMusic(db: Db, options: Options) {
   function attach(id: string, seats: MusicSeats, adapter: MusicAdapter) {
     const policy: MusicPolicy = {
       libraryConfigured: candidate?.library ? !!candidate.source : undefined,
+      publicNetease: !!candidate?.netease,
       async generation() {
         if (!enabled(id)) throw new MusicError("unavailable");
         const epoch = await epochs.findOneAndUpdate(
@@ -104,9 +109,11 @@ export function createTableMusic(db: Db, options: Options) {
         if (candidate && !enabled(id)) throw new MusicError("unavailable");
         return current;
       },
-      candidate?.library && candidate.catalog
-        ? { ...adapter, catalog: candidate.catalog }
-        : adapter,
+      candidate?.disabled
+        ? { ...adapter, catalog: unavailableCatalog }
+        : (candidate?.library || candidate?.netease) && candidate.catalog
+          ? { ...adapter, catalog: candidate.catalog }
+          : adapter,
       candidate ? policy : undefined,
     );
     if (adapter.cleanup) accounts.set(adapter.cleanup.provider, adapter.cleanup);
@@ -115,6 +122,14 @@ export function createTableMusic(db: Db, options: Options) {
   }
   const context = legacyMusicContext(owner, options.running, tables.seats, attach);
 
+  const unavailableCatalog: MusicCatalog = {
+    parse() {
+      throw new MusicError("unavailable");
+    },
+    async describe() {
+      throw new MusicError("unavailable");
+    },
+  };
   function requireModule(id: string) {
     if (options.available(id) === "off") throw new MusicError("unsupported");
     if (!enabled(id)) throw new MusicError("unavailable");
@@ -122,14 +137,7 @@ export function createTableMusic(db: Db, options: Options) {
       if (id === owner.id) throw new MusicError("unavailable");
       attach(id, tables.seats, {
         store: defaultMusicStore(db, id),
-        catalog: candidate?.catalog ?? {
-          parse() {
-            throw new MusicError("unavailable");
-          },
-          async describe() {
-            throw new MusicError("unavailable");
-          },
-        },
+        catalog: candidate?.catalog ?? unavailableCatalog,
       });
     }
     return modules.get(id)!;
@@ -187,6 +195,7 @@ export function createTableMusic(db: Db, options: Options) {
     changed,
     recover,
     forTable,
+    netease: candidate?.netease,
     async source(user: AuthUser, tableId: string, trackId: string) {
       return listenerSource(
         await forTable(tableId),

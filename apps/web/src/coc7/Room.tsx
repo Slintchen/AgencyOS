@@ -1061,6 +1061,7 @@ function InvestigationRoom() {
                   active={active}
                   channel={watchRoomMusic}
                   library={hasCapability("tables.music-library-v1")}
+                  netease={hasCapability("tables.music-netease-v1")}
                 />
               </div>
             ) : music === "legacy" ? (

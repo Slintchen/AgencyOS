@@ -1,4 +1,5 @@
 @import "./host.css";
+@import "./NeteaseBrowser.css";
 
 .table-music.music-accounts {
   --music-ink: var(--p-ink);

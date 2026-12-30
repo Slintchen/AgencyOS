@@ -10,6 +10,7 @@ import { sendMailSchema } from "./mail.js";
 import { announcementSchema } from "./announcements.js";
 import { notificationDeliveredSchema } from "./notifications.js";
 import { freeRollSchema } from "./platform/dice/index.js";
+import { musicNeteaseSchema } from "./platform/music/contract.js";
 import { grantSchema, grantStates } from "./platform/grants.js";
 import {
   loginSchema,
@@ -1784,12 +1785,23 @@ const entries: RouteContract[] = [
     rawResponse: musicResponse("TableMusicQueue"),
   },
   {
+    path: "/tables/{id}/music/netease",
+    method: "post",
+    summary: "桌音乐：主持人预览网易云单曲、歌单或搜索结果",
+    description:
+      musicHost +
+      "另需能力 tables.music-netease-v1。input 去除首尾空白后，song、playlist 为 1～500 字，search 为 1～100 字。只读元数据，不返回音源或授予播放权。最多返回 100 首，truncated 表示结果被截断，duration 为秒或 null，inQueue 对应本次 queueVersion。" +
+      "确认后 PATCH /tables/{id}/music，使用 action:import、1～30 个网易云歌曲字符串编号 ids、当前音乐 version（非 queueVersion）和 operationId。400 TABLE_MUSIC_REFERENCE；429 TABLE_MUSIC_RATE。",
+    schema: musicNeteaseSchema,
+    rawResponse: musicResponse("TableMusicNetease"),
+  },
+  {
     path: "/tables/{id}/music",
     method: "patch",
     summary: "桌音乐：添加、移除、选曲、播放、暂停或设置循环",
     description:
       musicWrite +
-      "add 使用支持的曲目引用，不接收任意音源或请求头。公布 tables.music-library-v1 时只接受管理员曲库中存在的 library:数字编号。400 TABLE_MUSIC_REFERENCE、TABLE_MUSIC_CAP（最多 30 首）、TABLE_MUSIC_SELECTION 或 TABLE_MUSIC_LOOP；404 TABLE_MUSIC_TRACK；409 TABLE_MUSIC_DUPLICATE。",
+      "add 使用支持的曲目引用，不接收任意音源或请求头。library:数字编号需要 tables.music-library-v1 且曲目存在于管理员曲库。400 TABLE_MUSIC_REFERENCE、TABLE_MUSIC_CAP（最多 30 首）、TABLE_MUSIC_SELECTION 或 TABLE_MUSIC_LOOP；404 TABLE_MUSIC_TRACK；409 TABLE_MUSIC_DUPLICATE。",
     rawResponse: musicResponse("TableMusicReceipt"),
   },
   {

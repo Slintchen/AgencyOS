@@ -4,20 +4,30 @@ import { MusicHost } from "./MusicHost";
 import { initialMusic, startMusicSession, type MusicSeat, type MusicView } from "./session";
 
 type Session = ReturnType<typeof startMusicSession>;
-type Props = MusicSeat & { tableName: string; sessionGen: number };
+type Props = MusicSeat & { tableName: string; sessionGen: number; netease?: boolean };
 
 /** Key the whole subtree, including host input, before a new seat can render. */
 export function MusicPanel(props: Props) {
-  const { tableId, module, userId, sessionGen, host, active } = props;
+  const { tableId, module, userId, sessionGen, host, active, library, netease } = props;
   return (
     <SeatPanel
-      key={JSON.stringify([tableId, module, userId, sessionGen, host, active, props.library])}
+      key={JSON.stringify([tableId, module, userId, sessionGen, host, active, library, netease])}
       {...props}
     />
   );
 }
 
-function SeatPanel({ tableId, module, userId, host, active, channel, tableName, library }: Props) {
+function SeatPanel({
+  tableId,
+  module,
+  userId,
+  host,
+  active,
+  channel,
+  tableName,
+  library,
+  netease,
+}: Props) {
   const [view, setView] = useState(initialMusic);
   const [session, setSession] = useState<Session | null>(null);
   useEffect(() => {
@@ -27,7 +37,8 @@ function SeatPanel({ tableId, module, userId, host, active, channel, tableName, 
       userId,
       host,
       active,
-      library,
+      // Both public catalogues skip the legacy account and binding reads.
+      library: library || netease,
       channel,
       online: navigator.onLine !== false,
       changed: setView,
@@ -46,12 +57,13 @@ function SeatPanel({ tableId, module, userId, host, active, channel, tableName, 
       window.removeEventListener("offline", network);
       document.removeEventListener("visibilitychange", foreground);
     };
-  }, [tableId, module, userId, host, active, library, channel]);
+  }, [tableId, module, userId, host, active, library, netease, channel]);
   if (view.revoked) return null;
   return (
     <MusicControls
       tableName={tableName}
       library={library}
+      netease={netease}
       host={host}
       active={active}
       view={view}
@@ -67,6 +79,7 @@ export function MusicControls({
   host,
   active,
   library,
+  netease,
 }: {
   view: MusicView;
   session: Session | null;
@@ -74,6 +87,7 @@ export function MusicControls({
   host: boolean;
   active: boolean;
   library?: boolean;
+  netease?: boolean;
 }) {
   const { summary, desk, player, online, joining, problem } = view;
   return (
@@ -107,21 +121,21 @@ export function MusicControls({
             {summary.currentId && <strong>{summary.title || "未命名曲目"}</strong>}
           </div>
           {active && host && (
-            <>
-              <MusicHost
-                tableName={tableName}
-                library={library}
-                summary={summary}
-                busy={!online || desk.busy || desk.retry}
-                expanded={desk.expanded}
-                onExpand={(open) => void session?.desk?.expand(open)}
-                reload={() => void session?.desk?.expand(true)}
-                accounts={desk.accounts}
-                binding={desk.binding}
-                queue={desk.queue}
-                problem={desk.problem}
-                command={(action) => session?.desk?.send(action) ?? Promise.resolve(false)}
-              />
+            <MusicHost
+              tableName={tableName}
+              library={library}
+              netease={netease}
+              summary={summary}
+              busy={!online || desk.busy || desk.retry}
+              expanded={desk.expanded}
+              onExpand={(open) => void session?.desk?.expand(open)}
+              reload={() => void session?.desk?.expand(true)}
+              accounts={desk.accounts}
+              binding={desk.binding}
+              queue={desk.queue}
+              problem={desk.problem}
+              command={(action) => session?.desk?.send(action) ?? Promise.resolve(false)}
+            >
               {desk.feedback && <p role={desk.failed ? "alert" : "status"}>{desk.feedback}</p>}
               {desk.retry && (
                 <div className="music-host-row">
@@ -138,7 +152,7 @@ export function MusicControls({
                   </button>
                 </div>
               )}
-            </>
+            </MusicHost>
           )}
           {active && (
             <div className="music-local">
@@ -184,9 +198,11 @@ export function MusicControls({
                   </button>
                 )}
               <small>
-                {library
-                  ? "加入后，本机将直接连接管理员配置的公开音源，无需绑定音乐账号。"
-                  : "仅在加入后连接外部音源。能否收听取决于你的播放许可。"}
+                {netease
+                  ? "加入后，本机将直连音源。网易云音乐使用匿名访问，受限曲目可能无法播放。"
+                  : library
+                    ? "加入后，本机将直接连接管理员配置的公开音源，无需绑定音乐账号。"
+                    : "仅在加入后连接外部音源。能否收听取决于你的播放许可。"}
               </small>
             </div>
           )}

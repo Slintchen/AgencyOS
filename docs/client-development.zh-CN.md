@@ -263,13 +263,16 @@ CoC7（能力 `tables.push-v1` 与 `coc7.push-v1`）：`socket.emit('table:join'
 
 <a id="table-music"></a>
 
-### 桌内配乐（1.59.0，按实例启用）
+### 桌内配乐（自 1.59.0 起，按实例启用）
 
 仅当 `/protocol` 声明 `tables.music-v1` 且 `/modules` 中模块运行正常、`tables.features.music === true` 时才调用新桌接口。仓库快照不等于实例已启用。下文省略 `/api/v1`，用 `M` 表示 `/tables/{id}/music`（CoC7 使用调查 ID）。
 
 [CoC7 Web 面板](coc7-play.zh-CN.md#table-music)在同一席位只用一条路径。已公告桌内配乐能力但模块开关缺失或关闭时隐藏入口；请求失败或无权时也不改走旧接口。新旧客户端共用一份歌单，旧端仍整单刷新。切换席位或登录会话前先退订并释放播放器。
 
-同时公告 `tables.music-library-v1` 时，按[公开曲库说明](music-library.md)添加 `library:10001` 这类编号，不要求个人账号或逐桌绑定。旧数字编号保留但不可取源。清单无效时添加或取源返回 `503`，不回退到其他提供方。平台只按席位发放地址，离席不会使公开链接失效。
+分别检查[来源能力](music-library.md)，两者可并用，均无需网易云 Cookie 或逐桌绑定，不得回退到主持人登录。平台只按席位发放地址，离席不会使公开链接失效。
+
+- `tables.music-library-v1`：用 `add` 添加管理员提供的 `library:10001` 这类编号。仅启用曲库时，旧数字编号保留但不可取源，清单无效会使添加及取源返回 `503`。
+- `tables.music-netease-v1`（1.60.0）：进行中的现任主持人可用 `POST M/netease` 传 `{kind: 'search' | 'playlist' | 'song', input: string}` 预览。搜索传关键词，歌单和单曲传对应的 ID 或链接。`truncated` 表示仅返回部分结果；`inQueue` 仅对应返回的 `queueVersion`，歌单变化后须重新预览。预览信息不授予播放权。确认后用 `PATCH M` 传 `{action: 'import', ids: string[], version, operationId}` 原子追加 1～30 个不同的网易云单曲 ID 字符串（不是桌内曲目 ID）。使用音乐摘要的 `version`，不是 `queueVersion`。本桌歌单合计最多 30 首。
 
 推送未连接或未成功入桌时，Web 仅用 HTTP 核对摘要，间隔约 5、10、20 秒，之后约 30 秒，均错峰执行。离线停止轮询，回网重新核对。播放许可被拒时不自动重试。
 

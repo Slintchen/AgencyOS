@@ -94,6 +94,8 @@ import {
 import { createTableBoards, registerTableBoardRoutes } from "./platform/table-board.js";
 import { registerTableMusic, omitMusicCandidate } from "./platform/music/http.js";
 import { loadMusicLibrary } from "./platform/music/library.js";
+import { withNetease } from "./platform/music/public-music.js";
+import { omitNeteaseCandidate } from "./platform/music/omit-netease.js";
 import {
   createTableMusic,
   type MusicCandidate,
@@ -147,7 +149,7 @@ export interface AppOptions extends ModuleOptions {
   sessionDays?: number;
   /** Test delivery transport. Production always uses TLS SMTP. */
   mailDelivery?: MailDelivery;
-  /** Only tests may inject arbitrary providers. Normal deployments use AGENCY_MUSIC_CATALOG. */
+  /** Only tests may inject arbitrary providers. Production sources are operator-configured. */
   tableMusicCandidate?: MusicCandidate;
   /** The standalone server schedules an orderly rebuild after acknowledging an SDK install. */
   reloadApi?: () => void;
@@ -226,12 +228,15 @@ export async function buildApp(options: AppOptions = {}) {
 
 async function assembleApp({ tableMusicCandidate, ...options }: AppOptions, opened: Opened) {
   const catalog = process.env.AGENCY_MUSIC_CATALOG;
-  const candidate =
-    process.env.NODE_ENV === "test" && tableMusicCandidate
-      ? tableMusicCandidate
-      : catalog
-        ? await loadMusicLibrary(catalog)
-        : undefined;
+  const injected = process.env.NODE_ENV === "test" ? tableMusicCandidate : undefined;
+  const library = !injected && catalog ? await loadMusicLibrary(catalog) : undefined;
+  const mode = process.env.AGENCY_MUSIC_NETEASE;
+  const invalidMode = !!mode && mode !== "public";
+  const candidate: MusicCandidate | undefined =
+    injected ??
+    (mode === "public"
+      ? withNetease(library)
+      : (library ?? (invalidMode ? { disabled: true } : undefined)));
   const client = new MongoClient(
     options.mongoUri ?? process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/triangle_agency",
     { serverSelectionTimeoutMS: 5000 },
@@ -316,16 +321,16 @@ async function assembleApp({ tableMusicCandidate, ...options }: AppOptions, open
       ? published
       : await contractFor(published, registry.modules);
   if (!candidate) omitMusicCandidate(openapi);
+  else if (!candidate.netease) omitNeteaseCandidate(openapi);
   const app = Fastify({
     logger: options.logger ?? true,
     bodyLimit: 128 * 1024,
     trustProxy: proxyTrust(process.env.TRUST_PROXY),
   });
   opened.app = app;
-  if (candidate?.library && !candidate.source)
-    app.log.error(
-      "Invalid AGENCY_MUSIC_CATALOG. Music additions and source requests are disabled.",
-    );
+  if (invalidMode) app.log.error("Invalid AGENCY_MUSIC_NETEASE. NetEase playback is disabled.");
+  if (library && !library.source)
+    app.log.error("Invalid AGENCY_MUSIC_CATALOG. Administrator library is unavailable.");
   // Installed modules the server does not run: why, for the deployer (`GET /modules` says it too).
   for (const entry of installed)
     if (entry.loadError !== undefined)
@@ -604,6 +609,7 @@ async function assembleApp({ tableMusicCandidate, ...options }: AppOptions, open
 
   const protocol = protocolFor(registry.modules, !!candidate);
   if (candidate?.library) protocol.capabilities.push("tables.music-library-v1");
+  if (candidate?.netease) protocol.capabilities.push("tables.music-netease-v1");
   const webFiles = (id: string) => (ready(id) ? sdk.webFiles(id, registry) : undefined);
   registerSdkWeb(app, webFiles);
   app.get("/api/v1/protocol", async () => {

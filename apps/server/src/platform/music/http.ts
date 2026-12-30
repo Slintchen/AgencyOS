@@ -5,6 +5,8 @@ import { ApiError } from "../errors.js";
 import {
   musicBindingSchema,
   musicCommandSchema,
+  musicCommandWithoutImportSchema,
+  musicNeteaseSchema,
   musicProviderSchema,
   musicSinceSchema,
 } from "./contract.js";
@@ -33,6 +35,7 @@ export function omitMusicCandidate(document: PublishedContract) {
     "TableMusicState",
     "TableMusicReceipt",
     "TableMusicQueue",
+    "TableMusicNetease",
     "TableMusicSource",
     "TableMusicBinding",
     "MusicAccounts",
@@ -127,8 +130,35 @@ export function registerTableMusic(app: FastifyInstance, music: TableMusic) {
       }),
     );
   }
+  const browse = music.netease;
+  if (browse) {
+    app.post<Table>(
+      `${path}/netease`,
+      { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } },
+      (req, reply) =>
+        respond(reply, async () => {
+          const id = uuid.parse(req.params.id);
+          const controls = await music.forTable(id);
+          const before = await controls.read(id, req.user, true);
+          if (before.table.status !== "active") throw new MusicError("closed");
+          const page = await browse(musicNeteaseSchema.parse(req.body));
+          const { table, state } = await controls.read(id, req.user, true);
+          if (table.status !== "active") throw new MusicError("closed");
+          if (table.musicHostTerm !== before.table.musicHostTerm) throw new MusicError("stale");
+          const queued = new Set(
+            state.tracks.filter((t) => t.provider === "netease").map((t) => t.ref),
+          );
+          return {
+            name: page.name,
+            truncated: page.truncated,
+            queueVersion: state.queueVersion,
+            tracks: page.tracks.map((track) => ({ ...track, inQueue: queued.has(track.id) })),
+          };
+        }),
+    );
+  }
   for (const [suffix, schema] of [
-    ["", musicCommandSchema],
+    ["", browse ? musicCommandSchema : musicCommandWithoutImportSchema],
     ["/binding", musicBindingSchema],
   ] as const) {
     app.patch<Table>(path + suffix, (req, reply) =>

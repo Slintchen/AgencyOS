@@ -59,12 +59,14 @@ export async function startCandidate(
   t: TestContext,
   modules: AppOptions["modules"] = [coc7Module],
   libraryPath?: string,
+  netease?: MusicCandidate | string,
 ) {
   const { candidate, mock } = candidateFixture();
   const settings = [
     "NODE_ENV",
     "AGENCY_VALIDATE_CONTRACT",
     "AGENCY_MUSIC_CATALOG",
+    "AGENCY_MUSIC_NETEASE",
     "COC7_NETEASE_API_URL",
     "COC7_MUSIC_COOKIE_KEY",
   ];
@@ -77,6 +79,8 @@ export async function startCandidate(
   });
   process.env.NODE_ENV = "test";
   process.env.AGENCY_VALIDATE_CONTRACT = "1";
+  if (typeof netease === "string") process.env.AGENCY_MUSIC_NETEASE = netease;
+  else delete process.env.AGENCY_MUSIC_NETEASE;
   if (libraryPath) process.env.AGENCY_MUSIC_CATALOG = libraryPath;
   else delete process.env.AGENCY_MUSIC_CATALOG;
   delete process.env.COC7_NETEASE_API_URL;
@@ -90,7 +94,12 @@ export async function startCandidate(
     themes: [],
     logger: false,
     openHosting: false,
-    tableMusicCandidate: libraryPath ? undefined : candidate,
+    tableMusicCandidate:
+      typeof netease === "object"
+        ? netease
+        : libraryPath || netease !== undefined
+          ? undefined
+          : candidate,
   });
   const { db, app } = instance;
   t.after(async () => {
@@ -113,7 +122,11 @@ export async function startCandidate(
     });
     assert.equal(result.statusCode, 201);
     const { token, user } = result.json().data;
-    const request = async (method: "GET" | "PATCH" | "DELETE", path: string, payload?: object) =>
+    const request = async (
+      method: "GET" | "POST" | "PATCH" | "DELETE",
+      path: string,
+      payload?: object,
+    ) =>
       app.inject({
         method,
         url: `/api/v1${path}`,

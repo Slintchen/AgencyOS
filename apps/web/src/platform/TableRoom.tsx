@@ -21,6 +21,7 @@ import {
   KeyRound,
   Lock,
   MessageSquare,
+  Music2,
   Play,
   Puzzle,
   RefreshCw,
@@ -68,7 +69,11 @@ import {
 import { useReportGenericModule } from "./GenericModuleShell";
 import { tableFeatures } from "./tableFeatures";
 import { usePlatform } from "./PlatformProvider";
-import { useGenericTableRealtime } from "./realtime";
+import { useGenericTableRealtime, watchTableMusic } from "./realtime";
+import { genericMusicSeat } from "./genericMusic";
+import { MusicPanel } from "./music/MusicPanel";
+import "./music/music.css";
+import "./generic-music.css";
 import {
   joinCandidates,
   multiclassSeats,
@@ -123,6 +128,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
   const { mobile, toggle } = useMobileRoom();
   const { user, sessionGen, refreshMe } = useAuth();
   const { moduleById, hasCapability } = usePlatform();
+  const musicDialog = useRef<HTMLDialogElement>(null);
 
   const [table, setTable] = useState<GenericTable | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1108,6 +1114,18 @@ function SessionTable({ tableId }: { tableId?: string }) {
 
   const activeTable = table;
   const focused = mobile && table.access.viewer && (tab === "chat" || tab === "rolls");
+  const music = genericMusicSeat(table, module, user?.id, hasCapability);
+  const musicButton = music && (
+    <button
+      type="button"
+      className={focused ? undefined : "p-btn small"}
+      aria-haspopup="dialog"
+      onClick={() => musicDialog.current?.showModal()}
+    >
+      {!focused && <Music2 size={14} aria-hidden="true" />}
+      配乐
+    </button>
+  );
   const canJoin =
     activeTable.status === "recruiting" && !activeTable.access.host && !activeTable.access.member;
   const canLeave = activeTable.status === "recruiting" && activeTable.access.member;
@@ -1254,6 +1272,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
             <RefreshCw size={14} />
             刷新
           </button>
+          {!focused && musicButton}
           {canLeave && (
             <button
               type="button"
@@ -1322,6 +1341,29 @@ function SessionTable({ tableId }: { tableId?: string }) {
 
       {error && <div className="p-alert error">{error}</div>}
       {actionError && <div className="p-alert error">{actionError}</div>}
+      {/* Closing the dialog or switching chat layouts must not dispose a listening seat. */}
+      {music && (
+        <dialog ref={musicDialog} className="p-table-music" aria-label="桌内配乐">
+          <header>
+            <strong>{table.title}</strong>
+            <button
+              type="button"
+              className="p-btn small"
+              onClick={() => musicDialog.current?.close()}
+            >
+              <X size={16} aria-hidden="true" />
+              收起配乐
+            </button>
+          </header>
+          <MusicPanel
+            {...music}
+            netease={hasCapability("tables.music-netease-v1")}
+            tableName={table.title}
+            sessionGen={sessionGen}
+            channel={watchTableMusic}
+          />
+        </dialog>
+      )}
       {table.status === "active" &&
         (table.access.host || table.access.member) &&
         module?.state === "running" &&
@@ -1481,6 +1523,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
                 detail={`${module?.name ?? "通用桌"} · ${isObserver ? "旁观只读" : table.status === "ended" ? "已结束" : table.status === "recruiting" ? "招募中" : "进行中"}`}
                 close={toggle}
               >
+                {musicButton}
                 {hasChat && (
                   <button type="button" onClick={() => setTab(tab === "chat" ? "rolls" : "chat")}>
                     {tab === "chat" ? "骰子" : "聊天"}
@@ -1501,7 +1544,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
             </div>
           ) : (
             <>
-              {!tab && module && (
+              {!tab && module && (hasBoard || !music) && (
                 <div className="p-empty">
                   {hasBoard ? "点击右侧「线索板」开始协作。" : "本桌没有启用桌内工具。"}
                 </div>

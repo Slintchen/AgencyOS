@@ -2,6 +2,10 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.60.0 — 2026-12-30 — Public NetEase catalogue
+
+With `tables.music-netease-v1`, the active host can preview songs, search results or a public playlist via `POST /tables/{id}/music/netease` and append 1–30 IDs in one `PATCH /tables/{id}/music` (`action: import`). Previews do not change playback. Each listener requests public audio directly; availability is not guaranteed. SDK `0.3.17` remains sufficient. See [compatibility](api-compatibility.md#1600).
+
 ## 1.59.0 — 2026-12-30 — Table music and public library
 
 - SDK `0.3.17` adds the opt-in `tables.features.music` flag. Servers advertising `tables.music-v1` expose [eight HTTP operations and a seat-only summary event](client-development.md#table-music). `tables.music-library-v1` identifies the [operator-managed public library](music-library.md#english).

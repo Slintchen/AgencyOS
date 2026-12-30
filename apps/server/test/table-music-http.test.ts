@@ -16,7 +16,7 @@ test("music candidate: both clients serialize a single CoC7 queue and replay eac
     reader = player.at(id);
   const protocol = (await kp.request("GET", "/protocol")).json().data;
   assert.ok(protocol.capabilities.includes("tables.music-v1"));
-  assert.equal(protocol.contractVersion, "1.59.0");
+  assert.equal(protocol.contractVersion, "1.60.0");
   assert.equal(protocol.minimumClientContract, "1.0.0");
   const modules = (await kp.request("GET", "/modules")).json().data;
   assert.equal(modules.modules[0].tables.features.music, true);

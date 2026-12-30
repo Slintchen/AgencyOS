@@ -263,13 +263,16 @@ Archives and Playwall must come from authorized APIs. Render Markdown with raw H
 
 <a id="table-music"></a>
 
-### Table music (1.59.0, opt-in)
+### Table music (since 1.59.0, opt-in)
 
 Use the new table endpoints only if `/protocol` advertises `tables.music-v1` and `/modules` reports a running module with `tables.features.music === true`. The repository snapshot alone does not enable them. Paths below omit `/api/v1`; `M` means `/tables/{id}/music` (the investigation ID for CoC7).
 
 The [CoC7 Web panel](coc7-play.md#table-music) selects one path per seat. If the server advertises `tables.music-v1` but the module flag is absent or false, hide the panel. Never switch to legacy on errors or denied access. Old and new clients share one queue; old clients still refresh the full list. On a seat or session change, unsubscribe and release the player before switching.
 
-If the server also advertises `tables.music-library-v1`, add [public library](music-library.md#english) references such as `library:10001`. No personal login or table binding is required. Legacy numeric entries remain but cannot be resolved. An invalid catalog returns `503` on additions and source requests, without provider fallback. Seat checks gate URL issuance; leaving does not revoke a public URL.
+Check [source capabilities](music-library.md#english) independently. Both may be present; neither needs a NetEase Cookie or table binding. Do not fall back to a host login. Seat checks gate URL issuance; leaving does not revoke a public URL.
+
+- `tables.music-library-v1`: use `add` with `library:10001` or another operator-provided reference. In library-only mode, legacy numeric entries remain but cannot be resolved, and an invalid catalog returns `503` for additions and source requests.
+- `tables.music-netease-v1` (1.60.0): the current host of an active table can preview via `POST M/netease` with `{kind: 'search' | 'playlist' | 'song', input: string}`. Use keywords for search or a matching ID or link otherwise. `truncated` indicates partial results; `inQueue` applies only to the returned `queueVersion`. Refresh stale previews. Metadata is not a playback grant. After confirmation, `PATCH M` with `{action: 'import', ids: string[], version, operationId}` atomically appends 1–30 distinct NetEase song ID strings, not table track IDs. Use the music summary's `version`, not `queueVersion`. The entire queue is limited to 30 tracks.
 
 Without a connected, joined push channel, Web checks the summary over HTTP at roughly 5, 10, 20 and then 30 second intervals with jitter, not the full queue. Stop polling offline and recheck on return. Do not automatically retry denied playback.
 

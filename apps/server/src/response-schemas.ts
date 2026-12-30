@@ -29,7 +29,7 @@ import { studioRecapView, suggestionResult, suggestionView } from "./coc7/sugges
 import { settings as tacticalSettings } from "./platform/tactical-model.js";
 import { tacticalPolicy } from "./sdk/tactical.js";
 import { boardRejections } from "./platform/table-board.js";
-import { musicProviderSchema } from "./platform/music/contract.js";
+import { musicProviderSchema, neteaseSongIdSchema } from "./platform/music/contract.js";
 import { ruleDeclarations } from "./platform/studio-adaptations.js";
 const importFieldKeys = [
   "STR",
@@ -1479,6 +1479,25 @@ const musicSchemas: Record<string, Schema> = {
     z.strictObject({
       queueVersion: musicVersion,
       tracks: z.array(z.strictObject({ id: z.uuid(), title: musicTitle })).max(30),
+    }),
+  ),
+  TableMusicNetease: json(
+    z.strictObject({
+      name: musicTitle,
+      truncated: z.boolean(),
+      queueVersion: musicVersion,
+      tracks: z
+        .array(
+          z.strictObject({
+            id: neteaseSongIdSchema,
+            title: musicTitle.min(1),
+            artist: musicTitle,
+            album: musicTitle,
+            duration: z.number().positive().max(86400).nullable(),
+            inQueue: z.boolean(),
+          }),
+        )
+        .max(100),
     }),
   ),
   TableMusicReceipt: json(z.strictObject({ version: musicVersion })),

@@ -154,7 +154,11 @@ test("SDK 版本：同一 minor 内向下兼容，模块需要的补丁版本更
   assert.throws(() => packaged(sdkVersion, "true"), { code: "PACKAGE_MANIFEST" });
   assert.throws(() => createModuleRegistry([packaged("0.3.16", true)]), /SDK 0\.3\.17/);
   assert.doesNotThrow(() => createModuleRegistry([packaged(sdkVersion, true)]));
-  for (const capability of ["tables.music-v1", "tables.music-library-v1"])
+  for (const capability of [
+    "tables.music-v1",
+    "tables.music-library-v1",
+    "tables.music-netease-v1",
+  ])
     assert.throws(
       () => createModuleRegistry([{ ...manifest(sdkVersion), capabilities: [capability] }]),
       /declared twice/,

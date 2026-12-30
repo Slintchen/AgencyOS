@@ -1,0 +1,54 @@
+dialog.p-table-music {
+  --music-ink: var(--p-ink);
+  --music-muted: var(--p-muted);
+  --music-line: var(--p-line-strong);
+  --music-accent: var(--p-accent);
+  --music-surface: var(--p-surface-alt);
+  /* The workspace outside the mobile chat is hidden, including its inherited visibility. */
+  visibility: visible;
+  box-sizing: border-box;
+  width: min(94vw, 36rem);
+  max-height: 90dvh;
+  margin: auto;
+  padding: 0 clamp(12px, 4vw, 22px) 18px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--p-surface);
+  color: var(--p-ink);
+  border: 1px solid var(--p-line);
+  border-radius: var(--p-radius-l);
+  box-shadow: var(--p-modal-shadow);
+}
+dialog.p-table-music::backdrop {
+  background: var(--p-overlay);
+}
+.p-table-music > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--p-line);
+  margin-bottom: 12px;
+  background: var(--p-surface);
+}
+.p-table-music > header strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.p-table-music > header button {
+  flex: none;
+}
+@media (pointer: coarse), (max-width: 600px) {
+  .p-table-music :is(button, input, select) {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+  .p-table-music :is(input, select) {
+    font-size: 16px;
+  }
+}

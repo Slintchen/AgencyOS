@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { io, type Socket } from "socket.io-client";
 import { api, getToken, onSessionChange } from "../api";
+import type { MusicChannel } from "./music/feed";
 import type { TableMessage } from "./types";
 
 // Shared Socket.IO transport for generic tables and character sheets (`table:join`, `table:leave`,
@@ -434,3 +435,18 @@ export const transportJoined = (id?: string) =>
 
 /** Whether a table's channel is joined and push is available (else callers poll). */
 export const isTableLive = (tableId: string) => isSocketLive(tableId);
+
+/** Music needs explicit push support; chat-only sockets still use the feed's HTTP fallback. */
+export const watchTableMusic: MusicChannel = (tableId, observer) => {
+  const update = () => {
+    if (capabilities && !capabilities.includes("tables.music-v1")) observer.revoked();
+    else observer.live(transportJoined(tableId) && !!capabilities?.includes("tables.push-v1"));
+  };
+  const release = subscribeNotice(tableId, { event: "table:music", fn: observer.event });
+  const stop = watchTransport(update);
+  update();
+  return () => {
+    stop();
+    release();
+  };
+};

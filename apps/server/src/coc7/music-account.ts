@@ -54,15 +54,22 @@ export async function registerMusicAccounts(
     canKeepAccount?: (user: AuthUser) => Promise<boolean>;
   },
 ) {
-  const source = musicProvider(options);
+  // An explicit public-mode selection (including a typo) never enables legacy login.
+  // Existing records can still be removed via either account cleanup endpoint.
+  const publicOnly = !!process.env.AGENCY_MUSIC_NETEASE;
+  const source = musicProvider(publicOnly ? { apiUrl: "" } : options);
   const accounts = storage.collection<Account>("coc7MusicAccounts"),
-    key = musicCookieKey(options.cookieKey ?? process.env.COC7_MUSIC_COOKIE_KEY),
+    key = publicOnly
+      ? null
+      : musicCookieKey(options.cookieKey ?? process.env.COC7_MUSIC_COOKIE_KEY),
     configured = source.secureCookieTransport && !!key;
-  const missingReason = !source.configured
-    ? "服务端尚未配置网易云开源音乐服务。"
-    : !source.secureCookieTransport
-      ? "Cookie登录需要HTTPS或本机音乐服务。"
-      : "服务端尚未配置音乐登录加密密钥。";
+  const missingReason = publicOnly
+    ? "当前仅使用公开音源，无需绑定网易云账号。"
+    : !source.configured
+      ? "服务端尚未配置网易云开源音乐服务。"
+      : !source.secureCookieTransport
+        ? "Cookie登录需要HTTPS或本机音乐服务。"
+        : "服务端尚未配置音乐登录加密密钥。";
   // A keeper's own login: platform GMs, and players holding a CoC7 host grant in effect.
   const canKeepAccount = options.canKeepAccount ?? (async (user: AuthUser) => isPlatformGm(user));
   const keeper = async (req: FastifyRequest) => {

@@ -2,6 +2,10 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.60.0 — 2026-12-30 — 网易云公开曲目
+
+公告 `tables.music-netease-v1` 的实例允许进行中桌的主持人通过 `POST /tables/{id}/music/netease` 搜索、预览单曲或公开歌单，再通过 `PATCH /tables/{id}/music`（`action: import`）一次追加 1～30 个编号。预览不改变播放状态。每位听众直接向音源站请求公开音频，不保证每首都能播放。SDK 仍为 `0.3.17`。见[兼容说明](api-compatibility.zh-CN.md#1600)。
+
 ## 1.59.0 — 2026-12-30 — 桌内配乐与公开曲库
 
 - SDK `0.3.17` 新增默认关闭的 `tables.features.music` 开关。公告 `tables.music-v1` 的实例提供 [8 项 HTTP 操作和仅在席成员可收的摘要事件](client-development.zh-CN.md#table-music)。`tables.music-library-v1` 表示使用[管理员维护的公开曲库](music-library.md)。
