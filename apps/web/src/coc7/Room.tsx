@@ -63,11 +63,14 @@ import { canLinkRoll } from "./opposedLinkRules";
 import { WhisperPanel } from "./WhisperPanel";
 import type { WhisperPeer } from "./WhisperPanel";
 import { BgmPanel } from "./BgmPanel";
+import { musicMode } from "./musicMode";
+import { MusicPanel } from "../platform/music/MusicPanel";
+import "../platform/music/music.css";
 import type { Card, Catalog, Message, Scenario } from "./types";
 import { canResumeScenario } from "../platform/recent-room";
 import { useRememberRoom } from "../platform/useRememberRoom";
 import { SessionBreak } from "../platform/SessionBreak";
-import { useTableRefresh } from "./tableEvents";
+import { useTableRefresh, watchRoomMusic } from "./tableEvents";
 import { useMapMessages, useMessages } from "./useMessages";
 import { ChannelTabs, ChannelTarget } from "../platform/scene-chat/ChannelPicker";
 import { ChannelLabel } from "../platform/scene-chat/ChannelLabel";
@@ -87,7 +90,7 @@ export function CocRoom() {
 function InvestigationRoom() {
   const { mobile, toggle } = useMobileRoom();
   const dock = useDossier();
-  const [tools, setTools] = useState<"encounters" | "story" | null>(null);
+  const [tools, setTools] = useState<"encounters" | "story" | "sound" | null>(null);
   const [drawerTarget, setDrawerTarget] = useState<HTMLDivElement | null>(null);
   const [mindCard, setMindCard] = useState<string | null>(null);
   const [identityOpen, setIdentityOpen] = useState(false);
@@ -311,6 +314,16 @@ function InvestigationRoom() {
     : !!(room.studioRecap?.clues.length || room.studioRecap?.outcomes.length);
   const pane = dossier && tools;
   const sanity = moduleById("coc7")?.capabilities.includes("coc7.sanity-v1");
+  const music = musicMode(moduleById("coc7"), hasCapability, own || participant, s.status);
+  const dice = canInteract && bridge && (
+    <DiceBridgePanel
+      key={access}
+      coc
+      tableId={s.id}
+      manage={own}
+      onSelection={setExternalDiceTable}
+    />
+  );
   const mapChat: RoomChat = {
     channels,
     role: { secrets: own || observer, ended: !active },
@@ -426,15 +439,7 @@ function InvestigationRoom() {
                 )}
             </div>
           </header>
-          {canInteract && bridge && (
-            <DiceBridgePanel
-              key={access}
-              coc
-              tableId={s.id}
-              manage={own}
-              onSelection={setExternalDiceTable}
-            />
-          )}
+          {!dossier && dice}
           <ChannelTabs channels={channels} />
           <div className="abyss-messages" data-m2-feed="" ref={scroller}>
             {hasMore && (
@@ -769,6 +774,15 @@ function InvestigationRoom() {
                     {!active ? "结团复盘" : own ? "手册与线索" : "见闻与线索"}
                   </button>
                 )}
+                {(music || dice) && (
+                  <button
+                    type="button"
+                    aria-pressed={tools === "sound"}
+                    onClick={() => setTools("sound")}
+                  >
+                    {music && dice ? "配乐与骰娘" : music ? "配乐" : "骰娘"}
+                  </button>
+                )}
                 <button type="button" aria-label="关闭桌内工具" onClick={() => setTools(null)}>
                   <X size={20} />
                 </button>
@@ -1032,7 +1046,27 @@ function InvestigationRoom() {
               }}
             />
           )}
-          <BgmPanel scenarioId={id!} keeper={own} active={active} />
+          <div className="m35-sound">
+            {dossier && dice}
+            {music === "platform" ? (
+              <div className="abyss-panel abyss-table-music">
+                <small>ATMOSPHERE</small>
+                <MusicPanel
+                  tableId={s.id}
+                  tableName={s.title}
+                  module="coc7"
+                  userId={me}
+                  sessionGen={sessionGen}
+                  host={own}
+                  active={active}
+                  channel={watchRoomMusic}
+                  library={hasCapability("tables.music-library-v1")}
+                />
+              </div>
+            ) : music === "legacy" ? (
+              <BgmPanel key={access} scenarioId={s.id} keeper={own} active={active} />
+            ) : null}
+          </div>
           <button className="abyss-rules-button" onClick={() => setRules(true)}>
             <BookOpen size={18} />
             规则备忘

@@ -29,6 +29,8 @@ export const platformCollections: ReadonlySet<string> = new Set([
   "scenarioReleases",
   "tableLaunches",
   "tableMessages",
+  "tableMusicStates",
+  "tableMusicEpochs",
   "diceBridgeBots",
   "diceBridgeIdentities",
   "diceBridgeBindings",

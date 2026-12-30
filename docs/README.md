@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform release**: `v1.0.1-rc.3` · **Public API contract**: `1.58.0` · **Module SDK**: `0.3.16` · **Theme format**: `1`
+**Platform release**: `v1.0.1-rc.3` · **Public API contract**: `1.59.0` · **Module SDK**: `0.3.17` · **Theme format**: `1`
 
 This index covers repository documentation for deployers, module and theme authors, and client developers. It does not include local working notes or private deployment records.
 
@@ -17,7 +17,8 @@ This index covers repository documentation for deployers, module and theme autho
 | [Development & Deployment Guide](development.md) | Local setup, environment variables, MongoDB and dev scripts | [开发与部署指南](development.zh-CN.md) |
 | [Linux Deployment](deployment.md) | New installations: small-group and full systemd/nginx setups | [Linux 部署](deployment.zh-CN.md) |
 | [Packaged Linux Updates](packaged-deployment.md) | Tarball release updates and rollback for existing systemd hosts | [打包更新与回滚](packaged-deployment.zh-CN.md) |
-| [CoC7 Music Service](coc7-music.md) | Optional local NetEase Cloud Music API service setup (Chinese) | — |
+| [Public music library](music-library.md#english) | Operator-managed catalog, direct HTTPS playback and rollback | [桌内配乐与公开曲库](music-library.md) |
+| [Legacy CoC7 Music Service](coc7-music.md) | Optional local NetEase Cloud Music API service setup (Chinese) | — |
 | [Keeper NetEase Cookie Login](music-cookie.md) | Server-side encryption key setup and VIP audio boundaries | [守密人网易云 Cookie 登录](music-cookie.zh-CN.md) |
 
 ---
@@ -28,7 +29,7 @@ This index covers repository documentation for deployers, module and theme autho
 
 | Document | Summary | 简体中文 |
 | --- | --- | --- |
-| **[Module SDK Guide](module-sdk.md)** | `@agencyos/module-sdk` (`0.3.16`) manifest, generic tables, Studio adapters, sheets, context services, OpenAPI contract and security boundaries | **[模块 SDK 指南](module-sdk.zh-CN.md)** |
+| **[Module SDK Guide](module-sdk.md)** | `@agencyos/module-sdk` (`0.3.17`) manifest, generic tables, Studio adapters, sheets, context services, OpenAPI contract and security boundaries | **[模块 SDK 指南](module-sdk.zh-CN.md)** |
 | [Dice bridge](../examples/modules/dice-chat/DICE-BRIDGE-README.md) | Standalone Dice!, OneBot v11 and table integration | [外部骰娘](../examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md) |
 | [Tactical maps](tactical-map.md) | Set up a table, bind sheets, split parties and integrate modules | [战棋地图](tactical-map.zh-CN.md) |
 | **[Platform Theme SDK Guide](themes.md)** | `theme.json` (`format: 1`) home/hall layouts, palettes, stylesheets and validation | **[平台主题 SDK 指南](themes.zh-CN.md)** |
@@ -46,7 +47,7 @@ This index covers repository documentation for deployers, module and theme autho
 | [Third-Party Client Tutorial](client-development.md) | End-to-end guide from sign-in and capability discovery to realtime sync | [第三方客户端开发教程](client-development.zh-CN.md) |
 | [Scenario resources](scenario-resources.md) | Private releases, chapter visibility and installing a tactical setup at a table | [剧本资源](scenario-resources.zh-CN.md) |
 | [Public API Compatibility Policy](api-compatibility.md) | Versioning rules, deprecation windows and compatibility guarantees | [公开 API 版本兼容约定](api-compatibility.zh-CN.md) |
-| [API Change Log](api-changelog.md) | Contract history from `1.0.0` through `1.58.0` | [API 变更日志](api-changelog.zh-CN.md) |
+| [API Change Log](api-changelog.md) | Contract history from `1.0.0` through `1.59.0`, including the [table music protocol](client-development.md#table-music) | [API 变更日志](api-changelog.zh-CN.md) |
 | [Public Offline Snapshots](offline-snapshots.md) | Offline snapshot structure, permissions and expiry | [公开离线快照接口](offline-snapshots.zh-CN.md) |
 | [OpenAPI 3.1 Snapshot](../contracts/openapi-v1.json) | Bundled contract snapshot; target server OpenAPI also includes its installed-module routes | — |
 | [Runnable HTTP Example](../examples/client/README.md) | Dependency-free end-to-end HTTP integration example | [HTTP 示例](../examples/client/README.zh-CN.md) |

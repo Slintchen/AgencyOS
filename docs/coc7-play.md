@@ -2,7 +2,7 @@
 
 **English** | [简体中文](coc7-play.zh-CN.md)
 
-Contract **1.58.0**, CoC7 **1.24.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
+Contract **1.59.0**, CoC7 **1.25.0**, minimum client contract **1.0.0**. Official and third-party clients share `/api/v1`. Discover `coc7.custom-dice`, `coc7.luck`, `coc7.retract`, `coc7.combat-v1`, `coc7.npc-speech` through `/protocol`. [OpenAPI](../contracts/openapi-v1.json) defines every request and response field.
 
 With `coc7.dice-bridge-v1`, the Keeper can switch [external bots](../examples/modules/dice-chat/DICE-BRIDGE-README.md) at the table. Standalone Dice! can use the active player’s approved investigator values for checks such as `.ra 侦查`. Bot-side `.st` changes never update the investigator on the platform.
 
@@ -62,6 +62,16 @@ With `coc7.studio-suggestions-v1`, an [effect linked in Studio](studio.md#map-ef
 - **Item:** check the name, quantity and recipient. A full backpack leaves the award pending until there is a free slot. If a response is lost, [retry the original action](client-development.md#studio-suggestions) rather than awarding it manually.
 
 **Completed investigations are visible only to the final keeper and players seated at closure**, even without Studio. A platform GM who only observed cannot reopen or download them. Pending suggestions expire without applying any effects. With `coc7.studio-recap-v1`, expand 结团复盘 · 只读 in the sealed room to review delivered clues and applied rulings. The keeper can review the table's records; a player sees only their own original account/card pair, even for table-wide clues. TXT and ZIP include the same filtered recap, not the project, hidden maps or unresolved suggestions. Starting another investigation from the same release does not carry over this history.
+
+<a id="table-music"></a>
+
+## Table music
+
+The default panel is 调查背景音乐 when available. On a [server with table music enabled](client-development.md#table-music), look for **桌内配乐** after play starts. Only the current keeper and seated players see it. Sealed investigations show a read-only summary.
+
+- **Keeper:** choose 展开歌单与账号, add a track, select it and press 播放本桌配乐. For the [public library](music-library.md#english), enter an operator-provided reference such as `library:10001` instead of a numeric NetEase ID. No account link is needed. If a write is unconfirmed, use 按原请求重试. Linking an eligible account with 在本桌使用 permits catalog lookup only. 解除本桌关联 affects just this table.
+- **Everyone, including the keeper:** 本桌播放中 describes the table, not your speakers. Choose 加入聆听 and check 本机. If the browser blocks playback, choose 点击恢复播放. Volume and 退出聆听 affect only this device. Each listener needs permission; NetEase group playback is unverified.
+- **Account owner:** in 个人资料 → 音乐账号, confirm removal to revoke that account's links across all tables, even if you no longer host. A legacy login can only be cleared here. This panel does not connect new accounts.
 
 ## Clear display
 

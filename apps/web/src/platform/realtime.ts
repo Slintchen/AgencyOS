@@ -17,9 +17,19 @@ type TableListener = {
 
 type ListListener = (event: { tableId?: string; module?: string }) => void;
 /** A table event other than chat and sheets (`table:rulebooks`, `table:board`), or a rejoin of its channel. */
-type NoticeListener = { event: string; fn: (payload: unknown) => void; onRejoin?: () => void };
+type NoticeListener = {
+  event: TableNoticeEvent;
+  fn: (payload: unknown) => void;
+  onRejoin?: () => void;
+};
 /** The table events `useTableNotice` may listen to. */
-const noticeEvents = ["table:rulebooks", "table:board", "table:tactical"] as const;
+const noticeEvents = [
+  "table:rulebooks",
+  "table:board",
+  "table:tactical",
+  "table:music",
+  "coc7:changed",
+] as const;
 export type TableNoticeEvent = (typeof noticeEvents)[number];
 type SheetListener = (event: { sheetId?: string; module?: string; version?: number }) => void;
 
@@ -31,16 +41,20 @@ const listListeners = new Set<ListListener>();
 const sheetListeners = new Map<string, Set<SheetListener>>();
 const liveWatchers = new Set<() => void>();
 const noticeListeners = new Map<string, Set<NoticeListener>>();
+const scenarioListeners = new Set<(tableId: string) => void>();
+let capabilities: string[] | undefined;
 
 let hasTablePush: boolean | null = null;
 let protocolReq = 0;
 
 function checkCapabilities() {
   const asked = ++protocolReq;
+  capabilities = undefined;
   hasTablePush = null;
   void api<{ capabilities?: string[] }>("/protocol")
     .then((proto) => {
       if (asked !== protocolReq) return;
+      capabilities = proto.capabilities;
       const caps = proto.capabilities ?? [];
       hasTablePush = caps.includes("tables.push-v1") || caps.includes("tables.chat-v1");
       notifyLive();
@@ -71,10 +85,11 @@ function releaseTableChannel(tableId: string) {
 function joinTableChannel(tableId: string) {
   const current = socket;
   if (!current?.connected) return;
+  const connection = protocolReq;
   current
     .timeout(5000)
     .emit("table:join", { tableId }, (err: Error | null, ack?: { ok: boolean }) => {
-      if (current !== socket || !watchingTable(tableId)) return;
+      if (current !== socket || connection !== protocolReq || !watchingTable(tableId)) return;
       if (!err && ack?.ok) {
         joinedTables.add(tableId);
         // Refetch latest table, chat, rolls, and seated sheets after ack.
@@ -91,6 +106,7 @@ function hasAnyListeners() {
   return (
     tableListeners.size > 0 ||
     noticeListeners.size > 0 ||
+    scenarioListeners.size > 0 ||
     listListeners.size > 0 ||
     sheetListeners.size > 0
   );
@@ -101,6 +117,8 @@ function ensureSocket() {
   if (socket && socketToken === token) return;
   socket?.disconnect();
   socket = null;
+  ++protocolReq;
+  capabilities = undefined;
   joinedTables.clear();
   socketToken = token;
   hasTablePush = null;
@@ -114,12 +132,16 @@ function ensureSocket() {
     for (const tableId of new Set([...tableListeners.keys(), ...noticeListeners.keys()]))
       joinTableChannel(tableId);
     listListeners.forEach((fn) => fn({}));
+    scenarioListeners.forEach((fn) => fn(""));
     for (const [sheetId, set] of sheetListeners.entries()) {
       set.forEach((fn) => fn({ sheetId }));
     }
     notifyLive();
   });
   next.on("disconnect", () => {
+    if (next !== socket) return;
+    ++protocolReq;
+    capabilities = undefined;
     joinedTables.clear();
     hasTablePush = null;
     notifyLive();
@@ -141,9 +163,12 @@ function ensureSocket() {
       set.forEach((fn) => fn({ sheetId, module: event?.module }));
     }
   });
+  next.on("coc7:scenarios", (event: { tableId?: string }) => {
+    if (next === socket) scenarioListeners.forEach((fn) => fn(event?.tableId ?? ""));
+  });
   for (const name of noticeEvents)
     next.on(name, (payload: { tableId?: string } | undefined) => {
-      if (!payload?.tableId) return;
+      if (next !== socket || !payload?.tableId) return;
       noticeListeners.get(payload.tableId)?.forEach((l) => {
         if (l.event === name) l.fn(payload);
       });
@@ -163,6 +188,8 @@ function ensureSocket() {
 function releaseSocketIfUnused() {
   if (hasAnyListeners()) return;
   socket?.disconnect();
+  ++protocolReq;
+  capabilities = undefined;
   socket = null;
   socketToken = null;
   joinedTables.clear();
@@ -366,21 +393,44 @@ export function useTableNotice(
       fn: (payload) => latest.current.onEvent(payload),
       onRejoin: () => latest.current.onRejoin?.(),
     };
-    const first = !watchingTable(tableId);
-    let set = noticeListeners.get(tableId);
-    if (!set) noticeListeners.set(tableId, (set = new Set()));
-    set.add(listener);
-    ensureSocket();
-    if (first) joinTableChannel(tableId);
-    return () => {
-      set?.delete(listener);
-      if (set && set.size === 0) {
-        noticeListeners.delete(tableId);
-        releaseTableChannel(tableId);
-      }
-    };
+    return subscribeNotice(tableId, listener);
   }, [tableId, event]);
 }
+
+export function subscribeNotice(tableId: string, listener: NoticeListener) {
+  const first = !watchingTable(tableId);
+  const set = noticeListeners.get(tableId) ?? new Set<NoticeListener>();
+  noticeListeners.set(tableId, set);
+  set.add(listener);
+  ensureSocket();
+  if (first) joinTableChannel(tableId);
+  return () => {
+    if (set.delete(listener) && !set.size) {
+      noticeListeners.delete(tableId);
+      releaseTableChannel(tableId);
+    }
+  };
+}
+
+export function subscribeScenarios(listener: (tableId: string) => void) {
+  scenarioListeners.add(listener);
+  ensureSocket();
+  return () => {
+    scenarioListeners.delete(listener);
+    releaseSocketIfUnused();
+  };
+}
+
+export function watchTransport(update: () => void) {
+  liveWatchers.add(update);
+  return () => {
+    liveWatchers.delete(update);
+  };
+}
+
+export const transportCapabilities = () => capabilities;
+export const transportJoined = (id?: string) =>
+  !!socket?.connected && (id === undefined || joinedTables.has(id));
 
 /** Whether a table's channel is joined and push is available (else callers poll). */
 export const isTableLive = (tableId: string) => isSocketLive(tableId);

@@ -51,6 +51,7 @@ const manifest = z
             board: z.boolean().optional(),
             tacticalMap: z.boolean().optional(),
             sceneChat: z.boolean().optional(),
+            music: z.boolean().optional(),
           })
           .strict()
           .optional(),

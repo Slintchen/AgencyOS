@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.58.0",
+  "contractVersion": "1.59.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -439,7 +439,7 @@
     {
       "code": "COC_MUSIC_ID",
       "status": 400,
-      "message": "请输入网易云歌曲链接或数字歌曲 ID。"
+      "message": "请输入当前音源支持的曲目编号或歌曲链接。"
     },
     {
       "code": "COC_MUSIC_LOGIN_CONFIG",
@@ -469,7 +469,7 @@
     {
       "code": "COC_MUSIC_UNAVAILABLE",
       "status": 503,
-      "message": "Server-supplied contextual message."
+      "message": "此曲目没有可供你使用的完整音源。"
     },
     {
       "code": "COC_MYTHOS",
@@ -1725,6 +1725,81 @@
       "code": "TABLE_MODULE",
       "status": 400,
       "message": "没有这个使用平台通用桌流程的规则模块。"
+    },
+    {
+      "code": "TABLE_MUSIC_ACCOUNT",
+      "status": 409,
+      "message": "请确认本人账号已连接且允许关联本桌。"
+    },
+    {
+      "code": "TABLE_MUSIC_CAP",
+      "status": 400,
+      "message": "每张桌最多添加 30 首配乐。"
+    },
+    {
+      "code": "TABLE_MUSIC_CONFLICT",
+      "status": 409,
+      "message": "不能使用相同的操作编号提交不同的请求。"
+    },
+    {
+      "code": "TABLE_MUSIC_CURRENT",
+      "status": 409,
+      "message": "只能收听当前正在播放的曲目。"
+    },
+    {
+      "code": "TABLE_MUSIC_DENIED",
+      "status": 403,
+      "message": "该曲目没有可供你使用的完整播放许可。"
+    },
+    {
+      "code": "TABLE_MUSIC_DUPLICATE",
+      "status": 409,
+      "message": "该曲目已在本桌歌单中。"
+    },
+    {
+      "code": "TABLE_MUSIC_LOOP",
+      "status": 400,
+      "message": "请选择是否循环。"
+    },
+    {
+      "code": "TABLE_MUSIC_RATE",
+      "status": 429,
+      "message": "音乐服务请求过于频繁，请稍后再试。"
+    },
+    {
+      "code": "TABLE_MUSIC_REFERENCE",
+      "status": 400,
+      "message": "请提供受支持的曲目编号或分享链接。"
+    },
+    {
+      "code": "TABLE_MUSIC_SEAT",
+      "status": 403,
+      "message": "只有当前主持人和在座玩家可以收听。"
+    },
+    {
+      "code": "TABLE_MUSIC_SELECTION",
+      "status": 400,
+      "message": "请先选择一首曲目。"
+    },
+    {
+      "code": "TABLE_MUSIC_STALE",
+      "status": 409,
+      "message": "桌内配乐已变化，请重新读取摘要。"
+    },
+    {
+      "code": "TABLE_MUSIC_TRACK",
+      "status": 404,
+      "message": "曲目不在本桌歌单中。"
+    },
+    {
+      "code": "TABLE_MUSIC_UNAVAILABLE",
+      "status": 503,
+      "message": "当前没有可用的音乐服务或音源。"
+    },
+    {
+      "code": "TABLE_MUSIC_UNSUPPORTED",
+      "status": 404,
+      "message": "这张桌没有启用桌内配乐。"
     },
     {
       "code": "TABLE_NOT_FOUND",

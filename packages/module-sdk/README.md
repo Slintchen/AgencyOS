@@ -24,7 +24,9 @@ Inside this repository, `packages/module-sdk` forwards directly to the running s
 - **TypeScript types**: resolved from `apps/server/src/sdk/index.ts`.
 - **Runtime code**: resolved from the server build (`apps/server/dist/sdk/index.js`), or mapped directly to TypeScript source via `paths` in `apps/server/tsconfig.json` when running under `tsx`.
 
-Every installed module uses the SDK of the server loading it (currently `0.3.16`). Existing `0.3.x` modules need no changes. SDK `0.3.16` adds optional [dice bridge hooks](../../docs/module-sdk.md#external-dice-bots) for module-owned chat (`registerChat`) and one-way sheet sync (`registerSheet`).
+Every installed module uses the SDK of the server loading it (currently `0.3.17`). Existing `0.3.x` modules need no changes. SDK `0.3.17` adds `tables.features.music` for [table music](../../docs/client-development.md#table-music), off by default. The operator configures the [public library](../../docs/music-library.md#english).
+
+SDK `0.3.16` adds optional [dice bridge hooks](../../docs/module-sdk.md#external-dice-bots) for module-owned chat (`registerChat`) and one-way sheet sync (`registerSheet`).
 
 Since `0.3.15`, server-side rules can use `ctx.tactical?.visibleTokens?.(tableId, req.user.id)` to check [which card pawns the authenticated viewer can see](../../docs/tactical-map.md#sdk-board).
 

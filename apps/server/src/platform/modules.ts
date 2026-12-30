@@ -93,11 +93,13 @@ export function moduleList(
     openHosting: boolean;
     policies?: ReadonlyMap<string, boolean>;
     keepRulebooksAfterEnd?: boolean;
+    musicCandidate?: boolean;
   },
 ) {
   const running = registry.modules.map((m) => {
     const ready = options.ready(m);
     const features = featuresOf(m);
+    if (!options.musicCandidate || !ready) features.music = false;
     const override = options.policies?.get(m.id);
     const card = ready ? publicModuleCard(m.card) : undefined;
     const rules =

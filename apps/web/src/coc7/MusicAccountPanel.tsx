@@ -56,7 +56,14 @@ export function MusicAccountPanel({
     void refresh(aborter.signal);
     return () => aborter.abort();
   }, [refresh, sourceRevision]);
-  useEffect(() => () => mutation.current?.abort(), []);
+  useEffect(
+    () => () => {
+      ++requestEpoch.current;
+      mutation.current?.abort();
+      mutation.current = null;
+    },
+    [],
+  );
 
   function closeEditor() {
     setCookie("");
@@ -83,6 +90,7 @@ export function MusicAccountPanel({
         body: JSON.stringify({ cookie: value }),
         signal: aborter.signal,
       });
+      if (mutation.current !== aborter) return;
       ++requestEpoch.current;
       setStatus(next);
       closeEditor();
@@ -113,6 +121,7 @@ export function MusicAccountPanel({
         method: "DELETE",
         signal: aborter.signal,
       });
+      if (mutation.current !== aborter) return;
       ++requestEpoch.current;
       setStatus(next);
       setNotice("已移除本平台保存的音乐登录，不影响网易云其他设备。");

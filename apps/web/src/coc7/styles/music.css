@@ -1,3 +1,10 @@
+.abyss-table-music {
+  --music-ink: var(--ink);
+  --music-muted: var(--ink-soft);
+  --music-line: var(--rule);
+  --music-accent: var(--blood-ink);
+  --music-surface: var(--paper-light);
+}
 .abyss-bgm h3 {
   display: flex;
   align-items: center;

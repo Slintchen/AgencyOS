@@ -2,6 +2,11 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.59.0 — 2026-12-30 — 桌内配乐与公开曲库
+
+- SDK `0.3.17` 新增默认关闭的 `tables.features.music` 开关。公告 `tables.music-v1` 的实例提供 [8 项 HTTP 操作和仅在席成员可收的摘要事件](client-development.zh-CN.md#table-music)。`tables.music-library-v1` 表示使用[管理员维护的公开曲库](music-library.md)。
+- CoC7 `1.25.0` 的新旧面板共用原有歌单和操作回执。调查封存后，旧入口也拒绝取源。见[兼容说明](api-compatibility.zh-CN.md#1590)。
+
 ## 1.58.0 — 2026-12-29 — CoC7 外部骰娘与角色卡单向同步
 
 新增 `coc7.dice-bridge-v1`，守密人可在桌内切换骰娘。`tables.dice-bridge-sheets-v1` 让独立版 Dice! 在执行指令前接收发起人 CoC7 或通用团角色卡的合规数值。`POST /dice-bridge/tables/{tableId}/sheet` 可预约全量重同步本人的卡。OneBot v11 不自动同步。详见[连接器兼容说明](api-compatibility.zh-CN.md#1580)。

@@ -9,7 +9,7 @@ export const tableFeaturesSchema = z
     autoCombat: z.boolean().optional(),
     tacticalMap: z.boolean().optional(),
     sceneChat: z.boolean().optional(),
-    music: z.literal(false).optional(),
+    music: z.boolean().optional(),
   })
   .strict();
 export type TableFeatures = z.infer<typeof tableFeaturesSchema>;
@@ -28,6 +28,6 @@ export function resolveTableFeatures(tables: { generic?: unknown; features?: Tab
     // Channels are scenes of the map. The platform's chat keeps them apart by itself; a module
     // with a chat of its own says that it does (ctx.tactical.scenes).
     sceneChat: tacticalMap && (features?.sceneChat ?? chat),
-    music: false,
+    music: features?.music ?? false,
   };
 }

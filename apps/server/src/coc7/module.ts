@@ -22,8 +22,8 @@ const rules: RuleDeclaration = {
 export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
   id: "coc7",
   name: "直面深渊（CoC7）",
-  version: "1.24.0",
-  sdk: "0.3.16",
+  version: "1.25.0",
+  sdk: "0.3.17",
   studioRules: [rules, { ...rules, edition: "7e" }],
   card: { material: "paper", coverUrl: "/module-cards/coc7/parchment.webp", accent: "#6B492D" },
   routePrefixes: ["/coc7"],
@@ -78,6 +78,7 @@ export const coc7Module = defineModule<ReturnType<typeof createCoc7Queries>>({
       chat: false,
       rulebooks: false,
       board: true,
+      music: true,
       autoCombat: true,
       tacticalMap: true,
       sceneChat: true,

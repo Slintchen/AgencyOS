@@ -140,6 +140,16 @@ const mythosWrite =
   "重试复用 operationId 和原请求。409 COC_MYTHOS_CONFLICT 或 COC_OPERATION_CONFLICT。";
 const castingCost =
   "MP 不足时以 HP 等额补差须 confirmOverflow。合计扣除后 HP 恰好归零须 confirmZero；超过余额拒绝，请 KP 调整实付或手裁。";
+const musicAccess =
+  "需要能力 tables.music-v1、运行中的模块和 tables.features.music=true。无当前席位（含旁观 GM）403 TABLE_MUSIC_SEAT，桌不存在 404 TABLE_NOT_FOUND，未启用 404 TABLE_MUSIC_UNSUPPORTED，桌状态不允许 409 TABLE_STATUS，服务不可用 503 TABLE_MUSIC_UNAVAILABLE。";
+const musicHost = musicAccess + "仅进行中的本桌主持人（否则 403 TABLE_HOST_REQUIRED）。";
+const musicWrite =
+  musicHost +
+  "使用音乐 version（非桌版本），丢响应时只用原 operationId 和原请求重试；同号异参 409 TABLE_MUSIC_CONFLICT，版本过期 409 TABLE_MUSIC_STALE。成功只返回版本，推送迟到时补读一次摘要。";
+const musicResponse = (name: string) => ({
+  ...dataResponse(ref(name)),
+  headers: { "Cache-Control": { schema: { type: "string", const: "private, no-store" } } },
+});
 // The upload rule in completeContract replaces this body. It is declared because the published
 // operation lists its request body before its operationId, unlike the other uploads.
 const mediaBody = {
@@ -943,7 +953,9 @@ const entries: RouteContract[] = [
   {
     path: "/coc7/scenarios/{id}/music/tracks/{trackId}/source",
     method: "get",
-    summary: "CoC7：参与者按当前KP音乐账号权限取得队列曲目的临时音源，限定网易云域名",
+    summary: "CoC7：调查参与者按许可取得队列曲目的直连音源",
+    description:
+      "进行中的调查仍可查询暂停、未播放或非当前的队列项。已封存的调查拒绝取源（409 COC_MUSIC_CLOSED）。开启桌音乐后仍须有独立播放许可，不能借用主持人的个人登录；无许可返回 503 COC_MUSIC_UNAVAILABLE。",
     response: ref("MusicSource"),
   },
   {
@@ -1313,7 +1325,7 @@ const entries: RouteContract[] = [
     summary:
       "本服务器的规则模块：运行中、启动失败或被拒绝加载（附原因），以及能力、桌流程、自由掷骰、多 GM 模式和客户端入口",
     description:
-      "需要登录。按注册表顺序列出内置模块、部署配置和管理界面安装的模块，再列出被拒绝加载的安装模块。state：running 运行中；failed 启动失败（reason.code MODULE_START_FAILED）；refused 被拒绝（MODULE_LOAD_FAILED 无法导入、MODULE_INVALID 清单无效、MODULE_SDK_UNSUPPORTED 需要的 SDK 版本本服务器不能运行、MODULE_CONFLICT 与平台或其他模块的 id、路由前缀或能力冲突）。npcLinePresets 是公开的 NPC 台词预设，不含私有 NPC 配置。tables.features 给出聊天和掷骰记录（chat）、规则书（rulebooks）、线索板（board）、NPC 自律（autoCombat）开关，独立于桌流程；战棋（tacticalMap）独立启用，场景聊天（sceneChat）表示该模块的桌可以在沙盘设置里打开场景和阵营频道，music 为保留项。只用运行中的模块。tables.openHosting.policy 是系统设置指定的开桌策略（peers 或 gm，省略表示沿用默认）。tables.generic 为 true 的模块使用平台的通用桌流程（/tables），不认识它的客户端用通用界面进入；entry.web 是官方 Web 客户端里模块自己的页面。被拒绝的模块只给出它导出的 id、名称和版本，其他字段为空。需要能力 modules.v1。",
+      "需要登录。按注册表顺序列出内置模块、部署配置和管理界面安装的模块，再列出被拒绝加载的安装模块。state：running 运行中；failed 启动失败（reason.code MODULE_START_FAILED）；refused 被拒绝（MODULE_LOAD_FAILED 无法导入、MODULE_INVALID 清单无效、MODULE_SDK_UNSUPPORTED 需要的 SDK 版本本服务器不能运行、MODULE_CONFLICT 与平台或其他模块的 id、路由前缀或能力冲突）。npcLinePresets 是公开的 NPC 台词预设，不含私有 NPC 配置。tables.features 给出聊天和掷骰记录（chat）、规则书（rulebooks）、线索板（board）、NPC 自律（autoCombat）开关，独立于桌流程；战棋（tacticalMap）独立启用，场景聊天（sceneChat）表示该模块的桌可以在沙盘设置里打开场景和阵营频道，桌音乐（music）须显式启用并要求能力 tables.music-v1，通用桌也默认关闭。只用运行中的模块。tables.openHosting.policy 是系统设置指定的开桌策略（peers 或 gm，省略表示沿用默认）。tables.generic 为 true 的模块使用平台的通用桌流程（/tables），不认识它的客户端用通用界面进入；entry.web 是官方 Web 客户端里模块自己的页面。被拒绝的模块只给出它导出的 id、名称和版本，其他字段为空。需要能力 modules.v1。",
     response: ref("ModuleList"),
   },
   {
@@ -1746,6 +1758,80 @@ const entries: RouteContract[] = [
     description:
       "删除板上的全部对象，算一次变化（reset 为 true）并推送 table:board；之前的编号之后再用 since 读取会得到 reset。已成功只新增的 ID 仍防止 onlyIfAbsent 重放，不计入板上对象数，不影响普通 put。只有这张桌的主持人可以（403 TABLE_HOST_REQUIRED）。需要能力 tables.board-v1。",
     response: ref("BoardChange"),
+  },
+  {
+    path: "/tables/{id}/music",
+    method: "get",
+    summary: "桌音乐：当前播放摘要，不含队列或音源",
+    description:
+      musicAccess +
+      "招募时不可读，结算或结束后只读停播摘要。先复核席位、桌状态和授权，再比较版本；仅版本相同返回 {unchanged:true,version}，否则返回与 table:music 相同的完整摘要。position 为秒，startedAt 为 UTC 起播锚点或 null。",
+    parameters: [
+      {
+        name: "since",
+        in: "query",
+        schema: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+        description: "已持有的音乐 version，非 queueVersion。",
+      },
+    ],
+    rawResponse: musicResponse("TableMusicState"),
+  },
+  {
+    path: "/tables/{id}/music/queue",
+    method: "get",
+    summary: "桌音乐：主持人按需读取管理队列",
+    description: musicHost + "仅展开时首次读取或 queueVersion 变化时刷新；曲目只含桌内 ID 和标题。",
+    rawResponse: musicResponse("TableMusicQueue"),
+  },
+  {
+    path: "/tables/{id}/music",
+    method: "patch",
+    summary: "桌音乐：添加、移除、选曲、播放、暂停或设置循环",
+    description:
+      musicWrite +
+      "add 使用支持的曲目引用，不接收任意音源或请求头。公布 tables.music-library-v1 时只接受管理员曲库中存在的 library:数字编号。400 TABLE_MUSIC_REFERENCE、TABLE_MUSIC_CAP（最多 30 首）、TABLE_MUSIC_SELECTION 或 TABLE_MUSIC_LOOP；404 TABLE_MUSIC_TRACK；409 TABLE_MUSIC_DUPLICATE。",
+    rawResponse: musicResponse("TableMusicReceipt"),
+  },
+  {
+    path: "/tables/{id}/music/tracks/{trackId}/source",
+    method: "get",
+    summary: "桌音乐：为当前听众取得正在播放曲目的 HTTPS 直连地址（公开曲库地址不自动过期）",
+    description:
+      musicAccess +
+      "仅进行中的当前播放项。返回前复核状态与独立许可；不代理音频，不转发他人账号权益。无许可 403 TABLE_MUSIC_DENIED，曲目不存在 404 TABLE_MUSIC_TRACK，已切歌或暂停 409 TABLE_MUSIC_CURRENT。每分钟最多 30 次，429 时退避。",
+    rawResponse: musicResponse("TableMusicSource"),
+  },
+  {
+    path: "/tables/{id}/music/binding",
+    method: "get",
+    summary: "桌音乐：查看本桌与本人账号的关联",
+    description: musicHost + "只返回本人的关联；未关联时 provider 和 scope 均为 null。",
+    rawResponse: musicResponse("TableMusicBinding"),
+  },
+  {
+    path: "/tables/{id}/music/binding",
+    method: "patch",
+    summary: "桌音乐：明确关联或解除本桌与本人音乐账号的关系",
+    description:
+      musicWrite +
+      "bind 仅允许本人已连接的提供方，范围 catalog 只用于曲目元数据，不授予整桌播放权。账号不可用 409 TABLE_MUSIC_ACCOUNT。unbind 无需提供方在线，不影响其他桌。",
+    rawResponse: musicResponse("TableMusicReceipt"),
+  },
+  {
+    path: "/me/music/accounts",
+    method: "get",
+    summary: "音乐账号：仅本人可见的提供方状态及关联桌 ID",
+    description:
+      "需要能力 tables.music-v1，无需主持资格。不返回凭据，不提供通用登录入口。cleanup-only 表示只能清理旧登录；第三方登录过期不影响平台会话。",
+    rawResponse: musicResponse("MusicAccounts"),
+  },
+  {
+    path: "/me/music/accounts/{provider}",
+    method: "delete",
+    summary: "音乐账号：撤销本人指定提供方的全部桌关联并移除本人登录",
+    description:
+      "需要能力 tables.music-v1，无需主持资格或上游在线。重复清理仍返回 {removed:true}。",
+    rawResponse: musicResponse("MusicAccountRemoved"),
   },
   {
     path: "/sheets",

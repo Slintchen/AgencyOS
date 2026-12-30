@@ -2,6 +2,11 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.59.0 — 2026-12-30 — Table music and public library
+
+- SDK `0.3.17` adds the opt-in `tables.features.music` flag. Servers advertising `tables.music-v1` expose [eight HTTP operations and a seat-only summary event](client-development.md#table-music). `tables.music-library-v1` identifies the [operator-managed public library](music-library.md#english).
+- CoC7 `1.25.0` shares the existing queue and operation receipts across both panels. Sealed investigations reject source requests even on the old endpoint. See [compatibility](api-compatibility.md#1590).
+
 ## 1.58.0 — 2026-12-29 — CoC7 bots and one-way sheet sync
 
 `coc7.dice-bridge-v1` lets Keepers switch bots at the table. With `tables.dice-bridge-sheets-v1`, standalone Dice! receives eligible values from the sender’s CoC7 or Generic Troupe sheet before a command. `POST /dice-bridge/tables/{tableId}/sheet` queues a full refresh for the caller. OneBot v11 does not auto-sync. See [connector compatibility](api-compatibility.md#1580).

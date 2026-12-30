@@ -1,0 +1,77 @@
+.table-music .music-host,
+.table-music .music-host-add,
+.table-music .music-host-add label,
+.table-music .music-host-binding,
+.table-music.music-accounts,
+.table-music .music-accounts-list,
+.table-music .music-accounts-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.55rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.table-music.music-accounts {
+  max-width: 960px;
+  margin-block: 1rem;
+  color: var(--music-ink, #23354c);
+  background: var(--music-surface, #fff);
+}
+
+.table-music .music-host-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.table-music .music-host-add input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.table-music .music-host-binding,
+.table-music .music-accounts-list li,
+.table-music .music-host-tracks li {
+  border-top: 1px solid var(--music-line, #d5dee8);
+  padding-block: 0.5rem;
+}
+
+.table-music.music-accounts > button,
+.table-music .music-host-binding > button {
+  justify-self: start;
+}
+
+.table-music .music-host-note {
+  margin: 0;
+  color: var(--music-muted, #54647b);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.table-music .music-host-binding a,
+.table-music .music-host-tracks li[aria-current] strong {
+  color: var(--music-accent, #145c94);
+}
+
+.table-music .music-host-tracks,
+.table-music .music-accounts-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.table-music .music-host-tracks {
+  max-height: min(18rem, 45vh);
+  overflow-y: auto;
+  padding-inline: 0.2rem;
+}
+
+.table-music .music-host-tracks li > span,
+.table-music .music-host-binding .music-host-row > span {
+  flex: 1 1 6rem;
+  min-width: 0;
+}

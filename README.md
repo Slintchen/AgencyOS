@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform package** `v1.0.1-rc.3` · **Public API contract** `1.58.0` · **Rules module SDK** `0.3.16` · **Theme manifest format** `1`
+**Platform package** `v1.0.1-rc.3` · **Public API contract** `1.59.0` · **Rules module SDK** `0.3.17` · **Theme manifest format** `1`
 
 AgencyOS is an independent tabletop role-playing platform with a Web app and a standalone API. It ships **Triangle Agency** and **Call of Cthulhu 7th Edition** (*Face the Abyss*) and can load third-party rules modules. Official and independent clients use the same public `/api/v1` and event protocol.
 
@@ -45,7 +45,9 @@ Web: **http://localhost:5173**. API: **http://127.0.0.1:3001/api/v1**. On other 
 
 There is no default administrator password. Create the first platform GM with the server CLI; public registration creates players. Then open **Module hall → System settings** to manage hosting per module, create GMs, reset accounts, configure SMTP and [install declarative or executable SDK packages](docs/module-sdk.md#14-where-to-put-modules-on-a-server). See [development](docs/development.md) for instructions, configuration and required source files, and [Deployment](#deployment) below to run the platform on a server.
 
-BGM is optional. Follow [music setup](docs/coc7-music.md); `npm run dev` does not start that separate service. Keepers may optionally [sign in with their own NetEase Cookie](docs/music-cookie.md) to request tracks permitted by their account, including entitled VIP tracks. Cookie storage requires a private server encryption key; credentials are never sent to players. Unset `COC7_NETEASE_API_URL` if you do not deploy the service; the labelled public-link fallback does not guarantee every song is playable.
+Table music is off by default. Operators can configure a [licensed public library](docs/music-library.md#english). Listeners stream directly from a separate HTTPS origin without a personal music account.
+
+Legacy CoC7 music is optional. Follow [music setup](docs/coc7-music.md); `npm run dev` does not start that separate service. Keepers may optionally [sign in with their own NetEase Cookie](docs/music-cookie.md) to request tracks permitted by their account, including entitled VIP tracks. Cookie storage requires a private server encryption key; credentials are never sent to players. Unset `COC7_NETEASE_API_URL` if you do not deploy the service; the labelled public-link fallback does not guarantee every song is playable.
 
 Custom dice, Luck spending, recall, NPC speech and combat rounds are covered by the [CoC7 play guide](docs/coc7-play.md).
 

@@ -248,7 +248,11 @@ Certbot 会加上 HTTPS 配置并设置证书自动续期。`X-Forwarded-For` �
 
 **8. 从公网检查。** 通过 HTTPS：注册玩家、登录 GM，创建、报名并开始任务，在两个浏览器之间互发聊天和骰子（同时检查 WebSocket）。再上传一张图片，打开一个 CoC 房间，确认 CoC 私聊对其他参与者不可见。
 
-**9. 可选：音乐服务。** 把音乐服务安装到已被 Git 忽略的 `.runtime/` 目录：
+**9. 可选：桌内配乐。** 按[公开曲库说明](music-library.md)将 `AGENCY_MUSIC_CATALOG` 设为只读清单的绝对路径，同时重启所有写入实例。检查 `/api/v1/protocol` 是否同时公告 `tables.music-v1` 和 `tables.music-library-v1`。媒体由获授权的独立 HTTPS 站点直连提供，不需要下方服务。
+
+**仅限 CoC7 旧版音乐服务：** 以下步骤不会开启桌内配乐。安装辅助服务或个人登录均不授予整桌播放权。
+
+把音乐服务安装到已被 Git 忽略的 `.runtime/` 目录：
 
 ```bash
 cd /srv/agencyos
@@ -258,6 +262,10 @@ sudo -u agencyos npm install --prefix .runtime/coc7-music --ignore-scripts --no-
 仿照 Web 服务再加一个 `agencyos-music.service`：设置 `WorkingDirectory=/srv/agencyos/.runtime/coc7-music`、`Environment=HOST=127.0.0.1`、`Environment=PORT=3004` 和 `ExecStart=/usr/bin/node node_modules/@neteasecloudmusicapienhanced/api/app.js`，去掉 `EnvironmentFile`。然后在配置文件中加入 `COC7_NETEASE_API_URL=http://127.0.0.1:3004`。要让守密人用自己的 Cookie 登录，还要加入用 `openssl rand -base64 32` 生成的 `COC7_MUSIC_COOKIE_KEY`。改完后重启 API。这个密钥要和数据库分开备份：丢失或更换后，已保存的守密人登录将无法读取。详见[音乐部署](coc7-music.md)和[音乐 Cookie 配置](music-cookie.zh-CN.md)。
 
 **10. 备份、更新与回滚。** 每次更新前先备份：
+
+> **桌内配乐数据例外**：不得让不兼容的新旧服务端混写同一库，也不要为回退音乐而还原整库。优先只退面板，保留兼容服务端。降级服务端前先冻结音乐写入、备份现状，核对歌单版本、回执和撤销记录。若目标版本不能执行撤销规则，须保持关联和取源关闭，或改用兼容修复版。
+>
+> 不要用未配置曲库的实例连接曲库模式的数据库，哪怕只想查看数据。移除 `AGENCY_MUSIC_CATALOG` 后重启将恢复旧模式并使新版授权失效。临时停用直连时按[回退说明](music-library.md)改用空曲目清单并重启所有写入实例。已发出的公开链接须在源站撤销。
 
 ```bash
 sudo install -d -m 0750 -o agencyos -g agencyos /var/backups/agencyos

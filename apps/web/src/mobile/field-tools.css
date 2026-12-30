@@ -7,6 +7,7 @@
   display: none;
 }
 .m35-story,
+.m35-sound,
 .m35-encounters {
   display: contents;
 }
@@ -31,9 +32,10 @@ body.m2-active .abyss-field-sidebar.m35-pane {
   border-left: 1px solid var(--rule-strong);
   overflow-wrap: anywhere;
 }
-.m35-pane > :not(.m35-head, .m35-story, .m35-encounters),
-.m35-pane[data-page="story"] > .m35-encounters,
-.m35-pane[data-page="encounters"] > .m35-story {
+.m35-pane > :not(.m35-head, .m35-story, .m35-encounters, .m35-sound),
+.m35-pane:not([data-page="encounters"]) > .m35-encounters,
+.m35-pane:not([data-page="story"]) > .m35-story,
+.m35-pane:not([data-page="sound"]) > .m35-sound {
   display: none;
 }
 .m35-pane .m35-head {
@@ -82,7 +84,15 @@ body.m2-active .abyss-field-sidebar.m35-pane {
 .m35-pane .m35-tabs button:last-child {
   flex: 0 0 44px;
 }
-.m35-pane > :is(.m35-story, .m35-encounters) {
+.m35-pane .m35-sound .table-bot {
+  max-height: none;
+  margin-bottom: 10px;
+}
+.m35-pane .m35-sound :is(input, select) {
+  min-width: 0;
+  font-size: 16px;
+}
+.m35-pane > :is(.m35-story, .m35-encounters, .m35-sound) {
   display: block;
   min-height: 0;
   overflow: auto;
@@ -90,6 +100,7 @@ body.m2-active .abyss-field-sidebar.m35-pane {
   padding: 10px;
 }
 .m35-pane .m35-encounters > button,
+.m35-pane .m35-sound button,
 .m35-pane summary {
   min-height: 44px;
 }

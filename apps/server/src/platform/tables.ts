@@ -23,6 +23,8 @@ export type TableProjection = {
   title: string;
   status: TableStatus;
   hostIds: string[];
+  /** Private to the live projection: advances atomically with each host hand-over. */
+  musicHostTerm?: number;
   participantIds: string[];
   /** Everyone the module has seen join, including those who left; added to the history. */
   playedIds?: string[];
@@ -35,7 +37,7 @@ export type TableProjection = {
    */
   version?: number;
 };
-export type TableDoc = Omit<TableProjection, "id" | "playedIds" | "version"> & {
+export type TableDoc = Omit<TableProjection, "id" | "playedIds" | "version" | "musicHostTerm"> & {
   _id: string;
   /** The version of the module's view the record was last synced from, when it has versions. */
   sourceVersion?: number;
@@ -108,6 +110,8 @@ export async function createTableService(
     ready?: (module: string) => boolean;
     /** Idempotent cleanup, also for a module-owned table syncing its final projection. */
     ended?: (tableId: string, module: string) => Promise<void>;
+    /** Recheck live music permissions after a hand-over (including retries) or closing sync. */
+    musicChanged?: (tableId: string, module: string) => Promise<void>;
   } = {},
 ) {
   const tables = db.collection<TableDoc>("tables");
@@ -117,6 +121,16 @@ export async function createTableService(
   ]);
   const modules = new Map<string, TableModuleOptions>();
   const running = (id: string) => ((options.ready?.(id) ?? true) ? modules.get(id) : undefined);
+
+  async function musicChanged(tableId: string, module: string) {
+    if (!options.musicChanged || !running(module)) return;
+    try {
+      await options.musicChanged(tableId, module);
+    } catch {
+      // Music is best effort. The authoritative status/term already changed; a later read or
+      // startup can retry cleanup without rolling back the table or failing the host grant.
+    }
+  }
 
   // A table's status only moves forward (recruiting, active, settling, ended), so a sync that
   // carries an older view, written after a newer one, never brings an ended table back. A view
@@ -195,6 +209,8 @@ export async function createTableService(
       if (!(error instanceof MongoServerError && error.code === 11000)) throw error;
       record = (await write())!;
     }
+    if (record.status === "settling" || record.status === "ended")
+      await musicChanged(record._id, record.module);
     if (record.status === "ended") await options.ended?.(record._id, record.module);
     return record;
   }
@@ -262,8 +278,16 @@ export async function createTableService(
     };
   }
   return {
-    registerModule(options: TableModuleOptions) {
-      modules.set(options.id, options);
+    registerModule(adapter: TableModuleOptions) {
+      // A hand-over is rare. Do not turn every active table sync into a music read.
+      modules.set(adapter.id, {
+        ...adapter,
+        async transferHost(tableId, user) {
+          const result = await adapter.transferHost(tableId, user);
+          if (result === "moved") await musicChanged(tableId, adapter.id);
+          return result;
+        },
+      });
     },
     seats,
     /** The module's adapter while the module is running. */

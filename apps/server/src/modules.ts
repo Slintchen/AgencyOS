@@ -12,4 +12,6 @@ export function companyDirectory(
   if (registry.get("ta") !== triangleModule) return undefined;
   return (started.require(triangleModule) as Triangle).branches;
 }
+// The only bundled module with pre-platform table music documents and routes.
+export const legacyMusicOwner: AnyModule = coc7Module;
 export const bundledModules: readonly AnyModule[] = [triangleModule, coc7Module];

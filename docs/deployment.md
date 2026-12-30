@@ -248,7 +248,11 @@ Certbot adds the HTTPS server block and sets up certificate renewal. `X-Forwarde
 
 **8. Check it from the internet.** Over HTTPS: register a player, sign in as the GM, create, join and start a mission, then exchange chat and dice between two browsers (this also checks WebSocket). Upload an image, open a CoC room, and confirm that private CoC conversations are not visible to other participants.
 
-**9. Optional: music.** Install the music service into the ignored `.runtime/` folder:
+**9. Optional: table music.** Follow the [public library guide](music-library.md#english) to set `AGENCY_MUSIC_CATALOG` to an absolute read-only catalog path. Restart all writers together. Check `/api/v1/protocol` for both `tables.music-v1` and `tables.music-library-v1`. A separate HTTPS origin serves licensed media directly. Skip the helper below in this mode.
+
+**Legacy CoC7 music only:** the following steps do not enable table music. Neither the helper nor a personal login grants group playback rights.
+
+Install the music service into the ignored `.runtime/` folder:
 
 ```bash
 cd /srv/agencyos
@@ -258,6 +262,10 @@ sudo -u agencyos npm install --prefix .runtime/coc7-music --ignore-scripts --no-
 Add a third unit, `agencyos-music.service`, built like the Web unit. Use `WorkingDirectory=/srv/agencyos/.runtime/coc7-music`, `Environment=HOST=127.0.0.1`, `Environment=PORT=3004`, and `ExecStart=/usr/bin/node node_modules/@neteasecloudmusicapienhanced/api/app.js`, and leave out `EnvironmentFile`. Then add `COC7_NETEASE_API_URL=http://127.0.0.1:3004` to the configuration file. To let Keepers sign in with their own Cookie, also add `COC7_MUSIC_COOKIE_KEY`, generated with `openssl rand -base64 32`. Restart the API afterwards. Back up the key separately from the database: if you lose or change it, saved Keeper sign-ins can no longer be read. See [music setup](coc7-music.md) and [music Cookie](music-cookie.md).
 
 **10. Back up, update and roll back.** Make a backup before every update:
+
+> **Exception for table music data:** do not mix incompatible server writers or restore the entire database to undo music changes. Roll back the panel first, retaining the compatible server. Before a server downgrade, freeze music writes, back up current state and verify queue versions, receipts and revocations. If the target cannot enforce revocations, keep binding and source access disabled or use a compatible build.
+>
+> Do not point an unconfigured instance at a library-mode database, even for inspection. Restarting without `AGENCY_MUSIC_CATALOG` restores legacy mode and invalidates newer consents. To suspend direct playback temporarily, configure an empty track list and restart all writers as described in the [rollback guide](music-library.md). Revoke existing public URLs at the origin.
 
 ```bash
 sudo install -d -m 0750 -o agencyos -g agencyos /var/backups/agencyos

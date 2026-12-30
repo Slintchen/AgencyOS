@@ -1016,12 +1016,12 @@ test("dynamic dice count and sides in /st, pure constant rolls, settings version
   const gm = await account("DynGM", "gm");
   const alice = await account("DynAlice", "player");
 
-  // Generic Troupe still targets the patch that introduced tactical exhaustion.
+  // Generic Troupe still targets the dice bridge SDK, not the music SDK.
   const modList = data(await req("GET", "/modules", gm.token)) as {
     sdk: string;
     modules: Array<{ id: string; sdk: string }>;
   };
-  assert.equal(modList.sdk, "0.3.16");
+  assert.equal(modList.sdk, "0.3.17");
   assert.equal(modList.modules.find((m) => m.id === "dice-chat")?.sdk, "0.3.16");
 
   const table = data(

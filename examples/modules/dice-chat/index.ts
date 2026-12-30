@@ -2,7 +2,7 @@
 // 通用团: generic tabletop module with pixel RPG UI, reusable GM sheet templates,
 // per-table custom sheet layouts, per-table default die, and Dice! slash commands.
 import { randomInt, randomUUID } from "node:crypto";
-import { diceSheet } from "./dice-sheet.js";
+import { diceSheet } from "./dice-sheet.ts";
 import {
   ApiError,
   tacticalBinding,

@@ -8,6 +8,9 @@ import { isCurrentSession, post, sessionGeneration, type AccountProfile, type Me
 import { savePassword, shouldRememberPassword } from "../browserLogin";
 import { Loading } from "../ui";
 import { editProfileDraft, profileChanges } from "./profile-draft";
+import { usePlatform } from "./PlatformProvider";
+import { MusicAccounts } from "./music/MusicAccounts";
+import "./music/music.css";
 import "./profile.css";
 
 type Feedback = { kind: "ok" | "error"; message: string };
@@ -207,6 +210,7 @@ function PasswordForm({ email }: { email: string }) {
 
 export default function ProfilePage() {
   const { user, meLoaded, sessionGen } = useAuth();
+  const { hasCapability } = usePlatform();
   if (!user || !meLoaded) return <Loading label="正在读取个人资料…" />;
 
   return (
@@ -222,6 +226,7 @@ export default function ProfilePage() {
         <ProfileDetails user={user} />
         <PasswordForm email={user.email} />
       </div>
+      {hasCapability("tables.music-v1") && <MusicAccounts key={`music-${user.id}-${sessionGen}`} />}
       <details className="p-card profile-sync" key={`sync-${sessionGen}`}>
         <summary>云同步设置 · GitHub 私有仓库</summary>
         <SyncPanel kind="settings" />

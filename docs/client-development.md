@@ -261,9 +261,28 @@ Use `FormData` and let the HTTP runtime set its boundary. TA `/ta/media` uses pu
 
 Archives and Playwall must come from authorized APIs. Render Markdown with raw HTML disabled and controlled links/media; never execute rulebook instructions or ship the full source index as a client convenience.
 
-BGM uses GET/PATCH `/coc7/scenarios/:id/music`. KP mutates versioned state; players only read and opt in to playback. Fetch a queue track's `/music/tracks/:trackId/source`, respect browser playback gestures, local volume, server timing and completion/pause. Include the non-secret `sourceRevision` in the local source-cache key so login, replacement, expiration and logout cause a fresh source request. Do not request arbitrary proxy URLs.
+<a id="table-music"></a>
 
-Optional music account management is GM-only at `/coc7/music/account`: GET reads status, PUT accepts `{cookie}` to validate/save the current Keeper's own account, DELETE removes the saved credential. Use a masked input, clear it after submission, and never persist it in local/session storage, URLs, logs or exports. Only the Keeper sees account identity; players must not call this endpoint or receive the Cookie. The source endpoint uses the scenario owner's stored account, not the requesting player's account. Existing account permissions may allow full VIP playback; empty, denied or trial-only responses still fail. Details: [Cookie integration](music-cookie.md).
+### Table music (1.59.0, opt-in)
+
+Use the new table endpoints only if `/protocol` advertises `tables.music-v1` and `/modules` reports a running module with `tables.features.music === true`. The repository snapshot alone does not enable them. Paths below omit `/api/v1`; `M` means `/tables/{id}/music` (the investigation ID for CoC7).
+
+The [CoC7 Web panel](coc7-play.md#table-music) selects one path per seat. If the server advertises `tables.music-v1` but the module flag is absent or false, hide the panel. Never switch to legacy on errors or denied access. Old and new clients share one queue; old clients still refresh the full list. On a seat or session change, unsubscribe and release the player before switching.
+
+If the server also advertises `tables.music-library-v1`, add [public library](music-library.md#english) references such as `library:10001`. No personal login or table binding is required. Legacy numeric entries remain but cannot be resolved. An invalid catalog returns `503` on additions and source requests, without provider fallback. Seat checks gate URL issuance; leaving does not revoke a public URL.
+
+Without a connected, joined push channel, Web checks the summary over HTTP at roughly 5, 10, 20 and then 30 second intervals with jitter, not the full queue. Stop polling offline and recheck on return. Do not automatically retry denied playback.
+
+1. With `tables.push-v1` use the existing connection, listen for `table:music`, join the table and read `GET M` once. Repeat on reconnect. Only current hosts and members receive the summary, not spectators. Apply newer summaries even across gaps. Ignore duplicates, late reads and the old `coc7:changed` music hint on this path. `GET M?since={version}` returns the summary or `{data:{unchanged:true,version}}` after access and consent checks.
+2. Active hosts load `GET M/queue` on expansion, then only when `queueVersion` changes. `PATCH M` takes the music `version`, a UUID `operationId` and `add`, `remove`, `select`, `play`, `pause` or `loop` with action-specific fields. The receipt contains only `version`. If the event lags, read the summary once. Retry an uncertain write with the same body and ID. Refresh on `409` rather than replaying against a new version.
+3. Only an opted-in listener requests `GET M/tracks/{trackId}/source` for the current playing track. Check table, track and `sourceRevision` again before using the result. Never persist or forward the returned HTTPS URL. Stop on lost access, pause or closure. Respect `Retry-After` on `429`. No proxy or shared membership fallback is available.
+4. `GET M/binding` and `PATCH M/binding` are for active hosts only. Use `version`, `operationId` and either `action: "bind"` with `provider` or `action: "unbind"`. Consent is per table, for catalog metadata only. `GET /me/music/accounts` and `DELETE /me/music/accounts/{provider}` work for the account owner even after losing hosting rights. `cleanup-only` allows removal, not binding. No generic login or playback rights are implied.
+
+### Legacy CoC7 music
+
+Without `tables.music-v1`, use the legacy panel only if both the server and running CoC7 module advertise `coc7.music`. GET/PATCH `/coc7/scenarios/:id/music` retains the shared queue. Only the Keeper controls playback. During an active investigation, even a paused or non-current entry can be queried; after sealing, source requests return `409 COC_MUSIC_CLOSED`. Respect browser gestures and local volume. Discard stale sources when `sourceRevision` changes.
+
+The legacy `/coc7/music/account` requires hosting eligibility. GET reads status, PUT validates the caller's own login, and DELETE removes it. Clear masked input immediately. Never put credentials in browser storage, URLs, logs, exports or other listeners' requests. On a server with table music enabled both source paths require independent permission for the listener; a Keeper login does not grant table-wide access. See [legacy account configuration](music-cookie.md).
 
 The status field `hasStored` remains true while an encrypted credential exists, including when configuration is unavailable. Offer credential removal in that state; DELETE does not require a working provider or encryption key and clears `hasStored`.
 

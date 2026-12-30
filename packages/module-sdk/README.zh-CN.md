@@ -24,7 +24,9 @@ import type { GenericTable, ModuleContext } from "@agencyos/module-sdk";
 - **类型定义**：指向 `apps/server/src/sdk/index.ts`。
 - **运行时代码**：指向服务端构建产物 `apps/server/dist/sdk/index.js`；使用 `tsx` 运行时通过 `apps/server/tsconfig.json` 的 `paths` 直接映射到源码。
 
-模块使用加载它的服务端所提供的 SDK（当前为 `0.3.16`）。原有 `0.3.x` 模块无需改动。SDK `0.3.16` 新增两个可选的[骰娘桥接接口](../../docs/module-sdk.zh-CN.md#外部骰娘)：自管聊天 `registerChat` 和角色卡单向同步 `registerSheet`。
+模块使用加载它的服务端所提供的 SDK（当前为 `0.3.17`）。原有 `0.3.x` 模块无需改动。SDK `0.3.17` 新增默认关闭的[桌内配乐](../../docs/client-development.zh-CN.md#table-music)开关 `tables.features.music`。[公开曲库](../../docs/music-library.md)由管理员配置。
+
+SDK `0.3.16` 新增两个可选的[骰娘桥接接口](../../docs/module-sdk.zh-CN.md#外部骰娘)：自管聊天 `registerChat` 和角色卡单向同步 `registerSheet`。
 
 自 `0.3.15` 起，服务端规则可用 `ctx.tactical?.visibleTokens?.(tableId, req.user.id)` 查询[当前登录用户在沙盘上可见的卡片棋子](../../docs/tactical-map.zh-CN.md#sdk-board)。
 

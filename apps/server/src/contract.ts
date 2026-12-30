@@ -234,6 +234,7 @@ export function completeContract(
       "table:rulebooks": obj({ tableId: uuid, module: str }, ["tableId", "module"]),
       "table:tactical": obj({ tableId: str, module: str }, ["tableId", "module"]),
       "table:board": ref("BoardChangeEvent"),
+      "table:music": ref("TableMusicSummary"),
       "sheet:changed": obj({ sheetId: uuid, module: str, version: int }, [
         "sheetId",
         "module",
@@ -258,6 +259,8 @@ export function completeContract(
         "Table channel invalidation only. Re-fetch the caller-specific GET /tables/{id}/tactical and GET /tables/{id}/channels after each notice and rejoin; when a player's scenes or factions changed, drop the messages they no longer read and fetch the history again.",
       "table:board":
         "Table channel (table:join) of a table with the clue board enabled, the whole channel: a change of its clue board, numbered (seq), with the objects it wrote and the ids it removed, as POST /tables/{id}/board/ops answers it. Apply it when seq is one more than the board you hold; ignore it when not newer; when you missed some (seq jumps) fetch GET /tables/{id}/board?since={your seq}. reset: true means the board was cleared. Requires capability tables.board-v1.",
+      "table:music":
+        "Only sockets that joined this table (table:join) and still have a seat (host or member) at delivery, never spectators. Full current summary, not a command or queue: apply newer versions even across gaps, ignore duplicates and older versions. After joining or reconnecting read GET /tables/{id}/music; refresh an open host queue only when queueVersion changes. Requires tables.push-v1, tables.music-v1 and tables.features.music=true.",
       "sheet:changed":
         "A character sheet was created or changed (its version is now version): to its owner's own connections, joined automatically, and to the table channel (table:join) of every generic table it is at that has not ended, the whole channel. Fetch GET /sheets/{id} (or GET /tables/{id}/sheets) again; what each reader sees differs, so it carries no values. Requires capability sheets.v1.",
       ...Object.fromEntries(
@@ -268,6 +271,7 @@ export function completeContract(
       channel: "Joined with table:join({tableId}); admission as described there.",
       audiences: {
         table: "Everyone in the table's channel.",
+        seats: "Only current hosts and members at delivery, not observers or former players.",
         secrets:
           "Those who may read the table's secrets: its hosts, and platform GMs who have never played there. Someone who plays or ever played at the table, a platform GM included, never receives these.",
         users: "Only the named accounts at the table: whispers and private rolls.",

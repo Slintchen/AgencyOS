@@ -2,7 +2,13 @@
 
 **English** | [简体中文](api-compatibility.zh-CN.md)
 
-This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.58.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+This is a project maintenance commitment. The maintained business protocol is **`/api/v1`**, contract **1.59.0**. The official Windows client, Web and independent clients use the same HTTP routes, bearer sessions, role checks, projections, files and room events. Native platform services handle local preferences, credentials and windows only. No official-client credential, privileged business channel or database access is permitted.
+
+## 1.59.0
+
+- Minimum client contract: `1.0.0`. Use [table music](client-development.md#table-music) only when the live server advertises `tables.music-v1` and the running module enables `tables.features.music`. Servers without this capability omit the routes and event from live OpenAPI. Neither the version number nor the bundled snapshot enables playback.
+- With `tables.music-library-v1`, add only [public library](music-library.md#english) references such as `library:10001`. Legacy numeric entries remain in the queue but do not resolve in this mode. Invalid configuration returns `503` for additions and source requests. Never retry against another provider or with another person's login.
+- CoC7 retains its six legacy operations, queue IDs, retry receipts and content-free `coc7:changed` notice. During play the old endpoint permits queries for paused or non-current entries; the table endpoint requires the current playing entry. **Sealed investigations reject legacy source requests with `409 COC_MUSIC_CLOSED`**. Stop playback and discard cached links.
 
 ## 1.58.0
 

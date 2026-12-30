@@ -4,7 +4,7 @@ import type { AnyModule } from "./sdk/index.js";
 
 // Capabilities of the platform itself; each module adds its own from its manifest. Offline
 // snapshots are offered only while a module provides one.
-const platformCapabilities = (modules: readonly AnyModule[]) => [
+const platformCapabilities = (modules: readonly AnyModule[], musicCandidate: boolean) => [
   "public-client-parity",
   "auth.browser-session-v1",
   "auth.profile-v1",
@@ -39,6 +39,7 @@ const platformCapabilities = (modules: readonly AnyModule[]) => [
   "tables.dice-bridge-sheets-v1",
   "tables.rulebooks-v1",
   "tables.board-v1",
+  ...(musicCandidate ? ["tables.music-v1"] : []),
   "tables.board-put-once-v1",
   "tables.tactical-v1",
   "tables.tactical-events-v1",
@@ -56,11 +57,14 @@ const platformCapabilities = (modules: readonly AnyModule[]) => [
 ];
 
 /** `GET /protocol` for a server running `modules`. */
-export const protocolFor = (modules: readonly AnyModule[]) => ({
+export const protocolFor = (modules: readonly AnyModule[], musicCandidate = false) => ({
   apiVersion: "v1",
-  contractVersion: "1.58.0",
+  contractVersion: "1.59.0",
   minimumClientContract: "1.0.0",
-  capabilities: [...platformCapabilities(modules), ...modules.flatMap((m) => m.capabilities)],
+  capabilities: [
+    ...platformCapabilities(modules, musicCandidate),
+    ...modules.flatMap((m) => m.capabilities),
+  ],
   socketIo: { path: "/socket.io", protocolVersion: 5, engineIoVersion: 4 },
   deprecationPolicy: "docs/api-compatibility.md",
 });

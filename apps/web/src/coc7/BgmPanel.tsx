@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Music2, Pause, Play, Plus, Volume2, X } from "lucide-react";
-import { ApiError, api, patch } from "../api";
+import { ApiError, api, onSessionChange, patch } from "../api";
+import { releaseLegacyAudio } from "./musicMode";
+import { addTrackAction } from "../platform/music/host";
 import { CocError, useCoc } from "./shared";
 import { MusicAccountPanel } from "./MusicAccountPanel";
 import { useAuth } from "../Auth";
@@ -17,7 +19,7 @@ type MusicState = {
   position: number;
   startedAt: string | null;
   serverTime: string;
-  provider: string;
+  provider?: "library" | "api-enhanced" | "netease-public";
   providerConfigured: boolean;
   sourceRevision?: string;
 };
@@ -54,6 +56,8 @@ export function BgmPanel({
     clockOffset = useRef(0);
   useTableRefresh(scenarioId, ["music"], () => void refresh(), 4000);
   const track = music?.tracks.find((t) => t.id === music.currentId);
+  const library = music?.provider === "library";
+  const add = addTrackAction({ input, title }, library);
   async function command(action: string, fields: Record<string, unknown> = {}) {
     if (!music) return;
     setBusy(true);
@@ -103,6 +107,22 @@ export function BgmPanel({
   useEffect(() => {
     if (audio.current) audio.current.volume = volume;
   }, [volume]);
+  // Keep the element for a pause/resume, never across listeners or source generations.
+  // React may already have cleared the DOM ref when the effect cleanup runs.
+  useEffect(() => {
+    const player = audio.current;
+    if (!player || !joined || !active || !trackId) return;
+    const reset = () => {
+      currentSource.current = "";
+      localPlaying.current = false;
+      releaseLegacyAudio(player);
+    };
+    const off = onSessionChange(reset);
+    return () => {
+      off();
+      reset();
+    };
+  }, [joined, active, scenarioId, trackId, sourceRevision, sourceRetry]);
   useEffect(() => {
     const player = audio.current;
     if (!player || startPosition === undefined || loop === undefined) return;
@@ -153,7 +173,16 @@ export function BgmPanel({
     player.pause();
     setAudioError("");
     setNotice("正在连接音乐来源…");
-    api<{ url: string }>("/coc7/scenarios/" + scenarioId + "/music/tracks/" + trackId + "/source")
+    const request = new AbortController();
+    const cancel = () => {
+      live = false;
+      request.abort();
+    };
+    const off = onSessionChange(cancel);
+    api<{ url: string }>("/coc7/scenarios/" + scenarioId + "/music/tracks/" + trackId + "/source", {
+      signal: request.signal,
+      cache: "no-store",
+    })
       .then((source) => {
         if (!live) return;
         currentSource.current = sourceKey;
@@ -174,7 +203,8 @@ export function BgmPanel({
     };
     player.addEventListener("loadedmetadata", loaded);
     return () => {
-      live = false;
+      off();
+      cancel();
       player.removeEventListener("loadedmetadata", loaded);
     };
   }, [
@@ -190,20 +220,15 @@ export function BgmPanel({
     startPosition,
     sourceRetry,
   ]);
-  useEffect(
-    () => () => {
-      audio.current?.pause();
-    },
-    [],
-  );
   function leave() {
     setJoined(false);
     audio.current?.pause();
+    setNotice("");
     setAudioError("");
   }
   return (
     <section className="abyss-panel abyss-bgm">
-      <small>ATMOSPHERE / NETEASE MUSIC</small>
+      <small>ATMOSPHERE{music && (library ? " / PUBLIC LIBRARY" : " / NETEASE MUSIC")}</small>
       <h3>
         <Music2 size={18} />
         调查背景音乐
@@ -214,7 +239,7 @@ export function BgmPanel({
             {track?.title || "尚未选择音乐"}
             <span>{active && music.playing ? "正在播放" : "已暂停"}</span>
           </p>
-          {keeper && canManageAccount && (
+          {keeper && active && canManageAccount && !library && (
             <MusicAccountPanel
               sourceRevision={music.sourceRevision}
               onChanged={() => {
@@ -229,13 +254,13 @@ export function BgmPanel({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void command("add", { input, title: title || undefined });
+                  if (add && !busy) void command("add", { input: add.input, title: add.title });
                 }}
               >
                 <label>
-                  网易云歌曲链接或 ID
+                  {library ? "曲库编号" : "网易云歌曲链接或 ID"}
                   <input
-                    aria-label="BGM歌曲链接或ID"
+                    aria-label={library ? "曲库编号" : "BGM歌曲链接或ID"}
                     maxLength={500}
                     required
                     value={input}
@@ -243,7 +268,7 @@ export function BgmPanel({
                       setInput(e.target.value);
                       pending.current = null;
                     }}
-                    placeholder="music.163.com/song?id=…"
+                    placeholder={library ? "library:10001" : "music.163.com/song?id=…"}
                   />
                 </label>
                 <label>
@@ -259,7 +284,7 @@ export function BgmPanel({
                     placeholder="留空自动读取"
                   />
                 </label>
-                <button type="submit" disabled={busy || !input.trim()}>
+                <button type="submit" disabled={busy || !add}>
                   <Plus size={14} />
                   加入播放列表
                 </button>
@@ -346,7 +371,9 @@ export function BgmPanel({
             onError={() => {
               if (joined)
                 setAudioError(
-                  "该曲目当前无法播放，可重新连接音源，或请守密人检查音乐登录与曲目权限。",
+                  library
+                    ? "该曲目当前无法播放，请重试或联系管理员检查公开音源。"
+                    : "该曲目当前无法播放，可重新连接音源，或请守密人检查音乐登录与曲目权限。",
                 );
             }}
             onEnded={() => {
@@ -370,10 +397,12 @@ export function BgmPanel({
             </button>
           )}
           <p className="abyss-bgm-provider">
-            {music.providerConfigured
-              ? "音乐来源：自部署网易云 API Enhanced"
-              : "音乐来源：网易云公开外链"}
-            。每位参与者需点击加入聆听；音量仅影响本机。受限歌曲可能无法播放。
+            {library
+              ? "音乐来源：管理员配置的公开曲库。加入后本机直连音源，无需绑定音乐账号。"
+              : music.providerConfigured
+                ? "音乐来源：自部署网易云 API Enhanced。受限歌曲可能无法播放。"
+                : "音乐来源：网易云公开外链。受限歌曲可能无法播放。"}
+            每位参与者需点击加入聆听；音量仅影响本机。
           </p>
         </>
       )}

@@ -53,6 +53,8 @@ export type GenericTableDoc = {
   summary: string;
   status: GenericTableStatus;
   hostIds: string[];
+  /** Private music authorization term. Absent until the first hand-over. */
+  musicHostTerm?: number;
   participantIds: string[];
   /** Everyone who has ever joined, including those who left. Never shrinks. */
   playedBy: string[];
@@ -293,6 +295,7 @@ const projection = (t: GenericTableDoc): TableProjection => ({
   title: t.title,
   status: t.status,
   hostIds: t.hostIds,
+  musicHostTerm: t.musicHostTerm ?? 0,
   participantIds: t.participantIds,
   playedIds: t.playedBy,
   createdBy: t.createdBy,
@@ -871,7 +874,10 @@ export async function createGenericTables(
           playedBy: { $ne: user.id },
           ...noWork({ role: "host" }),
         },
-        { $set: { hostIds: [user.id], updatedAt: new Date() }, $inc: { version: 1 } },
+        {
+          $set: { hostIds: [user.id], updatedAt: new Date() },
+          $inc: { version: 1, musicHostTerm: 1 },
+        },
         { returnDocument: "after" },
       );
       if (moved) {

@@ -5,7 +5,9 @@ import Fastify from "fastify";
 import { MongoClient } from "mongodb";
 import { ZodError } from "zod";
 import { ApiError } from "../src/platform/errors.js";
+import { moduleStorage } from "../src/platform/storage.js";
 import { registerCocMusic } from "../src/coc7/music.js";
+import { musicTestRegistration } from "./fixtures/coc7-music.js";
 
 test("CoC7音乐账户：加密隔离、会员音源、过期处理与安全传输", { timeout: 120000 }, async () => {
   const mongo = new MongoClient(process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017");
@@ -88,7 +90,13 @@ test("CoC7音乐账户：加密隔离、会员音源、过期处理与安全传�
       if (e instanceof ZodError) return reply.code(400).send({ error: { code: "VALIDATION" } });
       return reply.code(500).send({ error: { code: "INTERNAL" } });
     });
-    await registerCocMusic(app, db, { apiUrl, cookieKey, fetcher: fake });
+    const storage = moduleStorage(db, { id: "coc7" });
+    await registerCocMusic(app, storage, {
+      register: musicTestRegistration(storage),
+      apiUrl,
+      cookieKey,
+      fetcher: fake,
+    });
     return app;
   }
   let app = await appFor();
@@ -96,7 +104,7 @@ test("CoC7音乐账户：加密隔离、会员音源、过期处理与安全传�
     method: string,
     path: string,
     actor: keyof typeof actors = "a",
-    payload?: unknown,
+    payload?: object,
   ) =>
     app.inject({
       method: method as any,

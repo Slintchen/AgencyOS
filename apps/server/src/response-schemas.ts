@@ -29,6 +29,7 @@ import { studioRecapView, suggestionResult, suggestionView } from "./coc7/sugges
 import { settings as tacticalSettings } from "./platform/tactical-model.js";
 import { tacticalPolicy } from "./sdk/tactical.js";
 import { boardRejections } from "./platform/table-board.js";
+import { musicProviderSchema } from "./platform/music/contract.js";
 import { ruleDeclarations } from "./platform/studio-adaptations.js";
 const importFieldKeys = [
   "STR",
@@ -1448,6 +1449,76 @@ const withRuleSet = (properties: Record<string, Schema>, optional: Record<string
     Object.keys(properties),
   );
 
+// Keep the push and HTTP summary identical. None of the public views expose a stored track.
+const musicVersion = z.int().nonnegative();
+const musicTitle = z.string().max(100);
+const musicSchemas: Record<string, Schema> = {
+  TableMusicSummary: json(
+    z.strictObject({
+      tableId: z.uuid(),
+      module: z.string().min(1),
+      version: musicVersion,
+      queueVersion: musicVersion,
+      currentId: z.uuid().nullable(),
+      title: musicTitle.nullable(),
+      playing: z.boolean(),
+      loop: z.boolean(),
+      position: z.number().nonnegative(),
+      startedAt: z.iso.datetime().nullable(),
+      serverTime: z.iso.datetime(),
+      sourceRevision: z.uuid(),
+    }),
+  ),
+  TableMusicState: {
+    oneOf: [
+      ref("TableMusicSummary"),
+      json(z.strictObject({ unchanged: z.literal(true), version: musicVersion })),
+    ],
+  },
+  TableMusicQueue: json(
+    z.strictObject({
+      queueVersion: musicVersion,
+      tracks: z.array(z.strictObject({ id: z.uuid(), title: musicTitle })).max(30),
+    }),
+  ),
+  TableMusicReceipt: json(z.strictObject({ version: musicVersion })),
+  TableMusicSource: json(
+    z.strictObject({
+      url: z.url().regex(/^https:\/\//),
+      sourceRevision: z.uuid(),
+      expiresAt: z.iso.datetime().optional(),
+    }),
+  ),
+  TableMusicBinding: json(
+    z.discriminatedUnion("bound", [
+      z.strictObject({
+        version: musicVersion,
+        bound: z.literal(true),
+        provider: musicProviderSchema,
+        scope: z.literal("catalog"),
+      }),
+      z.strictObject({
+        version: musicVersion,
+        bound: z.literal(false),
+        provider: z.null(),
+        scope: z.null(),
+      }),
+    ]),
+  ),
+  MusicAccounts: json(
+    z.strictObject({
+      accounts: z.array(
+        z.strictObject({
+          provider: musicProviderSchema,
+          status: z.enum(["unconfigured", "available", "connected", "expired", "cleanup-only"]),
+          tableIds: z.array(z.uuid()),
+        }),
+      ),
+    }),
+  ),
+  MusicAccountRemoved: json(z.strictObject({ removed: z.literal(true) })),
+};
+
 // The clue board of an enabled table (tables.board-v1).
 const boardMeta = {
   id: uuid,
@@ -1807,7 +1878,7 @@ const rulesModuleFields = {
         music: bool,
       }),
       description:
-        "Resolved platform switches (tables.features-v1). Check state=running first. autoCombat is the SDK NPC driver; commands use the module's own API. tacticalMap is opt-in. sceneChat: tables of this module can turn on scene chat (a channel for each scene, and for each faction when players are in several) in their map settings. Music is reserved (false).",
+        "Resolved platform switches (tables.features-v1). Check state=running first. autoCombat is the SDK NPC driver; commands use the module's own API. tacticalMap is opt-in. sceneChat: tables of this module can turn on scene chat (a channel for each scene, and for each faction when players are in several) in their map settings. music is opt-in even for generic tables and requires the capability tables.music-v1.",
     },
     kind: { ...nullable(str), description: "What a generic table is called in this module." },
     chat: {
@@ -2283,6 +2354,7 @@ const platformTableSchemas: Record<string, Schema> = {
     ["preview", "tactical", "events"],
   ),
   ...boardSchemas,
+  ...musicSchemas,
   ...sheetSchemas,
 };
 
