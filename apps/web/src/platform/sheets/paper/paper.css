@@ -91,6 +91,9 @@
 .pc-book .pc-tabs :focus-visible {
   outline-offset: -4px;
 }
+.pc-jumps {
+  display: none;
+}
 .pc-running,
 .pc-running span,
 .pc-footer,
@@ -548,6 +551,24 @@
   }
   .pc-book .pc-tabs .pc-return {
     flex: 0 0 30px;
+  }
+  .pc-jumps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px 0;
+  }
+  .pc-jumps button {
+    flex: 1 0 auto;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 2px 4px;
+    border: 1px solid var(--p-line-strong);
+    border-radius: 4px;
+    color: var(--p-accent);
+    background: var(--pc-sheet);
+    font: 600 14px/1.3 sans-serif;
+    cursor: pointer;
   }
 }
 @container paper (max-width: 705px) {

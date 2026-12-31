@@ -85,6 +85,7 @@ export function GenericJoinForm({
         </div>
       )}
       <form
+        data-android-directory="join"
         onSubmit={(event) => {
           event.preventDefault();
           if (disabled || !isCurrentSession(sessionGen)) return;

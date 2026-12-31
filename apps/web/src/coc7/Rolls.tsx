@@ -5,6 +5,8 @@ import type { ChannelTo } from "../platform/scene-chat/channels";
 import type { FormEvent } from "react";
 import { Dices } from "lucide-react";
 import { post } from "../api";
+import { QuickDice } from "../mobile/QuickDice";
+import { diceBookKey, reportRoll } from "../mobile/DiceBook";
 import { clearDraft, useDraftBusy, useDraftRef, useDraftScope, useDraftState } from "../drafts";
 import { CocDraftNotice, CocError, CocModal, skillName } from "./shared";
 import { difficultyLabel, fellShort, levelLabel } from "./types";
@@ -206,6 +208,7 @@ const rollDraft = (endpoint: string, preset?: RollPreset) =>
   `coc-roll:${endpoint}` + (preset ? `:${preset.characterId}:${preset.kind}:${preset.key}` : "");
 export function RollForm({
   characters,
+  mobileUser,
   catalog,
   endpoint,
   preset,
@@ -213,6 +216,7 @@ export function RollForm({
   rolled,
 }: {
   characters: Card[];
+  mobileUser?: string;
   catalog: Catalog;
   endpoint: string;
   preset?: RollPreset;
@@ -242,6 +246,8 @@ export function RollForm({
           ? c.resources.san
           : c.resources.luck;
   const special = kind === "sanity" || kind === "luck";
+  const book = diceBookKey(mobileUser, endpoint, "check", characterId);
+  const check = special ? kind : `${kind}:${key}`;
   const attempt = useDraftRef<{
     signature: string;
     body: Record<string, unknown>;
@@ -274,9 +280,12 @@ export function RollForm({
       };
     try {
       const message = await post<Message>(endpoint, attempt.current!.body);
+      const recent = !to?.scene && !to?.faction && message.visibility !== "keeper" ? book : "";
+      reportRoll("success", recent, check);
       clearDraft(scope);
       rolled(message);
     } catch (e) {
+      reportRoll("failure");
       setError((e as Error).message);
     } finally {
       setBusy(false);
@@ -313,6 +322,32 @@ export function RollForm({
                   ))}
                 </select>
               </label>
+              {book && (
+                <QuickDice
+                  scope={book}
+                  disabled={busy}
+                  choices={[
+                    ...[...c.skills]
+                      .sort((a, b) => b.value - a.value)
+                      .map((s) => ({
+                        value: `skill:${s.id}`,
+                        label: `${skillName(s, catalog)} ${s.value}`,
+                      })),
+                    ...catalog.statKeys.map((k) => ({
+                      value: `attribute:${k}`,
+                      label: `${catalog.statNames[k]} ${c.stats[k]}`,
+                    })),
+                    { value: "sanity", label: "理智" },
+                    { value: "luck", label: "幸运" },
+                  ]}
+                  value={check}
+                  onChange={(next) => {
+                    const [category, ...id] = next.split(":");
+                    setKind(category);
+                    setKey(id.join(":"));
+                  }}
+                />
+              )}
               <label>
                 检定类别
                 <select
@@ -410,6 +445,7 @@ export function RollDialog({
   ...props
 }: {
   characters: Card[];
+  mobileUser?: string;
   catalog: Catalog;
   scenarioId: string;
   endpoint?: string;

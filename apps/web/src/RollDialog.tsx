@@ -9,9 +9,17 @@ import { useAuth } from "./Auth";
 import { useResource } from "./useResource";
 import { purposeNames, qualityNames } from "./RollResult";
 import { useTerminology } from "./Terminology";
+import { QuickDice } from "./mobile/QuickDice";
+import { diceBookKey, reportRoll } from "./mobile/DiceBook";
 
 type Ability = { id: string; name: string; quality: string; trigger?: string };
-type Props = { roomId: string; gm: boolean; onClose: () => void; onRolled: (message: any) => void };
+type Props = {
+  roomId: string;
+  gm: boolean;
+  mobile?: boolean;
+  onClose: () => void;
+  onRolled: (message: any) => void;
+};
 type Card = { abilities: Ability[] };
 
 export function RollDialog(props: Props) {
@@ -32,6 +40,7 @@ function PlayerRollDialog(props: Props) {
 function RollForm({
   roomId,
   gm,
+  mobile,
   onClose,
   onRolled,
   card,
@@ -57,6 +66,13 @@ function RollForm({
   const abilities = card?.abilities ?? [];
   const selected = abilities.find((a) => a.id === abilityId);
   const ready = !!selected?.name?.trim() && !!qualityNames[selected?.quality ?? ""];
+  const book = diceBookKey(mobile ? user?.id : undefined, roomId, "ta", gm ? "gm" : "player");
+  const check =
+    purpose === "ability"
+      ? `ability:${abilityId}`
+      : purpose === "ask_the_agency"
+        ? `quality:${quality}`
+        : "direct_conflict";
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
@@ -76,10 +92,12 @@ function RollForm({
         label: label.trim(),
         additionalBurnout: purpose === "direct_conflict" ? 0 : Number(burnout),
       });
+      reportRoll("success", book, check);
       clearDraft(scope);
       onRolled(message);
       onClose();
     } catch (e) {
+      reportRoll("failure");
       setError((e as Error).message);
     } finally {
       setBusy(false);
@@ -96,6 +114,33 @@ function RollForm({
         <div className="span-2 draft-slot">
           <DraftNotice scope={scope} locked={busy} />
         </div>
+        {book && (
+          <QuickDice
+            scope={book}
+            value={check}
+            disabled={busy || loading}
+            choices={[
+              { value: "direct_conflict", label: purposeNames.direct_conflict },
+              ...abilities
+                .filter((a) => !gm && a.name?.trim() && qualityNames[a.quality])
+                .map((a) => ({ value: `ability:${a.id}`, label: termLabel(a.name, "ability.") })),
+              ...Object.entries(qualityNames).map(([id, name]) => ({
+                value: `quality:${id}`,
+                label: `改写 · ${name}`,
+              })),
+            ]}
+            onChange={(next) => {
+              setError("");
+              if (next.startsWith("ability:")) {
+                setPurpose("ability");
+                setAbilityId(next.slice(8));
+              } else if (next.startsWith("quality:")) {
+                setPurpose("ask_the_agency");
+                setQuality(next.slice(8));
+              } else setPurpose("direct_conflict");
+            }}
+          />
+        )}
         <label>
           掷骰用途
           <select

@@ -1,0 +1,143 @@
+.keeper-screen {
+  /* The companion is portalled outside .abyss-app. */
+  --ks-rule: #b9a981;
+  --ks-red: #7d2723;
+  --ks-light: #f3ecd9;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  background: #e8dfc5;
+  color: #302b24;
+  color-scheme: light;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+
+.keeper-screen nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-bottom: 1px solid var(--ks-rule);
+}
+
+.keeper-screen button,
+.keeper-screen select {
+  font: inherit;
+  font-weight: 600;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 8px;
+  color: inherit;
+  background: var(--ks-light);
+  border: 1px solid var(--ks-rule);
+  cursor: pointer;
+}
+
+.keeper-screen nav button {
+  border: 0;
+  border-radius: 0;
+  padding: 4px;
+  font-size: 0.93em;
+}
+
+.keeper-screen nav button[aria-pressed="true"] {
+  color: var(--ks-light);
+  background: var(--ks-red);
+}
+
+.keeper-screen .ks-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(10px, 2.5vw, 26px);
+}
+
+.keeper-screen .ks-scroll > * {
+  max-width: 72rem;
+  margin-inline: auto;
+}
+
+.keeper-screen .ks-title,
+.keeper-screen .ks-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.keeper-screen .ks-picker select {
+  flex: 1 1 12em;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
+.keeper-screen .ks-title span,
+.keeper-screen .ks-notes h3,
+.keeper-screen p.ks-notes {
+  color: var(--ks-red);
+}
+
+.keeper-screen .ks-title span,
+.keeper-screen small {
+  font-size: 0.875em;
+}
+
+.keeper-screen article,
+.keeper-screen .ks-cast details {
+  padding: clamp(12px, 2vw, 24px);
+  border: 1px solid var(--ks-rule);
+  background: var(--ks-light);
+}
+
+.keeper-screen h3,
+.keeper-screen h4,
+.keeper-screen p,
+.keeper-screen dd {
+  margin: 0.5em 0;
+  white-space: pre-wrap;
+}
+
+.keeper-screen p {
+  max-width: 48em;
+}
+
+.keeper-screen dt,
+.keeper-screen summary {
+  font-weight: 600;
+}
+
+.keeper-screen summary {
+  min-height: 44px;
+  padding: 9px 0;
+  cursor: pointer;
+}
+
+.keeper-screen article details {
+  border-top: 1px solid var(--ks-rule);
+}
+
+.keeper-screen .ks-cast,
+.keeper-screen div.ks-notes {
+  display: grid;
+  align-items: start;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+
+.keeper-screen .ks-cast details {
+  padding-block: 4px;
+}
+
+@media (max-height: 440px) {
+  .keeper-screen .ks-scroll {
+    padding-block: 6px;
+  }
+  .keeper-screen .ks-title,
+  .keeper-screen .ks-picker {
+    margin-bottom: 6px;
+  }
+}

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Music2, Pause, Play, Plus, Volume2, X } from "lucide-react";
 import { ApiError, api, onSessionChange, patch } from "../api";
+import { useCompanionActive } from "../mobile/companion/activity";
 import { releaseLegacyAudio } from "./musicMode";
 import { addTrackAction } from "../platform/music/host";
 import { CocError, useCoc } from "./shared";
@@ -33,6 +34,7 @@ export function BgmPanel({
   active: boolean;
 }) {
   const { user, meLoaded } = useAuth();
+  const companion = useCompanionActive();
   const canManageAccount =
     canLaunchModule(user, meLoaded, "coc7") || canReadModuleGmMaterial(user, "coc7");
   const {
@@ -107,6 +109,18 @@ export function BgmPanel({
   useEffect(() => {
     if (audio.current) audio.current.volume = volume;
   }, [volume]);
+  // This legacy player exposes native controls. Preserve their mute and pause
+  // choices, including when the same element loads another source on reconnect.
+  const hasPlayer = !!music;
+  useLayoutEffect(() => {
+    const player = audio.current;
+    if (!companion || !hasPlayer || !player) return;
+    const muted = player.muted;
+    player.muted = true;
+    return () => {
+      player.muted = muted;
+    };
+  }, [companion, hasPlayer]);
   // Keep the element for a pause/resume, never across listeners or source generations.
   // React may already have cleared the DOM ref when the effect cleanup runs.
   useEffect(() => {
@@ -333,7 +347,9 @@ export function BgmPanel({
             </ol>
           )}
           <div className="abyss-bgm-listen">
-            {!joined ? (
+            {companion ? (
+              <span>本机：副屏静音</span>
+            ) : !joined ? (
               <button
                 disabled={!track || !active}
                 onClick={() => {
@@ -352,6 +368,7 @@ export function BgmPanel({
               <input
                 type="range"
                 aria-label="BGM本机音量"
+                disabled={companion}
                 min={0}
                 max={1}
                 step={0.01}
@@ -362,7 +379,7 @@ export function BgmPanel({
           </div>
           <audio
             ref={audio}
-            controls={joined && active && music.playing}
+            controls={!companion && joined && active && music.playing}
             preload="none"
             onPlay={() => {
               if (!active || !music.playing) audio.current?.pause();
@@ -382,7 +399,7 @@ export function BgmPanel({
           />
           {notice && <p className="abyss-muted">{notice}</p>}
           <CocError error={audioError} />
-          {joined && active && music.playing && track && (
+          {!companion && joined && active && music.playing && track && (
             <button
               type="button"
               className="abyss-bgm-retry"

@@ -1,0 +1,104 @@
+.tm.companion-map {
+  --bg: var(--cp-bg);
+  --tm-chrome-alt: var(--cp-panel);
+  --border: var(--cp-line);
+  --text: var(--cp-ink);
+  --muted: var(--cp-muted);
+  --mint: var(--cp-accent);
+  --tint: var(--cp-tint);
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.companion-map .tm-board {
+  grid-row: 1;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.companion-map .tm-tools {
+  gap: 0;
+  padding: 0 4px;
+  overflow-x: auto;
+}
+.companion-map .tm-tools button,
+.companion-map-error button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  touch-action: manipulation;
+}
+.companion-map .tm-tools :is(i, .tm-native, button span),
+.companion-map[data-locked="true"] .tm-paint-tool,
+.companion-map .tm-board > footer:not([data-alert]) {
+  display: none;
+}
+.companion-map .tm-board > footer[data-alert] {
+  padding: 4px;
+  flex-wrap: wrap;
+}
+.companion-map-scene {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.companion-map-scene strong,
+.companion-map-scene select {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.companion-map-scene select {
+  min-height: 44px;
+  background: var(--cp-tint);
+}
+.companion-map .tm-tools .companion-map-scene > span {
+  display: inline;
+  color: var(--cp-accent);
+  font-size: 13px;
+}
+.companion-map > p,
+.companion-map-error {
+  align-self: center;
+  padding: 12px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.companion-map-error {
+  position: absolute;
+  inset: auto 0 0;
+  max-height: 80%;
+  overflow: auto;
+  color: #ffabb3;
+  background: var(--cp-panel);
+}
+.companion-map-error button {
+  margin: auto;
+  color: var(--cp-accent);
+}
+@media (max-width: 600px) {
+  .companion-map .tm-tools {
+    flex-wrap: wrap;
+    justify-content: space-around;
+  }
+  .companion-map-scene {
+    flex: 1 0 100%;
+    box-sizing: border-box;
+    min-height: 30px;
+  }
+  .companion-map .tm-grow {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
+  .companion-map[data-locked="false"] .tm-value {
+    display: none;
+  }
+}

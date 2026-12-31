@@ -498,6 +498,7 @@ export default function TacticalRoom({
           <div className="tw-body" data-hide={hide}>
             <div
               className="tw-stage"
+              data-tip={!!(dest || markers) || undefined}
               ref={setStage}
               onKeyDown={(e) => {
                 if (tray && dest && e.key === "Escape" && !e.nativeEvent.isComposing) {

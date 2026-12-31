@@ -20,7 +20,7 @@ export async function takeScreen(on: boolean) {
     if (on) {
       await page.requestFullscreen({ navigationUI: "hide" });
       // Only a page in full screen may turn the screen.
-      if (wanted) await (screen.orientation as Turnable).lock("landscape");
+      if (wanted && onPhone()) await (screen.orientation as Turnable).lock("landscape");
     }
     if (!wanted && document.fullscreenElement === page) await document.exitFullscreen();
   } catch {
@@ -51,7 +51,11 @@ export function useFullMap(shown: boolean) {
   // Called from a tap: a browser gives the screen to nothing else.
   const fill = useCallback((on: boolean) => {
     setFull(on);
-    void takeScreen(on && onPhone());
+    // On larger Android displays an explicit tap should still hide the system bars.
+    // Only phones auto-enter (below) and request landscape.
+    const classes = document.documentElement.classList;
+    const android = classes.contains("agency-android") && !classes.contains("agency-harmony");
+    void takeScreen(on && (onPhone() || android));
   }, []);
   useEffect(() => {
     const changed = (e: Event) => {

@@ -284,13 +284,19 @@ function Editor({
   return (
     <section className="card-workshop" aria-label={edit ? "编辑角色卡" : "创建角色卡"}>
       <header>
-        <button className="p-btn ghost small" disabled={busy} onClick={() => request("back")}>
+        <button
+          type="button"
+          data-workshop-back={ready || error ? "" : undefined}
+          className="p-btn ghost small"
+          disabled={busy}
+          onClick={() => request("back")}
+        >
           <ArrowLeft size={16} />
-          {edit ? "返回纸面卡" : "我的角色卡"}
+          <span>{edit ? "返回纸面卡" : "我的角色卡"}</span>
         </button>
         <h1 ref={title} tabIndex={-1}>
           <BookOpen size={20} />
-          {edit ? `编辑角色卡 · ${edit.name}` : "创建角色卡"}
+          <span>{edit ? `编辑角色卡 · ${edit.name}` : "创建角色卡"}</span>
         </h1>
         <div className="p-forge-rules" role="group" aria-label="角色簿版本">
           {rules.map((v) => (

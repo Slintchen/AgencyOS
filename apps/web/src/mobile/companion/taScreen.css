@@ -1,0 +1,75 @@
+.ta40-view {
+  height: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  color: var(--cp-ink);
+}
+
+.ta40-panel {
+  margin: 0 auto 12px;
+  padding: 14px;
+  max-width: 760px;
+  background: var(--cp-panel);
+  border: 1px solid var(--cp-line);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.ta40-panel h3 {
+  color: var(--cp-accent);
+  margin: 0 0 8px;
+}
+
+.ta40-panel p {
+  white-space: pre-wrap;
+  margin: 8px 0;
+}
+
+.ta40-panel dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr));
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ta40-panel dl div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-radius: 6px;
+  background: var(--cp-tint);
+  padding: 6px;
+}
+
+.ta40-panel dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.ta40-panel summary {
+  cursor: pointer;
+  border-top: 1px solid var(--cp-line);
+  padding: 10px 0;
+  font-weight: 600;
+}
+
+.ta40-panel small,
+.ta40-roll > small {
+  color: var(--cp-muted);
+}
+
+.ta40-roll .dice-card,
+.ta40-dialog {
+  color-scheme: light;
+  color: var(--ink);
+}
+
+.ta40-view button,
+.ta40-dialog button,
+.ta40-dialog select,
+.ta40-dialog input {
+  min-height: 44px;
+}

@@ -4,6 +4,7 @@ import type { Actor, Combat } from "./CombatPanel";
 export const modeNames = { manual: "半自动", narrative: "纯口胡", auto: "NPC 自律" };
 export const conditions = { normal: "正常", unconscious: "昏迷", dying: "濒死", dead: "死亡" };
 type Controls = {
+  mobile?: boolean;
   busy: boolean;
   enabled: boolean;
   command: (action: string, extra?: Record<string, unknown>) => Promise<void>;
@@ -20,6 +21,7 @@ export function KeeperConsole({
   const { busy, enabled, command } = controls;
   const [target, setTarget] = useState("");
   const actor = s.actors.find((a) => a.key === target);
+  const current = s.actors.find((a) => a.key === s.order[s.index]);
   const narrative = s.mode === "narrative";
   function switchTo(mode: Combat["mode"]) {
     if (
@@ -58,6 +60,11 @@ export function KeeperConsole({
       {s.mode === "manual" && <small>KP 操控 NPC，系统处理掷骰和伤害。</small>}
       <details>
         <summary>{enabled ? "调整 HP、属性与状态" : "状态与排障"}</summary>
+        {controls.mobile && current && !target && (
+          <button type="button" disabled={busy} onClick={() => setTarget(current.key)}>
+            选当前行动者 · {current.name}
+          </button>
+        )}
         <label>
           裁定对象
           <select value={target} disabled={busy} onChange={(e) => setTarget(e.target.value)}>
@@ -125,6 +132,7 @@ const numbers = [
 function Ruling({
   actor: a,
   combat,
+  mobile,
   enabled,
   busy,
   command,
@@ -153,6 +161,27 @@ function Ruling({
     >
       {enabled && (
         <>
+          {mobile && (
+            <div className="coc30-row" role="group" aria-label="调整战斗 HP 草稿">
+              <button
+                type="button"
+                disabled={busy || hp <= 0}
+                onClick={() => setValues({ ...values, hp: String(hp - 1) })}
+              >
+                −1 HP
+              </button>
+              <span aria-live="polite">
+                {a.hp} → {hp}
+              </span>
+              <button
+                type="button"
+                disabled={busy || hp >= max}
+                onClick={() => setValues({ ...values, hp: String(hp + 1) })}
+              >
+                +1 HP
+              </button>
+            </div>
+          )}
           <div className="abyss-ruling-fields">
             {numbers.map(([k, name, min, limit]) => (
               <label key={k}>

@@ -1,9 +1,11 @@
-import { InvestigationTools } from "./InvestigationTools";
 import { FieldTools, useFieldDrawer } from "./FieldDrawer";
 import { FieldDock } from "./FieldDock";
 import { FieldWindow } from "./fieldWindow";
 import "./field-drawer.css";
+import { investigationTable, InvestigationTools } from "./InvestigationTools";
+import Companion from "../mobile/companion/Companion";
 import { FocusChat, RoomBar } from "../mobile/RoomBar";
+import { useChatActions } from "../mobile/ChatActions";
 import { CocDossier, useDossier } from "../mobile/CocDossier";
 import "../mobile/field-tools.css";
 import { useMobileRoom } from "../mobile/roomMode";
@@ -25,7 +27,7 @@ import { CombatPanel } from "./CombatPanel";
 import { ChasePanel } from "./ChasePanel";
 import { CustomDiceDialog, LuckDialog, usePlayOperation } from "./PlayControls";
 import { API } from "../api";
-import { useEffect, useRef, useState } from "react";
+import { lazy, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -73,6 +75,7 @@ import { MusicPanel } from "../platform/music/MusicPanel";
 import "../platform/music/music.css";
 import type { Card, Catalog, Message, Scenario } from "./types";
 import { canResumeScenario } from "../platform/recent-room";
+import { useChatDraft } from "../mobile/useChatDraft";
 import { useRememberRoom } from "../platform/useRememberRoom";
 import { SessionBreak } from "../platform/SessionBreak";
 import { useTableRefresh, watchRoomMusic } from "./tableEvents";
@@ -80,11 +83,18 @@ import { useMapMessages, useMessages } from "./useMessages";
 import { ChannelTabs, ChannelTarget } from "../platform/scene-chat/ChannelPicker";
 import { ChannelLabel } from "../platform/scene-chat/ChannelLabel";
 import type { ChannelTo } from "../platform/scene-chat/channels";
-import { useChannels } from "../platform/scene-chat/useChannels";
+import { useChannels, type Channels } from "../platform/scene-chat/useChannels";
 import { DiceBridgePanel } from "../platform/troupe/DiceBridgePanel";
 import { isBotWhisper, privateCommand } from "../platform/dice-bots/direct";
 import { createFeed, type RoomChat } from "../platform/tactical-map/chat";
 import { mapLine } from "./mapLine";
+
+const MapScreen = lazy(() => import("../mobile/companion/MapScreen"));
+const SheetScreen = lazy(() => import("../mobile/companion/SheetScreen"));
+const DiceScreen = lazy(() => import("../mobile/companion/DiceScreen"));
+const ClueScreen = lazy(() => import("../mobile/companion/ClueScreen"));
+const CombatScreen = lazy(() => import("../mobile/companion/CombatScreen"));
+const KeeperScreen = lazy(() => import("../mobile/companion/KeeperScreen"));
 
 export function CocRoom() {
   const { id } = useParams();
@@ -129,16 +139,19 @@ function InvestigationRoom() {
   );
   const { speakIn } = channels;
   const [feed] = useState(createFeed);
-  useRememberRoom(
-    user?.id,
+  const resumable = scenario?.id === id && canResumeScenario(scenario, user?.id);
+  useRememberRoom(user?.id, sessionGen, "coc7", id, resumable);
+  const [content, setContent] = useChatDraft({
+    userId: user?.id,
     sessionGen,
-    "coc7",
+    kind: "coc7",
     id,
-    scenario?.id === id && canResumeScenario(scenario, user?.id),
-  );
+    mobile,
+    allowed: resumable && !refused,
+    target: channels.ready ? channels.target : null,
+  });
   const { data: catalog } = useCoc<Catalog>("/catalog");
-  const [content, setContent] = useState(""),
-    [error, setError] = useState(""),
+  const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [rollOpen, setRollOpen] = useState<boolean | RollPreset>(false),
     [whispers, setWhispers] = useState(false),
@@ -254,20 +267,29 @@ function InvestigationRoom() {
     return m;
   }
   const direct = isBotWhisper(content);
+  const chatView = `${access}:${channels.generation}:${channels.view}`;
+  const chat = useChatActions(
+    mobile,
+    all,
+    chatView,
+    !direct && current?.status === "active" && (keeps || plays) ? channels.target : null,
+  );
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy || !content.trim()) return;
     setBusy(true);
     setError("");
     try {
+      const to = direct ? {} : speakIn();
       await say({
-        content,
+        content: chat.compose(content, 6000, to),
         presentation,
-        ...(direct ? {} : speakIn()),
+        ...to,
         ...(keeperScope && npcId ? { npcId } : {}),
       });
+      chat.sent();
       setContent((draft) => (draft === content ? "" : draft));
-      setTimeout(() => tail.current?.scrollIntoView({ block: "end" }), 50);
+      if (!mobile) setTimeout(() => tail.current?.scrollIntoView({ block: "end" }), 50);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -322,6 +344,87 @@ function InvestigationRoom() {
   const handbook = moduleById("coc7")?.capabilities.includes("coc7.studio-handbook-v1");
   const sanity = moduleById("coc7")?.capabilities.includes("coc7.sanity-v1");
   const music = musicMode(moduleById("coc7"), hasCapability, own || participant, s.status);
+  const seat = s.participants.find((p) => p.userId === me);
+  const seatedCards = own
+    ? room.characters
+    : room.characters.filter((c) => c.ownerId === me && c.id === seat?.characterId);
+  const companion = canInteract && (
+    <Companion
+      key={access}
+      me={me}
+      tableId={s.id}
+      mobile={mobile}
+      screens={{
+        ...(features.tacticalMap && {
+          map: (locked: boolean) => (
+            <MapScreen table={investigationTable(s, me)} me={me} locked={locked} />
+          ),
+        }),
+        ...(seatedCards.length > 0 && {
+          sheet: (locked: boolean) => (
+            <SheetScreen
+              scenario={s}
+              cards={seatedCards}
+              catalog={catalog}
+              keeper={own}
+              me={me}
+              locked={locked}
+            />
+          ),
+        }),
+        dice: (locked) => (
+          <CompanionDice
+            key={`${chatView}:${locked}`}
+            locked={locked}
+            me={me}
+            tableId={s.id}
+            cards={seatedCards}
+            catalog={catalog}
+            channels={channels}
+            messages={all}
+            keeper={own}
+            rolled={(m) => {
+              show(m);
+              setNewRoll(m.id);
+              pollNow.current();
+            }}
+          />
+        ),
+        ...(features.board && {
+          clues: (locked: boolean) => (
+            <ClueScreen
+              tableId={s.id}
+              me={me}
+              host={own}
+              member={participant}
+              ended={!active}
+              names={
+                new Map([
+                  [s.keeperId, s.keeperName],
+                  ...s.participants.map((p) => [p.userId, p.displayName] as const),
+                ])
+              }
+              locked={locked}
+            />
+          ),
+        }),
+        combat: (locked) => (
+          <CombatScreen
+            key={channels.generation}
+            scenarioId={s.id}
+            userId={me}
+            keeper={own}
+            locked={locked}
+          />
+        ),
+        ...(keeperScope && {
+          keeper: (locked: boolean) => (
+            <KeeperScreen scenario={s} npcRevision={npcRevision} locked={locked} />
+          ),
+        }),
+      }}
+    />
+  );
   const dice = canInteract && bridge && (
     <DiceBridgePanel
       key={access}
@@ -358,12 +461,12 @@ function InvestigationRoom() {
           drawerTarget={dossier ? drawerTarget : null}
         />
       )}
-      <header className="abyss-field-header">
+      <header className="abyss-field-header" style={{ flexWrap: "wrap" }}>
         <Link to={"/coc/scenarios/" + id}>
           <ArrowLeft size={18} />
           <span>调查档案</span>
         </Link>
-        <div>
+        <div style={{ flexBasis: "10rem" }}>
           <small>
             {own ? "守密人" : participant ? "在席调查员" : "旁观只读"} ·{" "}
             {active ? "INVESTIGATION IN PROGRESS" : "INVESTIGATION ARCHIVE"}
@@ -371,6 +474,7 @@ function InvestigationRoom() {
           <h1>{s.title}</h1>
         </div>
         <span className={"abyss-tag " + s.status}>{active ? "调查进行中" : "记录已封存"}</span>
+        {!mobile && companion}
         {!mobile && <FocusChat open={toggle} />}
       </header>
       <div
@@ -388,6 +492,7 @@ function InvestigationRoom() {
         >
           {mobile && (
             <RoomBar
+              view={chatView}
               title={s.title}
               detail={`CoC7 · ${!active ? "已封存" : own ? "守密人" : participant ? "调查员" : "旁观只读"}`}
               close={() => {
@@ -395,6 +500,7 @@ function InvestigationRoom() {
                 toggle();
               }}
             >
+              {companion}
               {dossier && (
                 <>
                   <button
@@ -521,7 +627,7 @@ function InvestigationRoom() {
                 ) : m.kind === "roll" && m.roll ? (
                   <RollResult message={m} animate={newRoll === m.id} />
                 ) : (
-                  <p>
+                  <p {...chat.bind(m)}>
                     {m.kind === "system" && m.botPrivate && "【骰娘私回 · 仅自己】"}
                     {m.kind === "system" &&
                       !m.botPrivate &&
@@ -562,6 +668,7 @@ function InvestigationRoom() {
             ))}
             <div ref={tail} />
           </div>
+          {chat.controls}
           {linkScope && link?.scope === linkScope && (
             <OpposedLink
               key={link.first.id}
@@ -730,6 +837,7 @@ function InvestigationRoom() {
         {dossier && (
           <CocDossier
             key={access}
+            battle={() => setTools("encounters")}
             dock={pane ? { ...dock, open: false } : dock}
             occupied={
               !!(
@@ -970,6 +1078,7 @@ function InvestigationRoom() {
                   />
                 )}
               <CombatPanel
+                mobile={!!dossier}
                 deployRequest={deployRequest?.scope === access ? deployRequest.request : undefined}
                 autoCombat={features.autoCombat}
                 advanced={moduleById("coc7")?.capabilities.includes("coc7.advanced-combat-v1")}
@@ -1141,8 +1250,9 @@ function InvestigationRoom() {
           </aside>
         </FieldDock>
       </div>
-      {customDiceOpen && (
+      {canInteract && customDiceOpen && (
         <CustomDiceDialog
+          mobileUser={mobile ? me : undefined}
           scenarioId={id!}
           channels={channels}
           close={() => setCustomDiceOpen(false)}
@@ -1166,6 +1276,7 @@ function InvestigationRoom() {
       )}
       {canInteract && rollOpen && catalog && (
         <RollDialog
+          mobileUser={mobile ? me : undefined}
           preset={typeof rollOpen === "object" ? rollOpen : undefined}
           characters={room.characters}
           catalog={catalog}
@@ -1283,6 +1394,89 @@ function InvestigationRoom() {
     <FieldWindow.Provider value={drawer.popup ? drawer.host : null}>{table}</FieldWindow.Provider>
   );
 }
+// Dialog state belongs to the selected screen, not the chat behind it. Switching
+// screens, locking or losing channel access discards the open dialog immediately.
+function CompanionDice({
+  locked,
+  me,
+  tableId,
+  cards,
+  catalog,
+  channels,
+  messages,
+  keeper,
+  rolled,
+}: {
+  locked: boolean;
+  me: string;
+  tableId: string;
+  cards: Card[];
+  catalog: Catalog | null;
+  channels: Channels;
+  messages: Message[];
+  keeper: boolean;
+  rolled: (m: Message) => void;
+}) {
+  const [dialog, open] = useState<"custom" | "check" | null>(null);
+  const close = () => open(null);
+  const results = messages
+    .filter(
+      (m) =>
+        m.kind === "roll" &&
+        m.roll &&
+        !m.retractedAt &&
+        !m.botPrivate &&
+        (keeper || m.visibility !== "keeper"),
+    )
+    .slice(-20)
+    .reverse();
+  return (
+    <>
+      <DiceScreen
+        locked={locked}
+        hint="当前频道最近 20 条可见掷骰"
+        results={results.map((m) => (
+          <article key={m.id}>
+            <strong>{m.author}</strong> <ChannelLabel of={m} />
+            {m.visibility === "keeper" && <span>暗骰 · 仅守密人</span>}
+            <RollResult message={m} animate={false} />
+          </article>
+        ))}
+      >
+        <button type="button" disabled={!catalog || !cards.length} onClick={() => open("check")}>
+          发起检定
+        </button>
+        <button type="button" onClick={() => open("custom")}>
+          自定义骰
+        </button>
+      </DiceScreen>
+      {!locked && dialog === "custom" && (
+        <CustomDiceDialog
+          mobileUser={me}
+          scenarioId={tableId}
+          channels={channels}
+          close={close}
+          saved={rolled}
+        />
+      )}
+      {!locked && dialog === "check" && catalog && (
+        <RollDialog
+          mobileUser={me}
+          characters={cards}
+          catalog={catalog}
+          scenarioId={tableId}
+          channels={channels}
+          close={close}
+          rolled={(m) => {
+            rolled(m);
+            close();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 function ProtectedImage({ path }: { path: string }) {
   const [src, setSrc] = useState("");
   useEffect(() => {

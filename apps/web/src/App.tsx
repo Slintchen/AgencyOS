@@ -51,6 +51,9 @@ const ModuleDirectory = lazy(() =>
 const About = lazy(() => import("./About").then((m) => ({ default: m.About })));
 const AuthPage = lazy(() => import("./AuthPage").then((m) => ({ default: m.AuthPage })));
 const MobilePage = lazy(() => import("./mobile/MobilePage"));
+const PairListener = lazy(() =>
+  import("./mobile/companion/ReceivePair").then((m) => ({ default: m.PairListener })),
+);
 const TaWorkspaceLayout = lazy(() =>
   import("./module-ui/taEntry").then((m) => ({ default: m.TaWorkspaceLayout })),
 );
@@ -103,6 +106,9 @@ function AppRoutes() {
   const { user } = useAuth();
   return (
     <>
+      <Suspense fallback={null}>
+        <PairListener />
+      </Suspense>
       <Routes>
         <Route path="/" element={<HomeRoute />} />
         {(["", "register", "gm", "modules", "me"] as const).map((page) => (

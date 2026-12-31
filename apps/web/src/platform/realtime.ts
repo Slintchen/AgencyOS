@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { io, type Socket } from "socket.io-client";
-import { api, getToken, onSessionChange } from "../api";
+import { api, getToken, isCurrentSession, onSessionChange, sessionGeneration } from "../api";
 import type { MusicChannel } from "./music/feed";
 import type { TableMessage } from "./types";
 
@@ -44,19 +44,44 @@ const liveWatchers = new Set<() => void>();
 const noticeListeners = new Map<string, Set<NoticeListener>>();
 const scenarioListeners = new Set<(tableId: string) => void>();
 const socialListeners = new Set<() => void>();
-export function subscribeSocial(refresh: () => void) {
-  socialListeners.add(refresh);
-  ensureSocket();
-  const visible = () => {
-    if (!document.hidden) refresh();
-  };
-  document.addEventListener("visibilitychange", visible);
-  window.addEventListener("focus", visible);
-  const timer = window.setInterval(visible, 60_000);
+
+function onRecovery(wake: () => void) {
+  const events = ["online", "agency:network-restored", "focus", "pageshow"];
+  document.addEventListener("visibilitychange", wake);
+  for (const name of events) window.addEventListener(name, wake);
   return () => {
-    socialListeners.delete(refresh);
-    document.removeEventListener("visibilitychange", visible);
-    window.removeEventListener("focus", visible);
+    document.removeEventListener("visibilitychange", wake);
+    for (const name of events) window.removeEventListener(name, wake);
+  };
+}
+
+// Include the first read in the same batch as a fast socket connect. Keep one trailing
+// refresh, rather than restarting the timer indefinitely during a burst of notices.
+export function subscribeSocial(refresh: () => void) {
+  const session = sessionGeneration();
+  let pending: number | undefined;
+  let nextRead = 0;
+  const schedule = () => {
+    if (document.hidden || pending !== undefined || !isCurrentSession(session)) return;
+    pending = window.setTimeout(
+      () => {
+        pending = undefined;
+        if (document.hidden || !isCurrentSession(session)) return;
+        nextRead = Date.now() + 1000;
+        refresh();
+      },
+      Math.max(150, nextRead - Date.now()),
+    );
+  };
+  socialListeners.add(schedule);
+  ensureSocket();
+  const stop = onRecovery(schedule);
+  const timer = window.setInterval(schedule, 60_000);
+  schedule();
+  return () => {
+    socialListeners.delete(schedule);
+    stop();
+    window.clearTimeout(pending);
     window.clearInterval(timer);
     releaseSocketIfUnused();
   };
@@ -101,6 +126,11 @@ function releaseTableChannel(tableId: string) {
   releaseSocketIfUnused();
 }
 
+function reconcileRoom(tableId: string) {
+  tableListeners.get(tableId)?.forEach((l) => l.onRejoin?.());
+  noticeListeners.get(tableId)?.forEach((l) => l.onRejoin?.());
+}
+
 function joinTableChannel(tableId: string) {
   const current = socket;
   if (!current?.connected) return;
@@ -112,8 +142,7 @@ function joinTableChannel(tableId: string) {
       if (!err && ack?.ok) {
         joinedTables.add(tableId);
         // Refetch latest table, chat, rolls, and seated sheets after ack.
-        tableListeners.get(tableId)?.forEach((l) => l.onRejoin?.());
-        noticeListeners.get(tableId)?.forEach((l) => l.onRejoin?.());
+        reconcileRoom(tableId);
       } else {
         joinedTables.delete(tableId);
       }
@@ -132,9 +161,42 @@ function hasAnyListeners() {
   );
 }
 
+// A WebView can resume with a socket still marked connected and no new join ack.
+// Only reconcile already joined rooms; a real reconnect goes through table:join.
+function watchRoomRecovery(current: Socket) {
+  let pending: number | undefined;
+  let nextRead = 0;
+  const stop = onRecovery(() => {
+    if (document.hidden || pending !== undefined || !joinedTables.size) return;
+    pending = window.setTimeout(
+      () => {
+        pending = undefined;
+        if (document.hidden || current !== socket || !current.connected) return;
+        nextRead = Date.now() + 1500;
+        joinedTables.forEach(reconcileRoom);
+      },
+      Math.max(200, nextRead - Date.now()),
+    );
+  });
+  const cancel = () => {
+    window.clearTimeout(pending);
+    pending = undefined;
+  };
+  current.on("disconnect", cancel);
+  return () => {
+    stop();
+    cancel();
+    current.off("disconnect", cancel);
+  };
+}
+
+let stopRecovery: (() => void) | undefined;
+
 function ensureSocket() {
   const token = getToken();
   if (socket && socketToken === token) return;
+  stopRecovery?.();
+  stopRecovery = undefined;
   socket?.disconnect();
   socket = null;
   ++protocolReq;
@@ -148,6 +210,7 @@ function ensureSocket() {
   }
   const next = io({ auth: { token, taBranchId: null } });
   next.on("connect", () => {
+    if (next !== socket) return;
     checkCapabilities();
     for (const tableId of new Set([...tableListeners.keys(), ...noticeListeners.keys()]))
       joinTableChannel(tableId);
@@ -207,10 +270,13 @@ function ensureSocket() {
     }
   });
   socket = next;
+  stopRecovery = watchRoomRecovery(next);
 }
 
 function releaseSocketIfUnused() {
   if (hasAnyListeners()) return;
+  stopRecovery?.();
+  stopRecovery = undefined;
   socket?.disconnect();
   ++protocolReq;
   capabilities = undefined;

@@ -70,6 +70,9 @@
 .soc-head {
   flex-wrap: nowrap;
 }
+.soc-head button {
+  flex: none;
+}
 .soc-head h2,
 .soc-row > strong,
 .soc-row > code,
@@ -115,6 +118,9 @@
 }
 .soc-code small:empty {
   display: none;
+}
+.soc-copy small {
+  flex-basis: 100%;
 }
 .soc-panel button,
 .soc-panel input:not([type="checkbox"]),
@@ -202,6 +208,10 @@
 @media (max-width: 580px), (pointer: coarse) {
   .soc-panel {
     padding: 12px;
+    width: min(580px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  }
+  .soc-panel .soc-head button {
+    min-width: 44px;
   }
   .soc-panel button,
   .soc-panel select,
@@ -218,5 +228,17 @@
   }
   .soc-card {
     padding: 10px;
+  }
+  .soc-copy > code {
+    flex-basis: 100%;
+    padding-block: 6px;
+  }
+  .soc-panel .soc-copy button {
+    width: 100%;
+  }
+}
+@media (max-width: 390px) {
+  .soc-panel form.soc-row > button {
+    width: 100%;
   }
 }

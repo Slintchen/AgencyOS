@@ -4,6 +4,7 @@ import type { MusicSource, MusicSummary } from "./protocol";
 
 export type PlayerView = {
   joined: boolean;
+  companion: boolean;
   volume: number;
   status: "idle" | "waiting" | "loading" | "playing" | "blocked" | "error" | "ended";
   message: string;
@@ -11,6 +12,7 @@ export type PlayerView = {
 };
 export const initialPlayerView: PlayerView = {
   joined: false,
+  companion: false,
   volume: 0.35,
   status: "idle",
   message: "",
@@ -55,6 +57,7 @@ const maxTimeout = 2_147_483_647;
 /** One listener and one offscreen element. Only a user gesture may join or take over. */
 export function createMusicPlayer(options: Options) {
   let view = initialPlayerView;
+  let audibleVolume = view.volume;
   let disposed = false;
   let channel: Channel | undefined;
   let summary: MusicSummary | undefined;
@@ -78,6 +81,14 @@ export function createMusicPlayer(options: Options) {
   function show(status: PlayerView["status"], message = "", changes?: Partial<PlayerView>) {
     view = { ...view, ...changes, status, message };
     if (!disposed) options.changed(view);
+  }
+
+  function volume(value: number) {
+    if (disposed || !Number.isFinite(value)) return;
+    const level = Math.min(1, Math.max(0, value));
+    if (level > 0) audibleVolume = level;
+    if (audio) audio.volume = level;
+    show(view.status, view.message, { volume: level });
   }
 
   function cancel() {
@@ -112,7 +123,7 @@ export function createMusicPlayer(options: Options) {
   }
 
   function join() {
-    if (disposed || view.joined) return;
+    if (disposed || view.joined || view.companion) return;
     const name =
       "agencyos.music:" + JSON.stringify([options.module, options.tableId, options.userId]);
     try {
@@ -245,6 +256,9 @@ export function createMusicPlayer(options: Options) {
   }
 
   async function play() {
+    // Metadata may arrive while a foreground or reconnect seat check is still pending.
+    // Keep the loaded element, but only the confirmed summary can start it again.
+    if (offlineUntil !== Infinity) return show("waiting", "等待核对本桌。");
     if (!audio || !align()) return;
     const id = ++playId;
     try {
@@ -325,7 +339,7 @@ export function createMusicPlayer(options: Options) {
   }
 
   function sync(calibrate = false) {
-    if (!view.joined || disposed) return;
+    if (!view.joined || disposed || view.companion) return;
     if (!summary?.playing || !summary.currentId) {
       cancel();
       audio?.pause();
@@ -397,9 +411,20 @@ export function createMusicPlayer(options: Options) {
     update,
     join,
     leave: () => leave(),
+    companion(active: boolean) {
+      if (disposed || active === view.companion) return;
+      // Suspend only this element. Keep the opt-in and channel: joining again would
+      // take playback away from a tab that took over while this screen was quiet.
+      if (active) release();
+      if (view.status === "playing" || view.status === "loading") {
+        show("waiting", "", { companion: active });
+      } else show(view.status, view.message, { companion: active });
+      if (!active) sync();
+    },
     retry() {
       if (
         disposed ||
+        view.companion ||
         !view.joined ||
         !summary?.playing ||
         (view.status !== "error" && view.status !== "blocked")
@@ -410,11 +435,9 @@ export function createMusicPlayer(options: Options) {
       show("waiting");
       sync();
     },
-    volume(value: number) {
-      if (disposed || !Number.isFinite(value)) return;
-      const volume = Math.min(1, Math.max(0, value));
-      if (audio) audio.volume = volume;
-      show(view.status, view.message, { volume });
+    volume,
+    toggleMute() {
+      volume(view.volume > 0 ? 0 : audibleVolume);
     },
     online(value: boolean) {
       if (disposed || connected === value) return;

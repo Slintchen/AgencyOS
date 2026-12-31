@@ -72,7 +72,7 @@
   :is(#tw-short, .tw) .tm-board footer {
     grid-column: 1 / -1;
   }
-  :is(#tw-short, .tw) .tm-board footer:not(:has([role="alert"])) {
+  :is(#tw-short, .tw) .tm-board footer:not([data-alert]) {
     display: none;
   }
   :is(#tw-short, .tw) .tw-atmosphere {
@@ -90,7 +90,7 @@
     --chat-top: 8px;
     --chat-clear: 58px;
   }
-  :is(#tw-short, .tw) .tw-stage:has(.tw-tip) {
+  :is(#tw-short, .tw) .tw-stage[data-tip] {
     --chat-bottom: 56px;
   }
   :is(#tw-short, .tw) .tw-chat {
@@ -104,6 +104,15 @@
   }
   :is(#tw-touch, .tw) :is(.tw-panel, .tm-tools) {
     overscroll-behavior: contain;
+  }
+  :is(#tw-touch, .tw) .tm-tools button {
+    min-width: 42px;
+    min-height: 42px;
+    padding: 5px;
+  }
+  :is(#tw-touch, .tw) .tm-board > canvas {
+    -webkit-touch-callout: none;
+    user-select: none;
   }
   /* An iPhone zooms the page into a field with smaller text, and leaves it there. */
   :is(#tw-touch, .tw) :is(input, select) {

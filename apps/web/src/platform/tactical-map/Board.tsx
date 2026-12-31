@@ -64,7 +64,8 @@ import { boardPoint, dndCellFeet, dndDistanceFeet, pieceDragType } from "./board
 
 import { rawTile } from "./transform";
 import { bounds as boxOf, contains, fits, type Box } from "./editor";
-import { limitCell, pinch, zoomTo, type View } from "./view";
+import { limitCell, zoomTo, type View } from "./view";
+import { BoardTouches } from "./boardTouch";
 import type { Region } from "./Region";
 import type { Editor } from "./events/types";
 import { eventHint, MarkerButton, useMapControls } from "./events/map/controls";
@@ -124,9 +125,13 @@ type Drag =
   | { id: number; start: Point; box?: Box; region: true }
   | { id: number; origin: Point; last: Point; base: Scene; current: Scene; brush: PaintTool }
   | { id: number; start: Point; offset: Point }
-  | { id: number; pawn: string; grab: Point; start?: Point }
+  | { id: number; pawn: string; grab: Point; start?: Point; tapAt?: Point }
   | { id: number; tap: true };
 const zero = { x: 0, y: 0 };
+function stopRest(timer: { current: number | undefined }) {
+  clearTimeout(timer.current);
+  timer.current = undefined;
+}
 export default function Board({
   canvasLabel = "战棋地图画布",
   pixelTheme,
@@ -164,15 +169,15 @@ export default function Board({
   const drag = useRef<Drag | null>(null);
   // Where the right button went down, so a right-button drag that pans does not open the menu.
   const press = useRef<{ x: number; y: number } | null>(null);
-  // The fingers on the map, by pointer. Two of them move and zoom it, whatever the tool. `grip` is
-  // the view and the fingers as they took hold; it stays until the last finger is lifted.
-  const fingers = useRef(new Map<number, Point>());
-  const grip = useRef<{ view: View; from: [Point, Point] } | null>(null);
+  const touches = useRef(new BoardTouches());
+  // Show the prospective selection immediately, but don't arm it until the finger lifts.
+  const [heldPawn, setHeldPawn] = useState("");
+  const highlighted = heldPawn || selected;
   // A finger that touched no pawn it could move. It moves the map once it is clearly no tap.
   const idle = useRef<{ id: number; at: Point } | null>(null);
   // A finger that rests on a cell asks for its menu. Browsers tell with a contextmenu event, but an
   // iPhone's does not, so a clock runs as well, for a little longer than theirs.
-  const rest = useRef<{ at: Point; clock: number } | null>(null);
+  const rest = useRef<number | undefined>(undefined);
   // It got the menu, so lifting it is not a tap on what opened under it.
   const asked = useRef(false);
   const walks = useRef(new Map<string, Walk>());
@@ -286,12 +291,14 @@ export default function Board({
     !placing &&
     !eventEditing &&
     !lockMovement &&
+    !readOnly &&
     tool === "move" &&
-    selected &&
+    highlighted &&
     cursor;
   const path = useMemo(
-    () => (measure ? [origin!, cursor!] : moving ? route(map, selected, cursor!, mode, free) : []),
-    [measure, moving, origin, cursor, map, selected, mode, free],
+    () =>
+      measure ? [origin!, cursor!] : moving ? route(map, highlighted, cursor!, mode, free) : [],
+    [measure, moving, origin, cursor, map, highlighted, mode, free],
   );
   const label = measure
     ? continuous
@@ -424,7 +431,7 @@ export default function Board({
         selection: choosing ? rect : undefined,
         pawns: choosing || !pass || !!utility,
         cursor,
-        selected,
+        selected: highlighted,
         ghost,
         path,
         label,
@@ -475,7 +482,7 @@ export default function Board({
     grid,
     pass,
     cursor,
-    selected,
+    highlighted,
     ghost,
     path,
     label,
@@ -491,7 +498,10 @@ export default function Board({
     events?.tool,
   ]);
   function abort() {
+    stopRest(rest);
+    idle.current = null;
     drag.current = null;
+    setHeldPawn("");
     setStroke(undefined);
     setPreview(null);
     setOrigin(null);
@@ -515,7 +525,7 @@ export default function Board({
     events?.picking,
   ]);
   useLayoutEffect(() => {
-    if (lockMovement && drag.current && "pawn" in drag.current) abort();
+    if (lockMovement) abort();
   }, [lockMovement]);
   useLayoutEffect(() => {
     // A table room gets its map anew all the time, and the hand on it need not let go.
@@ -524,11 +534,19 @@ export default function Board({
     setCursor(null);
   }, [map]);
   useLayoutEffect(() => {
-    drag.current = null;
-    grip.current = null;
+    abort();
+    touches.current.reset();
     setPan(zero);
     setZoom(map.background?.zoom ?? 1);
   }, [map.width, map.height, map.background?.zoom]);
+  useLayoutEffect(() => {
+    // Rotation or a resized panel changes both the cell size and the canvas origin.
+    if (!touches.current.active) return;
+    touches.current.reset();
+    abort();
+    setCursor(null);
+  }, [bounds.width, bounds.height]);
+  useEffect(() => () => stopRest(rest), []);
   useEffect(() => {
     function keyDown(e: KeyboardEvent) {
       if (
@@ -553,15 +571,19 @@ export default function Board({
     }
     function blur() {
       setSpace(false);
+      touches.current.reset();
       abort();
+      setCursor(null);
     }
     window.addEventListener("keydown", keyDown);
     window.addEventListener("keyup", release);
     window.addEventListener("blur", blur);
+    document.addEventListener("visibilitychange", blur);
     return () => {
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", release);
       window.removeEventListener("blur", blur);
+      document.removeEventListener("visibilitychange", blur);
     };
   }, [select]);
   function position(e: MouseEvent<HTMLCanvasElement>, precise = continuous) {
@@ -578,7 +600,7 @@ export default function Board({
       e.metaKey ||
       e.nativeEvent.isComposing ||
       drag.current ||
-      grip.current
+      touches.current.active
     )
       return;
     if (e.key === "Enter") {
@@ -625,63 +647,54 @@ export default function Board({
     setZoom(cell / fit);
     setCursor(null);
   }
-  function hold() {
-    const [a, b] = fingers.current.values();
-    if (b) grip.current = { view: { cell, pan }, from: [a, b] };
-  }
   /** Whether this finger is not alone on the map, and so only helps to hold it. */
   function joins(e: PointerEvent<HTMLCanvasElement>) {
-    if (e.pointerType !== "touch") return false;
+    if (e.pointerType !== "touch") return touches.current.active;
     // The first finger of a new touch: whichever was never seen to leave is gone.
     if (e.isPrimary) {
-      fingers.current.clear();
-      grip.current = null;
+      if (touches.current.active || drag.current) abort();
       asked.current = false;
     }
-    fingers.current.set(e.pointerId, fromMiddle(e));
-    if (fingers.current.size < 2) return false;
+    touches.current.down(e.pointerId, e.isPrimary, fromMiddle(e), { cell, pan });
+    if (!touches.current.navigating) return false;
     // What the first finger had begun was not meant.
-    stir();
-    idle.current = null;
     abort();
     setCursor(null);
     e.currentTarget.setPointerCapture(e.pointerId);
-    hold();
     return true;
-  }
-  /** The finger does not rest on its cell, or no longer. */
-  function stir() {
-    clearTimeout(rest.current?.clock);
-    rest.current = null;
   }
   /** Opens the menu of a cell. What a finger had begun there was not meant. */
   function ask(p: Point, at: Point) {
-    stir();
-    if (drag.current) abort();
-    idle.current = null;
+    abort();
     asked.current = true;
     inspect?.(cellOf(p), at);
   }
   function lift(e: PointerEvent<HTMLCanvasElement>) {
-    stir();
+    stopRest(rest);
     idle.current = null;
-    fingers.current.delete(e.pointerId);
-    if (!fingers.current.size) grip.current = null;
-    else if (grip.current) hold();
+    setHeldPawn("");
+    touches.current.lift(e.pointerId, { cell, pan });
+  }
+  function cancel(e: PointerEvent<HTMLCanvasElement>) {
+    // Normal pointerup releases capture too. Ignore that duplicate and unrelated pointers.
+    if (!touches.current.has(e.pointerId) && drag.current?.id !== e.pointerId) return;
+    lift(e);
+    abort();
+    setCursor(null);
   }
   function down(e: PointerEvent<HTMLCanvasElement>) {
     press.current = e.button === 2 ? { x: e.clientX, y: e.clientY } : null;
     if (joins(e) || drag.current) return;
     const touch = e.pointerType === "touch";
     const id = e.pointerId;
-    e.currentTarget.focus();
+    e.currentTarget.focus({ preventScroll: true });
     e.currentTarget.setPointerCapture(id);
     const p = position(e);
     setCursor(p);
     if (touch && p && inspect && !annotate && !eventEditing && !ruler) {
       const at = { x: e.clientX, y: e.clientY };
       // Without its canvas the map was closed in the meantime.
-      rest.current = { at, clock: window.setTimeout(() => canvas.current && ask(p, at), 600) };
+      rest.current = window.setTimeout(() => canvas.current && ask(p, at), 600);
     }
     if (editing && events && p && e.altKey && e.button === 0 && !space) {
       drag.current = { id, start: cellOf(p), event: "click" };
@@ -703,16 +716,12 @@ export default function Board({
       else if (touch && !events.picking) {
         const at = { x: e.clientX, y: e.clientY };
         idle.current = { id, at };
-        rest.current = {
-          at,
-          clock: window.setTimeout(() => {
-            if (!canvas.current || drag.current?.id !== id) return;
-            abort();
-            idle.current = null;
-            asked.current = true;
-            controls.click(start, at, true);
-          }, 600),
-        };
+        rest.current = window.setTimeout(() => {
+          if (!canvas.current || drag.current?.id !== id) return;
+          abort();
+          asked.current = true;
+          controls.click(start, at, true);
+        }, 600);
       }
       return;
     }
@@ -760,14 +769,18 @@ export default function Board({
         return;
       }
       const target = hitPawn(map, p, continuous, selected);
-      if (target) select(target.id);
+      if (target) {
+        if (touch) setHeldPawn(target.id);
+        else select(target.id);
+      }
       const pawn = target ?? map.pawns.find((v) => v.id === selected);
-      if (pawn && controllable(pawn, mode)) {
+      if (!readOnly && pawn && controllable(pawn, mode)) {
         const center = pawnPosition(pawn, continuous);
         drag.current = {
           id,
           pawn: pawn.id,
           start: target ? p : undefined,
+          tapAt: touch && !target ? p : undefined,
           grab: target ? { x: p.x - center.x, y: p.y - center.y } : zero,
         };
         if (target) return;
@@ -787,22 +800,30 @@ export default function Board({
     setPreview(current);
   }
   function track(e: PointerEvent<HTMLCanvasElement>) {
-    if (fingers.current.has(e.pointerId)) fingers.current.set(e.pointerId, fromMiddle(e));
-    if (grip.current) {
-      const [a, b] = fingers.current.values();
-      if (b) look(pinch(grip.current.view, fit, grip.current.from, [a, b]));
-      return;
-    }
-    const moved = (at: Point) => Math.hypot(e.clientX - at.x, e.clientY - at.y) > 6;
-    if (rest.current && moved(rest.current.at)) stir();
+    if (e.pointerType === "touch") {
+      if (!touches.current.has(e.pointerId) || asked.current) return;
+      const view = touches.current.move(e.pointerId, fromMiddle(e), fit);
+      if (view) return look(view);
+      if (!touches.current.isTap(e.pointerId)) stopRest(rest);
+    } else if (touches.current.active) return;
     const from = idle.current;
-    if (from?.id === e.pointerId && moved(from.at)) {
+    if (from?.id === e.pointerId && !touches.current.isTap(e.pointerId)) {
       drag.current = { id: from.id, start: from.at, offset: pan };
       idle.current = null;
+      setHeldPawn("");
       setPreview(null);
     }
     const active = drag.current;
     if (active && e.pointerId !== active.id) return;
+    if (active && "pawn" in active && touches.current.isTap(e.pointerId)) return;
+    if (active && "offset" in active) {
+      setCursor(null);
+      setPan({
+        x: active.offset.x + e.clientX - active.start.x,
+        y: active.offset.y + e.clientY - active.start.y,
+      });
+      return;
+    }
     const p = position(e);
     setCursor((prev) => (prev && p && same(prev, p) ? prev : p));
     if (!active) return;
@@ -819,13 +840,6 @@ export default function Board({
           setPreview(region?.drop(r, true, true) ?? null);
         } else region?.mark(boxOf(start, p));
       }
-      return;
-    }
-    if ("offset" in active) {
-      setPan({
-        x: active.offset.x + e.clientX - active.start.x,
-        y: active.offset.y + e.clientY - active.start.y,
-      });
       return;
     }
     if ("pawn" in active && continuous) {
@@ -848,10 +862,17 @@ export default function Board({
     setPreview(active.current);
   }
   function up(e: PointerEvent<HTMLCanvasElement>) {
-    lift(e);
-    const active = drag.current;
-    if (!active || active.id !== e.pointerId) return;
+    const touch = e.pointerType === "touch";
+    if (touch ? !touches.current.has(e.pointerId) : drag.current?.id !== e.pointerId) return;
+    if (touch && (touches.current.navigating || asked.current)) return lift(e);
+    // WebViews can report the first significant displacement only on pointerup. Let it
+    // turn a pending tap into a pan before deciding which action, if any, to commit.
     track(e);
+    const active = drag.current;
+    const tap = touch && touches.current.isTap(e.pointerId);
+    if (touch && heldPawn && (tap || (active && "pawn" in active))) select(heldPawn);
+    lift(e);
+    if (!active || active.id !== e.pointerId) return;
     drag.current = null;
     setPreview(null);
     if ("event" in active) {
@@ -879,8 +900,9 @@ export default function Board({
     }
     if ("brush" in active) {
       if (active.current !== map) commit(active.current);
-    } else if ("pawn" in active && !lockMovement) {
-      const pointer = position(e);
+    } else if ("pawn" in active && !lockMovement && !readOnly) {
+      // A slightly shaky tap near a grid line still means the square it started on.
+      const pointer = tap ? active.tapAt : position(e);
       const p = pointer && destination(active, pointer);
       if (!p) return;
       const next = movePawn(map, active.pawn, p, mode, free);
@@ -892,8 +914,17 @@ export default function Board({
       }
     }
   }
+  function canZoom() {
+    // A second finger may have reached a toolbar button instead of the canvas.
+    if (touches.current.active) {
+      touches.current.reset();
+      abort();
+      setCursor(null);
+    }
+    return !drag.current;
+  }
   function scale(by: number, x = bounds.width / 2, y = bounds.height / 2) {
-    if (drag.current) return;
+    if (!canZoom()) return;
     // At overview scale a 10% step can round back to the same pixel size.
     const step = by > 1 ? Math.ceil(cell * by) : Math.floor(cell * by);
     const anchor = { x: x - bounds.width / 2, y: y - bounds.height / 2 };
@@ -1014,6 +1045,7 @@ export default function Board({
           aria-label="原生格距"
           aria-pressed={cell === 48}
           onClick={() => {
+            if (!canZoom()) return;
             setZoom(48 / fit);
             setPan(zero);
           }}
@@ -1031,6 +1063,7 @@ export default function Board({
           title="适应画布"
           aria-label="适应画布"
           onClick={() => {
+            if (!canZoom()) return;
             setZoom(1);
             setPan(zero);
           }}
@@ -1062,9 +1095,10 @@ export default function Board({
           e.preventDefault();
           const from = press.current;
           press.current = null;
-          if (!inspect || grip.current || eventEditing || ruler) return;
+          if (!inspect || touches.current.navigating || eventEditing || ruler) return;
           // A long press asks for the menu, unless the finger is looking for its cell.
-          if (drag.current && (!fingers.current.size || "tap" in drag.current)) return;
+          if (touches.current.active && !rest.current) return;
+          if (drag.current && (!touches.current.active || "tap" in drag.current)) return;
           if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4) return;
           const p = position(e);
           if (p) ask(p, { x: e.clientX, y: e.clientY });
@@ -1075,10 +1109,8 @@ export default function Board({
         onPointerDown={down}
         onPointerMove={track}
         onPointerUp={up}
-        onPointerCancel={(e) => {
-          lift(e);
-          abort();
-        }}
+        onPointerCancel={cancel}
+        onLostPointerCapture={cancel}
         onPointerLeave={(e) => {
           if (!ruler || e.pointerType !== "touch") setCursor(null);
         }}
@@ -1102,7 +1134,7 @@ export default function Board({
       />
       {eventOverlay && <div className="ev-map-overlay">{eventOverlay}</div>}
       {controls.dialog}
-      <footer>
+      <footer data-alert={backdrop === null || undefined}>
         <LocateFixed />
         {aimHint ? (
           <output aria-label="当前格">{cursor ? `${cursor.x}, ${cursor.y}` : "—, —"}</output>

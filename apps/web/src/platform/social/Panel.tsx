@@ -15,6 +15,7 @@ import {
   type Room,
   type SocialState,
 } from "./api";
+import { copyCode } from "./copy";
 import "./social-panel.css";
 
 export function errorText(error: unknown) {
@@ -54,7 +55,6 @@ export function usePanel(onClose: () => void) {
   useEffect(() => onSessionChange(onClose), [onClose]);
   useEffect(() => {
     mounted.current = true;
-    void refresh();
     const off = subscribeSocial(refresh);
     return () => {
       mounted.current = false;
@@ -152,13 +152,13 @@ export function Panel({
       onKeyDown={(e) => e.stopPropagation()}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        (onBack ?? onClose)();
       }}
     >
       <div className="soc-head">
         <h2>{title}</h2>
         {onBack ? (
-          <button type="button" onClick={onBack}>
+          <button type="button" data-social-back="" onClick={onBack}>
             返回邀请
           </button>
         ) : (
@@ -200,17 +200,19 @@ export function Panel({
 
 export function CopyCode({ code, room = false }: { code: string; room?: boolean }) {
   const [feedback, setFeedback] = useState("");
+  const value = useRef<HTMLElement>(null);
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(code);
-      setFeedback("已复制");
-    } catch {
-      setFeedback("请选中或长按上方代码，手动复制。");
-    }
+    const element = value.current;
+    if (!element) return;
+    const copied = await copyCode(element);
+    if (element === value.current)
+      setFeedback(copied ? "已复制" : "无法自动复制，请长按上方代码手动复制。");
   }
   return (
-    <div className="soc-row">
-      <code data-testid={room ? "social-room-code" : "social-friend-code"}>{code}</code>
+    <div className="soc-row soc-copy">
+      <code ref={value} dir="ltr" data-testid={room ? "social-room-code" : "social-friend-code"}>
+        {code}
+      </code>
       <button type="button" onClick={copy}>
         <Copy size={15} />
         复制{room ? "邀请码" : "好友码"}

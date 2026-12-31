@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useCompanionActive } from "../../mobile/companion/activity";
 
 const titles = { explore: "探索曲", battle: "战斗曲" };
 type Track = keyof typeof titles;
@@ -27,6 +28,7 @@ export function openTrack(audio: HTMLAudioElement, file: File, onFailure: () => 
 }
 
 export function Music({ battle }: { battle: boolean }) {
+  const companion = useCompanionActive();
   const audio = useRef<HTMLAudioElement>(null);
   const offsets = useRef(new WeakMap<File, number>());
   const [files, setFiles] = useState<Partial<Record<Track, File>>>({});
@@ -41,7 +43,7 @@ export function Music({ battle }: { battle: boolean }) {
   }, [volume]);
 
   useEffect(() => {
-    if (!audio.current || !enabled || !file) return;
+    if (!audio.current || !enabled || !file || companion) return;
     const times = offsets.current;
     const stop = openTrack(
       audio.current,
@@ -55,13 +57,21 @@ export function Music({ battle }: { battle: boolean }) {
     return () => {
       times.set(file, stop());
     };
-  }, [file, enabled]);
+  }, [file, enabled, companion]);
 
   return (
     <details className="enc-music">
       <summary>
         本机配乐 ·{" "}
-        {failed ? "播放失败" : enabled ? (file ? titles[track] : "当前无曲目") : "已暂停"}
+        {companion
+          ? "副屏静音"
+          : failed
+            ? "播放失败"
+            : enabled
+              ? file
+                ? titles[track]
+                : "当前无曲目"
+              : "已暂停"}
       </summary>
       <div className="enc-stack">
         <p>仅选择你有权播放的本机音频。文件不上传、不共享；启用后随进出战斗切换，缺曲时静音。</p>
@@ -89,7 +99,7 @@ export function Music({ battle }: { battle: boolean }) {
           <button
             type="button"
             className="p-btn small"
-            disabled={!files.explore && !files.battle}
+            disabled={companion || (!files.explore && !files.battle)}
             onClick={() => {
               setFailed(false);
               setEnabled(!enabled);

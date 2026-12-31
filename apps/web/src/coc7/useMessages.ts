@@ -144,7 +144,8 @@ export function useMessages(
       if (previous === undefined || !r.hasMore) hasMore = r.hasMore;
       if (atBottom && r.items.at(-1)?.id !== previous?.at(-1)?.id)
         setTimeout(() => {
-          if (live()) tail.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+          if (live() && !scroller.current?.closest(".m2-room"))
+            tail.current?.scrollIntoView({ block: "end", behavior: "smooth" });
         }, 80);
       previous = r.items.slice(-100);
       publish([...r.items, ...updates]);
