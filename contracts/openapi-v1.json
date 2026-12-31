@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "三角机构 AgencyOS API",
-    "version": "1.61.0",
+    "version": "1.62.0",
     "description": "三角机构专用服务端，Web 与未来桌面客户端共享 /api/v1。仅提供初始规则自动化，复杂裁定交由总经理。"
   },
   "servers": [
@@ -30120,6 +30120,14 @@
             "type": "string",
             "format": "date-time"
           },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted"
+            ],
+            "description": "Absent means public. Unlisted tables never appear in public lists and do not admit spectators. The private flag denotes a password, not visibility. Requires social.invitations-v1."
+          },
           "private": {
             "type": "boolean",
             "description": "Joining asks for the keeper's room password. The password is never returned."
@@ -38236,7 +38244,15 @@
               "viewer"
             ],
             "additionalProperties": true,
-            "description": "How the caller relates to the table: host; member (plays now); played (now or before, also after leaving); secrets (may read host-only material: hosts, and platform GMs who never played here); viewer (may read its chat and roll log: hosts, players, platform GMs observing)."
+            "description": "How the caller relates to the table: host; member (plays now); played (now or before, also after leaving); secrets (may read host-only material: hosts, and on public tables platform GMs who never played here); viewer (may read its chat and roll log: hosts, players, platform GMs observing public tables)."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted"
+            ],
+            "description": "Absent means public. Unlisted tables never appear in public lists and do not admit spectators. The private flag denotes a password, not visibility. Requires social.invitations-v1."
           },
           "allowMulticlass": {
             "type": "boolean",
@@ -44185,6 +44201,208 @@
           "chapter"
         ],
         "additionalProperties": true
+      },
+      "SocialPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "displayName"
+        ],
+        "additionalProperties": true
+      },
+      "SocialRoom": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "module": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "ruleSet": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "slots": {
+            "type": "integer"
+          },
+          "schedule": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "module",
+          "title",
+          "visibility"
+        ],
+        "additionalProperties": true
+      },
+      "SocialInvitation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "room": {
+            "$ref": "#/components/schemas/SocialRoom"
+          },
+          "from": {
+            "$ref": "#/components/schemas/SocialPerson"
+          },
+          "to": {
+            "$ref": "#/components/schemas/SocialPerson"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "room",
+          "from",
+          "to",
+          "expiresAt"
+        ],
+        "additionalProperties": true
+      },
+      "SocialState": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "accepting": {
+            "type": "boolean"
+          },
+          "friends": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SocialPerson"
+            }
+          },
+          "incoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SocialPerson"
+            }
+          },
+          "outgoing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SocialPerson"
+            }
+          },
+          "blocked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SocialPerson"
+            }
+          },
+          "received": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SocialInvitation"
+            }
+          },
+          "sent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SocialInvitation"
+            }
+          },
+          "hosting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SocialRoom"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "accepting",
+          "friends",
+          "incoming",
+          "outgoing",
+          "blocked",
+          "received",
+          "sent",
+          "hosting"
+        ],
+        "additionalProperties": true
+      },
+      "SocialPreview": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "$ref": "#/components/schemas/SocialRoom"
+          },
+          "admission": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "allowMulticlass": {
+            "type": "boolean"
+          },
+          "pointBuy": {
+            "type": "boolean"
+          },
+          "pointCap": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recommendation": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "room",
+          "admission",
+          "expiresAt",
+          "summary",
+          "private"
+        ],
+        "additionalProperties": true
       }
     },
     "responses": {
@@ -46844,6 +47062,665 @@
           }
         },
         "operationId": "delete_admin_modules_failed_id",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/social": {
+      "get": {
+        "summary": "本人的好友、申请、可邀请的桌和有效邀请",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SocialState"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "operationId": "get_social",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/friends": {
+      "post": {
+        "summary": "按好友码或同桌关系申请、处理好友关系和设置",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "request"
+                      },
+                      "code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "requestSeat"
+                      },
+                      "userId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "tableId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "userId",
+                      "tableId"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "rotate"
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "settings"
+                      },
+                      "accepting": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "accepting"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "accept",
+                          "ignore",
+                          "withdraw",
+                          "remove",
+                          "block",
+                          "unblock"
+                        ]
+                      },
+                      "userId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "userId"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "post_friends",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/tables/{id}/invitations": {
+      "post": {
+        "summary": "当前主持邀请一位好友报名，不占用席位",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "userId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "userId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_tables_id_invitations",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/table-invitations/{id}/dismiss": {
+      "post": {
+        "summary": "发送者撤回或接收者忽略指定邀请",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_table_invitations_id_dismiss",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/tables/{id}/invite-code": {
+      "post": {
+        "summary": "非公开桌主持生成、替换或关闭房间邀请码",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "rotate",
+                      "close"
+                    ]
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "post_tables_id_invite_code",
+        "x-request-idempotency": "No generic automatic retry; reconcile server state first"
+      }
+    },
+    "/table-admissions/preview": {
+      "post": {
+        "summary": "用本人邀请或房间邀请码获取招募预览和短时报名资格",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response. Fields depend on authenticated viewer permissions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SocialPreview"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "invitationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "invitationId"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "post_table_admissions_preview",
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       }
     },
@@ -52374,7 +53251,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.61.0:post:%2Fscenario-studio"
+                "$id": "urn:agencyos:request:1.62.0:post:%2Fscenario-studio"
               }
             }
           }
@@ -54883,7 +55760,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.61.0:post:%2Fscenario-studio%2Fcheck"
+                "$id": "urn:agencyos:request:1.62.0:post:%2Fscenario-studio%2Fcheck"
               }
             }
           }
@@ -57614,7 +58491,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.61.0:put:%2Fscenario-studio%2F%7Bid%7D"
+                "$id": "urn:agencyos:request:1.62.0:put:%2Fscenario-studio%2F%7Bid%7D"
               }
             }
           }
@@ -67774,6 +68651,16 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "X-Table-Admission",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "非公开调查报名选卡时，与 scenarioId 一同使用。只传预览返回的 admission，不将凭证或邀请码放在 URL 中。需要 social.invitations-v1。"
           }
         ],
         "responses": {
@@ -70329,7 +71216,7 @@
     },
     "/coc7/scenarios": {
       "get": {
-        "summary": "CoC7：剧本列表，私密笔记仅发布守密人可读",
+        "summary": "CoC7：公开调查列表，私密笔记仅守密人可读",
         "security": [
           {
             "bearerAuth": []
@@ -70394,8 +71281,8 @@
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       },
       "post": {
-        "summary": "CoC7：守密人发布调查启事，可选本人工作室冻结版",
-        "description": "不绑定仍可省略 operationId。绑定时需 coc7.scenario-studio-v1、studio.launch=module，提交本人的同模块 scenarioReleaseId 和 UUID operationId；核验通过才申请开桌授权。新建 201，同一创建者同号同参重试返回原桌当前视图 200；异参（含密码、发布号）409 COC_OPERATION_CONFLICT，409 COC_BUSY 时用原请求稍后重试。新调查请换号。绑定不自动开场，章节按身份从 GET /tables/{id}/scenario 读取。",
+        "summary": "CoC7：守密人创建调查，可选本人工作室冻结版",
+        "description": "visibility 默认 public（公开，可设密码）。unlisted 为非公开，不允许密码、不在公共列表出现、不允许旁观或移交。创建后不能更改范围。非公开需先确认服务器具备 social.invitations-v1；不支持时禁止降级为公开创建。不绑定仍可省略 operationId。绑定时需 coc7.scenario-studio-v1、studio.launch=module，提交本人的同模块 scenarioReleaseId 和 UUID operationId；核验通过才申请开桌授权。新建 201，同一创建者同号同参重试返回原桌当前视图 200；异参（含密码、发布号）409 COC_OPERATION_CONFLICT，409 COC_BUSY 时用原请求稍后重试。新调查请换号。绑定不自动开场，章节按身份从 GET /tables/{id}/scenario 读取。",
         "security": [
           {
             "bearerAuth": []
@@ -70574,6 +71461,13 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "public",
+                      "unlisted"
+                    ]
                   }
                 },
                 "required": [
@@ -70596,7 +71490,7 @@
     "/coc7/scenarios/page": {
       "get": {
         "summary": "CoC7：按创建时间及 ID 倒序分页检索剧本",
-        "description": "q 匹配剧本标题、守密人名或精确 ID。mine 包括本人主持或仍在席的桌。",
+        "description": "q 匹配剧本标题、守密人名或精确 ID。all 只列公开调查。mine 包括本人主持或仍在席的桌（含非公开），keeper、player 按本人身份分别筛选。",
         "security": [
           {
             "bearerAuth": []
@@ -70745,6 +71639,7 @@
     "/coc7/scenarios/{id}": {
       "get": {
         "summary": "CoC7：剧本详情",
+        "description": "非公开调查仅守密人与当前参与者可读；仅持有邀请或邀请码不能读取详情。",
         "security": [
           {
             "bearerAuth": []
@@ -71007,7 +71902,7 @@
     "/coc7/scenarios/{id}/join": {
       "post": {
         "summary": "CoC7：玩家使用本人调查员报名，检查随机来源、购点与容量",
-        "description": "省略 copy 默认使用原卡。仅在 coc7.copy-enrollment-v1 下可用 copy:true，并提交来源卡 cardVersion 和 UUID operationId。同号同参重试；响应不明或 409 COC_BUSY 时保留请求，不能换号。读取 participants 中实际 characterId 和 copied 标志；副本需重新审核，退出不删除、不回写原卡。",
+        "description": "非公开桌首次报名须携带 POST /table-admissions/preview 返回的 admission，提交时重新核验；预览不占座也不授予桌内访问权。公开密码桌即使受邀也需密码。需要能力 social.invitations-v1 才能使用 admission。省略 copy 默认使用原卡。仅在 coc7.copy-enrollment-v1 下可用 copy:true，并提交来源卡 cardVersion 和 UUID operationId。同号同参重试；响应不明或 409 COC_BUSY 时保留请求，不能换号。读取 participants 中实际 characterId 和 copied 标志；副本需重新审核，退出不删除、不回写原卡。",
         "security": [
           {
             "bearerAuth": []
@@ -71093,6 +71988,11 @@
                         "type": "string",
                         "maxLength": 64
                       },
+                      "admission": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
                       "copy": {
                         "type": "boolean",
                         "const": false
@@ -71113,6 +72013,11 @@
                       "password": {
                         "type": "string",
                         "maxLength": 64
+                      },
+                      "admission": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
                       },
                       "copy": {
                         "type": "boolean",
@@ -77765,7 +78670,7 @@
     "/tables": {
       "get": {
         "summary": "通用桌列表：使用平台桌流程、正在运行的规则模块的桌，新的在前，最多 200 张",
-        "description": "所有已登录用户都能读取（私人桌标为 private）。access 是调用者与这张桌的关系：host 主持；member 正在参加；played 参加过（含已退出）；secrets 能看秘密（主持人和从未在这张桌当过玩家的平台 GM）；viewer 能读这张桌的记录（主持人、玩家和旁观的平台 GM）。需要能力 tables.generic-v1。",
+        "description": "默认只列公开桌；private 只表示加入需要密码。scope=mine 仅列本人主持或当前参加的桌（含非公开），需 social.invitations-v1。access 是调用者与这张桌的关系：host 主持；member 正在参加；played 参加过（含已退出）；secrets 能看秘密；viewer 能读记录。只有公开桌允许平台 GM 旁观，曾是该桌玩家的 GM 不能看秘密。需要能力 tables.generic-v1。",
         "security": [
           {
             "bearerAuth": []
@@ -77777,6 +78682,18 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "mine"
+              ],
+              "default": "all"
             }
           },
           {
@@ -77850,8 +78767,8 @@
         "x-request-idempotency": "No generic automatic retry; reconcile server state first"
       },
       "post": {
-        "summary": "发起一张通用桌：以 GET /auth/me 的 canLaunch 为准，可设密码作为私人桌",
-        "description": "若 GET /modules 的玩家卡种声明 ruleSet，须指定其中一个规则版，开桌后固定；其他模块不得传入（400 TABLE_RULE_SET，能力 tables.rule-sets-v1）。仅当平台和模块分别声明 tables.multiclass-v1、<id>.multiclass-v1 时可选填 allowMulticlass 布尔值，开桌后固定，默认不允许兼职；其他模块请省略（400 TABLE_RULE_SET）。可选 diceBotId 指定本人骰娘或平台骰娘，省略使用内置掷骰；需启用聊天与骰娘桥。可选 scenarioReleaseId 指定自己的同模块只读发布版，需 tables.scenario-studio-v1 和模块的 <id>.scenario-studio-v1。每桌独立从第一章开始。module 必须是使用平台通用桌流程且正在运行的规则模块（否则 400 TABLE_MODULE 或 503 TABLE_UNAVAILABLE）。发起者成为这张桌的主持人；需要授权的人用掉一项授权，否则 403 TABLE_LAUNCH_FORBIDDEN。password 4–64 字，只存哈希、从不返回。operationId 可选：同一发起者重放同一请求返回原来的桌（200）；同时到达的副本等第一份完成后返回同一张桌（等待超过约 5 秒返回 409 TABLE_BUSY）；内容不同（包括另一个密码）返回 409 TABLE_OPERATION_CONFLICT。",
+        "summary": "发起一张通用桌：以 GET /auth/me 的 canLaunch 为准，公开桌可设密码",
+        "description": "visibility 默认 public（公开，可设密码）。unlisted 为非公开，不允许密码、不在公共列表出现、不允许旁观或移交。创建后不能更改范围。非公开需先确认服务器具备 social.invitations-v1；不支持时禁止降级为公开创建。若 GET /modules 的玩家卡种声明 ruleSet，须指定其中一个规则版，开桌后固定；其他模块不得传入（400 TABLE_RULE_SET，能力 tables.rule-sets-v1）。仅当平台和模块分别声明 tables.multiclass-v1、<id>.multiclass-v1 时可选填 allowMulticlass 布尔值，开桌后固定，默认不允许兼职；其他模块请省略（400 TABLE_RULE_SET）。可选 diceBotId 指定本人骰娘或平台骰娘，省略使用内置掷骰；需启用聊天与骰娘桥。可选 scenarioReleaseId 指定自己的同模块只读发布版，需 tables.scenario-studio-v1 和模块的 <id>.scenario-studio-v1。每桌独立从第一章开始。module 必须是使用平台通用桌流程且正在运行的规则模块（否则 400 TABLE_MODULE 或 503 TABLE_UNAVAILABLE）。发起者成为这张桌的主持人；需要授权的人用掉一项授权，否则 403 TABLE_LAUNCH_FORBIDDEN。password 4–64 字，只存哈希、从不返回。operationId 可选：同一发起者重放同一请求返回原来的桌（200）；同时到达的副本等第一份完成后返回同一张桌（等待超过约 5 秒返回 409 TABLE_BUSY）；内容不同（包括另一个密码）返回 409 TABLE_OPERATION_CONFLICT。",
         "security": [
           {
             "bearerAuth": []
@@ -77951,6 +78868,13 @@
                     "type": "string",
                     "maxLength": 2000
                   },
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "public",
+                      "unlisted"
+                    ]
+                  },
                   "password": {
                     "type": "string",
                     "minLength": 4,
@@ -77993,7 +78917,7 @@
     },
     "/tables/{id}": {
       "get": {
-        "summary": "读取一张通用桌；所有已登录用户都能读取",
+        "summary": "读取一张通用桌；非公开桌仅主持人与当前参与者可读",
         "security": [
           {
             "bearerAuth": []
@@ -78066,8 +78990,8 @@
     },
     "/tables/{id}/join": {
       "post": {
-        "summary": "招募中报名为玩家；私人桌需要密码，模块可以拒绝；主持人不能报名自己的桌",
-        "description": "角色卡种的 ruleSet 必须匹配桌的规则版（400 TABLE_RULE_MISMATCH），不能在报名时指定或修改版本。支持兼职规则的模块中，兼职卡只能加入已开启 allowMulticlass 的桌（400 TABLE_RULE_MISMATCH）。请求体为 {}、{password}，可加 sheetId：带到这张桌的角色卡（GET /modules 里 seat 不为 none 的那种卡，必须是本人的；seat 为 required 时必填，缺少 400 TABLE_SHEET_REQUIRED，不合要求 400 TABLE_SHEET_INVALID，已作为 NPC 坐在这张桌上（例如以前主持时放上的）409 TABLE_SHEET_SEATED）。已经是玩家时原样返回。错误：409 TABLE_HOST_CANNOT_JOIN、409 TABLE_NOT_RECRUITING、403 TABLE_PASSWORD，以及模块自己的拒绝（错误码由模块定义）。平台 GM 也可以作为玩家报名，之后就看不到这张桌的秘密。",
+        "summary": "招募中报名为玩家；模块可以拒绝；主持人不能报名自己的桌",
+        "description": "非公开桌首次报名须携带 POST /table-admissions/preview 返回的 admission，提交时重新核验；预览不占座也不授予桌内访问权。公开密码桌即使受邀也需密码。需要能力 social.invitations-v1 才能使用 admission。角色卡种的 ruleSet 必须匹配桌的规则版（400 TABLE_RULE_MISMATCH），不能在报名时指定或修改版本。支持兼职规则的模块中，兼职卡只能加入已开启 allowMulticlass 的桌（400 TABLE_RULE_MISMATCH）。可加 sheetId：带到这张桌的角色卡（GET /modules 里 seat 不为 none 的那种卡，必须是本人的；seat 为 required 时必填，缺少 400 TABLE_SHEET_REQUIRED，不合要求 400 TABLE_SHEET_INVALID，已作为 NPC 坐在这张桌上（例如以前主持时放上的）409 TABLE_SHEET_SEATED）。已经是玩家时原样返回。错误：409 TABLE_HOST_CANNOT_JOIN、409 TABLE_NOT_RECRUITING、403 TABLE_PASSWORD，以及模块自己的拒绝（错误码由模块定义）。平台 GM 也可以作为玩家报名，之后就看不到这张桌的秘密。",
         "security": [
           {
             "bearerAuth": []
@@ -78145,6 +79069,11 @@
                   "password": {
                     "type": "string",
                     "maxLength": 64
+                  },
+                  "admission": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
                   },
                   "sheetId": {
                     "type": "string",
@@ -83663,7 +84592,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.61.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
+                "$id": "urn:agencyos:request:1.62.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-setup"
               }
             }
           }
@@ -86228,7 +87157,7 @@
                     ]
                   }
                 },
-                "$id": "urn:agencyos:request:1.61.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
+                "$id": "urn:agencyos:request:1.62.0:put:%2Ftables%2F%7Bid%7D%2Ftactical-events"
               }
             }
           }
@@ -101087,7 +102016,7 @@
         }
       },
       "table:join": {
-        "description": "Joins the push channel of a table (a Triangle Agency mission, a CoC7 scenario, a generic table: any rules module's table) by its id. Admitted: the table's hosts and players, and observers (platform GMs who neither host nor play there) where the table's rules module allows them; CoC7 and modules using the generic table flow do (GET /modules: tables.spectators), Triangle Agency does not. Errors: INVALID_TABLE, SESSION_EXPIRED, TABLE_NOT_FOUND, TABLE_UNAVAILABLE (its rules module is not running), TABLE_FORBIDDEN, TABLE_JOIN_SUPERSEDED (a later table:join or table:leave of the same table arrived on this connection before this join was checked; the later one decides). Requires capability tables.push-v1.",
+        "description": "Joins the push channel of a table (a Triangle Agency mission, a CoC7 scenario, a generic table: any rules module's table) by its id. Admitted: the table's hosts and players, and observers (platform GMs who neither host nor play there) where the table's rules module allows them; public CoC7 and generic tables allow observers (GET /modules: tables.spectators), unlisted tables and Triangle Agency do not. Invitations and previews do not grant access. Errors: INVALID_TABLE, SESSION_EXPIRED, TABLE_NOT_FOUND, TABLE_UNAVAILABLE (its rules module is not running), TABLE_FORBIDDEN, TABLE_JOIN_SUPERSEDED (a later table:join or table:leave of the same table arrived on this connection before this join was checked; the later one decides). Requires capability tables.push-v1.",
         "payload": {
           "type": "object",
           "properties": {
@@ -101145,6 +102074,11 @@
       },
       "notification:created": {
         "$ref": "#/components/schemas/Notification"
+      },
+      "social:changed": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
       },
       "table:message": {
         "$ref": "#/components/schemas/TableMessage"
@@ -101265,7 +102199,7 @@
           "tableId"
         ],
         "additionalProperties": true,
-        "description": "The listed state of the CoC7 scenario tableId changed; fetch GET /coc7/scenarios (or that scenario) again. Recruiting and active scenarios: every connected socket. After closing: only the final keeper and players in the table channel."
+        "description": "The listed state of the CoC7 scenario tableId changed; fetch GET /coc7/scenarios (or that scenario) again. Public recruiting and active scenarios: every connected socket. Unlisted or closed: only the keeper and players in the table channel."
       }
     },
     "audiences": {
@@ -101273,22 +102207,23 @@
       "message:updated": "Sockets that joined the mission room (room:join).",
       "mission:updated": "Only sockets admitted to the mission room. Refresh mission lists by REST. No GM notes, chaos or settlement.",
       "notification:created": "Only the recipient’s connections for the matching company. Set auth.taBranchId to the company ID. Omit for HQ, null to opt out.",
+      "social:changed": "Only the affected account's own connections. Empty notice: fetch GET /social after each notice and on reconnect. Requires capability social.invitations-v1.",
       "table:message": "Table channel (table:join) of a table with the platform's chat: a new message or roll, as GET /tables/{id}/messages shows it. Direct bot messages and private replies go only to their recipient. Public texts, public system messages and table rolls: the whole channel, or, for one said in a scene or to a faction (scene or faction not null), those who may read the table's secrets and the players with a visible token in that scene or with characters in that faction; hosts' rolls: those who may read the table's secrets, and the roller; private rolls: the roller. Requires capability tables.chat-v1.",
-      "tables:changed": "Every connected socket: a generic table was created, joined, left, started, ended or handed to another host; fetch GET /tables/{id} (or the list) again. Carries no content. Requires capability tables.generic-v1.",
+      "tables:changed": "A generic table was created, joined, left, started, ended or handed to another host; fetch GET /tables/{id} (or the list) again. Public tables: every connected socket. Unlisted tables: only the hosts' and current players' own connections. Requires capability tables.generic-v1.",
       "table:rulebooks": "Table channel (table:join) of a table with rulebooks enabled, the whole channel: a rulebook was added, changed or removed; fetch GET /tables/{id}/rulebooks again and download only the rulebooks whose sha256 you do not hold. Carries no content. Requires capability tables.rulebooks-v1.",
       "table:tactical": "Table channel invalidation only. Re-fetch the caller-specific GET /tables/{id}/tactical and GET /tables/{id}/channels after each notice and rejoin; when a player's scenes or factions changed, drop the messages they no longer read and fetch the history again.",
       "table:board": "Table channel (table:join) of a table with the clue board enabled, the whole channel: a change of its clue board, numbered (seq), with the objects it wrote and the ids it removed, as POST /tables/{id}/board/ops answers it. Apply it when seq is one more than the board you hold; ignore it when not newer; when you missed some (seq jumps) fetch GET /tables/{id}/board?since={your seq}. reset: true means the board was cleared. Requires capability tables.board-v1.",
       "table:music": "Only sockets that joined this table (table:join) and still have a seat (host or member) at delivery, never spectators. Full current summary, not a command or queue: apply newer versions even across gaps, ignore duplicates and older versions. After joining or reconnecting read GET /tables/{id}/music; refresh an open host queue only when queueVersion changes. Requires tables.push-v1, tables.music-v1 and tables.features.music=true.",
       "sheet:changed": "A character sheet was created or changed (its version is now version): to its owner's own connections, joined automatically, and to the table channel (table:join) of every generic table it is at that has not ended, the whole channel. Fetch GET /sheets/{id} (or GET /tables/{id}/sheets) again; what each reader sees differs, so it carries no values. Requires capability sheets.v1.",
       "coc7:changed": "Table channel of the CoC7 scenario tableId: its topic changed; fetch that view again (chat: GET /coc7/scenarios/{id}/messages and /messages/updates; room and scenario: GET /coc7/scenarios/{id}/room or /coc7/scenarios/{id}; whispers: /whispers/peers and the open thread; combat: /combat; music: /music; npcs: /npcs). Audience: table; secrets for keeper-only messages and NPCs; the two people of a whisper. Unknown topics may be added: ignore them.",
-      "coc7:scenarios": "The listed state of the CoC7 scenario tableId changed; fetch GET /coc7/scenarios (or that scenario) again. Recruiting and active scenarios: every connected socket. After closing: only the final keeper and players in the table channel."
+      "coc7:scenarios": "The listed state of the CoC7 scenario tableId changed; fetch GET /coc7/scenarios (or that scenario) again. Public recruiting and active scenarios: every connected socket. Unlisted or closed: only the keeper and players in the table channel."
     },
     "tables": {
       "channel": "Joined with table:join({tableId}); admission as described there.",
       "audiences": {
         "table": "Everyone in the table's channel.",
         "seats": "Only current hosts and members at delivery, not observers or former players.",
-        "secrets": "Those who may read the table's secrets: its hosts, and platform GMs who have never played there. Someone who plays or ever played at the table, a platform GM included, never receives these.",
+        "secrets": "Those who may read the table's secrets: its hosts, and where observers are allowed, platform GMs who have never played there. Someone who plays or ever played at the table, a platform GM included, never receives these.",
         "users": "Only the named accounts at the table: whispers and private rolls."
       },
       "checks": "Each socket is checked against an event's audience by its access when the event is sent, not when it joined. A socket whose account is no longer at the table (left, or no longer hosts it) is dropped from the channel. Events of one table are delivered in the order they were sent."
@@ -101296,7 +102231,7 @@
     "recovery": "Reconnect, re-authenticate, rejoin rooms and tables, fetch REST history, merge by id and committed adjustment count. Broadcast is at-most-once, not a durable delivery receipt. notification:created is scoped by recipient and company; after every connect, fetch GET /notifications/pending, merge by id, and report shown items with POST /notifications/delivered. Table events carry no state a client must keep: after joining (and every reconnect) fetch the views again, then fetch what each notice names. Clients that do not connect a socket, or a server without capability tables.push-v1, poll the REST views instead. table:message views are the same items GET /tables/{id}/messages lists: after (re)joining fetch the latest page and merge by id, ordered by createdAt, then id; roll adjustments show on the next fetch. sheet:changed is a notice: after (re)joining fetch the sheets again, and ignore a notice whose version is not newer than the sheet you hold. table:rulebooks is a notice: after (re)joining fetch the rulebook list again. table:board carries numbered changes: after (re)joining fetch GET /tables/{id}/board?since={the seq you hold} and apply it, then apply pushes in order."
   },
   "x-compatibility": {
-    "contractVersion": "1.61.0",
+    "contractVersion": "1.62.0",
     "policy": "docs/api-compatibility.md",
     "unknownResponseFields": "ignore",
     "unknownEnumValues": "show as unknown and disable unsupported action",

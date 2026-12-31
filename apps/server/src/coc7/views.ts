@@ -89,8 +89,9 @@ export const whisperFields = [
   "retractedBy",
 ] as const;
 
-/** Public while open; seats only after closing. Keeper notes require separate access. */
+/** Seats only when unlisted or closed. Keeper notes require separate access. */
 export const scenarioFields = [
+  "visibility",
   "keeperId",
   "keeperName",
   "createdBy",

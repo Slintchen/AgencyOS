@@ -11,9 +11,9 @@ import {
   type ModuleStorage,
 } from "../sdk/index.js";
 import { rollFields, whisperFields } from "./views.js";
+import { roomScope } from "./closed-access.js";
 import { noPush, type Coc7Push } from "./push.js";
 import type { Card, Scenario } from "./api.js";
-import { text } from "./rules.js";
 import { cardRollSchema, rollForCard } from "./card-roll.js";
 
 type Whisper = {
@@ -87,7 +87,7 @@ export async function registerWhispers(
   ];
   const access = async (req: FastifyRequest) => {
     const p = req.params as { id: string; peerId?: string },
-      s = await scenarios.findOne({ _id: p.id });
+      s = await scenarios.findOne({ _id: p.id, ...roomScope(req.user.id) });
     if (!s) throw new ApiError(404, "COC_SCENARIO", "调查不存在。");
     const list = members(s);
     if (!list.some((m) => m.userId === req.user.id))

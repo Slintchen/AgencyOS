@@ -2,6 +2,12 @@
 
 [English](api-changelog.md) | **简体中文**
 
+## 1.62.0 — 2026-12-31 — 好友邀请与非公开桌
+
+- 仅当服务端公告 `social.invitations-v1` 时提供非公开选项，不得降级为公开重试。通用桌和 CoC7 仅在创建时接受 `visibility: unlisted`，不叠加密码。公共列表对主持本人也隐藏；通过 `/tables` 或 `/coc7/scenarios/page` 的 `scope=mine` 找回。三角机构仍使用分公司邀请码。
+- 登录、重连或收到 `social:changed` 空通知后调用 `GET /social`。`POST /friends` 仅接受固定动作。主持通过 `POST /tables/{id}/invitations` 定向邀请，或通过 `POST /tables/{id}/invite-code` 更换、关闭非公开桌邀请码。双方通过 `POST /table-invitations/{id}/dismiss` 撤回或忽略邀请。
+- `POST /table-admissions/preview` 只接受 `invitationId`、`code` 二选一。返回的 `admission` 只留内存，CoC7 选卡通过请求头 `X-Table-Admission` 传递，原报名接口通过请求体 `admission` 提交。预览不占座，不代替密码、选卡和审核。定向邀请和房间码有效期 24 小时，预览最多 10 分钟。多实例及重启须共用并持久化同一份私密的 32 字节 `AGENCY_SOCIAL_KEY_FILE`（默认首次使用自动创建 `~/.agencyos/social.key`）；更换密钥会使原房间码失效。
+
 ## 1.61.0 — 2026-12-31 — 注册邮箱验证
 
 - 服务端公告 `auth.registration-email-v1` 时，客户端可在登录前通过 `GET /auth/registration-policy` 读取注册策略。`emailVerification` 为真时，向 `POST /auth/register/code` 提交 `email` 申请验证码，再向 `POST /auth/register` 提交六位数字字符串 `code`；重发前需等待 `retryAfterSeconds` 秒。缺少验证码返回 `409 EMAIL_VERIFICATION_REQUIRED`，验证码无效返回 `400 REGISTRATION_CODE_INVALID`。验证关闭时仍可使用原注册请求。

@@ -76,6 +76,11 @@ export function infer(value: any): Schema {
 }
 const fields = (names: string[], schema: Schema = str) =>
   Object.fromEntries(names.map((n) => [n, schema]));
+const tableVisibility = {
+  ...en("public", "unlisted"),
+  description:
+    "Absent means public. Unlisted tables never appear in public lists and do not admit spectators. The private flag denotes a password, not visibility. Requires social.invitations-v1.",
+};
 const skill = json(skillSchema);
 const patch = json(characterPatchSchema);
 const taProperties = { ...patch.properties };
@@ -879,6 +884,7 @@ const responseSchemas: Record<string, Schema> = {
       updatedAt: date,
       startedAt: date,
       endedAt: date,
+      visibility: tableVisibility,
       private: {
         ...bool,
         description: "Joining asks for the keeper's room password. The password is never returned.",
@@ -2048,10 +2054,11 @@ const platformTableSchemas: Record<string, Schema> = {
       access: {
         ...required({ host: bool, member: bool, played: bool, secrets: bool, viewer: bool }),
         description:
-          "How the caller relates to the table: host; member (plays now); played (now or before, also after leaving); secrets (may read host-only material: hosts, and platform GMs who never played here); viewer (may read its chat and roll log: hosts, players, platform GMs observing).",
+          "How the caller relates to the table: host; member (plays now); played (now or before, also after leaving); secrets (may read host-only material: hosts, and on public tables platform GMs who never played here); viewer (may read its chat and roll log: hosts, players, platform GMs observing public tables).",
       },
     },
     {
+      visibility: tableVisibility,
       allowMulticlass: {
         ...bool,
         description:

@@ -18,6 +18,7 @@ const platformCapabilities = (modules: readonly AnyModule[], musicCandidate: boo
   "auth.temporary-password-v1",
   ...(offlineModules(modules).length ? ["offline.snapshot-v1"] : []),
   "notifications.feed-v1",
+  "social.invitations-v1",
   "dice.v1",
   "grants.v1",
   "tables.push-v1",
@@ -60,7 +61,7 @@ const platformCapabilities = (modules: readonly AnyModule[], musicCandidate: boo
 /** `GET /protocol` for a server running `modules`. */
 export const protocolFor = (modules: readonly AnyModule[], musicCandidate = false) => ({
   apiVersion: "v1",
-  contractVersion: "1.61.0",
+  contractVersion: "1.62.0",
   minimumClientContract: "1.0.0",
   capabilities: [
     ...platformCapabilities(modules, musicCandidate),

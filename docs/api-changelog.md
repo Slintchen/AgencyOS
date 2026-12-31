@@ -2,6 +2,12 @@
 
 **English** | [简体中文](api-changelog.zh-CN.md)
 
+## 1.62.0 — 2026-12-31 — Friends and unlisted tables
+
+- Require `social.invitations-v1` before offering unlisted creation. Never retry it as public. Generic tables and CoC7 accept `visibility: unlisted` at creation only, without a password. Public lists omit these rooms even for hosts. Use `scope=mine` on `/tables` or `/coc7/scenarios/page`. Triangle Agency branch codes are separate.
+- Fetch `GET /social` on sign-in, reconnect and `social:changed` (empty payload). `POST /friends` accepts fixed actions only. Hosts invite via `POST /tables/{id}/invitations` or rotate/close unlisted codes via `POST /tables/{id}/invite-code`. Either party can dismiss an invitation via `POST /table-invitations/{id}/dismiss`.
+- `POST /table-admissions/preview` takes either `invitationId` or `code`. Keep `admission` in memory only, send it as `X-Table-Admission` for CoC7 eligibility and as `admission` on the normal join request. Preview does not grant a seat or bypass passwords, character rules or review. Invitations and room codes last 24 hours, previews at most 10 minutes. Persist the same private 32-byte `AGENCY_SOCIAL_KEY_FILE` across replicas and restarts (default `~/.agencyos/social.key`, created on first use); changing it invalidates room codes.
+
 ## 1.61.0 — 2026-12-31 — Email verification for registration
 
 - With `auth.registration-email-v1`, clients can read `GET /auth/registration-policy` before signing in. When `emailVerification` is true, request a code with `POST /auth/register/code` (`email`), wait `retryAfterSeconds` before resending, and pass `code` as a six-digit string to `POST /auth/register`. Missing codes return `409 EMAIL_VERIFICATION_REQUIRED`; invalid codes return `400 REGISTRATION_CODE_INVALID`. When verification is off, the existing registration request still works.

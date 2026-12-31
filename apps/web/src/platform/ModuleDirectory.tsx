@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../Auth";
 import { resolveModuleEntry } from "../module-ui/registry";
 import { ContinueRoom } from "./ContinueRoom";
+import { SocialEntry } from "./social/Entry";
 import { HallBoard } from "./HallBoard";
 import { dossierCode } from "./dossier";
 import { DossierDesk, DossierFolder, DossierSteps, WarningMark } from "./HallDossier";
@@ -53,6 +54,7 @@ export function ModuleDirectory() {
         </div>
       </div>
       <div className="p-actions">
+        <SocialEntry key={sessionGen} />
         <ThemePicker className="p-btn" />
         {role === "gm" && (
           <Link className="p-btn" to="/workspace/grants">

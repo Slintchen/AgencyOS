@@ -65,6 +65,9 @@ export function EnrollmentDismiss({
           （档案 {characterId.slice(0, 6).toUpperCase()}）？
         </p>
         <p>这会取消本次报名和审核，立即释放一个席位供其他玩家报名。不会删除角色卡或影响其他桌。</p>
+        {scenario.visibility === "unlisted" && (
+          <p>旧邀请码也会失效；如需补人，请重新生成并分享。</p>
+        )}
         <CocError error={stale && !busy ? "报名信息已更新，请返回名单重新核对。" : error} />
         <div className="abyss-actions">
           <button disabled={busy} onClick={close}>

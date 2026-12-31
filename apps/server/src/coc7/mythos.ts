@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { z } from "zod";
 import { project, shapeOf, type ModuleStorage } from "../sdk/index.js";
 import type { Scenario } from "./api.js";
+import { roomScope } from "./closed-access.js";
 import { editEntries, editLibrary } from "./mythos-entries.js";
 import { npcCast } from "./mythos-npc.js";
 import {
@@ -57,7 +58,7 @@ export async function registerMythos(app: FastifyInstance, storage: ModuleStorag
   const room = "/api/v1/coc7/scenarios/:id/mythos";
 
   async function table(req: FastifyRequest, keeperOnly: boolean, write = false) {
-    const s = (await tables.findOne({ _id: id(req) })) ?? missing();
+    const s = (await tables.findOne({ _id: id(req), ...roomScope(req.user.id) })) ?? missing();
     if (
       s.keeperId !== req.user.id &&
       (keeperOnly || !s.participants.some((p) => p.userId === req.user.id))

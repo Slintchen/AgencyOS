@@ -42,6 +42,10 @@ const sharedErrorExamples = new Map([
   ["GM_REQUIRED", "需要总经理权限。"],
   ["PLAYER_REQUIRED", "总经理可直接预览文档。"],
   ["SHELF_CHANGED", "书架内容已更新，请刷新后重试。"],
+  ["SOCIAL_CONFLICT", "好友状态已变更，请刷新后重试。"],
+  ["SOCIAL_INVALID", "请填写正确的好友码。"],
+  ["SOCIAL_LIMIT", "暂时无法重复申请，请稍后再试。"],
+  ["SOCIAL_NOT_FOUND", "未找到该好友或申请。"],
   ["VERSION_CONFLICT", "档案正在更新，请重试本次调阅。"],
 ]);
 async function scan(folder) {

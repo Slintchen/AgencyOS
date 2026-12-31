@@ -218,7 +218,7 @@ export function completeContract(
       "room:leave": { payload: obj({ roomId: str }, ["roomId"]) },
       "table:join": {
         description:
-          "Joins the push channel of a table (a Triangle Agency mission, a CoC7 scenario, a generic table: any rules module's table) by its id. Admitted: the table's hosts and players, and observers (platform GMs who neither host nor play there) where the table's rules module allows them; CoC7 and modules using the generic table flow do (GET /modules: tables.spectators), Triangle Agency does not. Errors: INVALID_TABLE, SESSION_EXPIRED, TABLE_NOT_FOUND, TABLE_UNAVAILABLE (its rules module is not running), TABLE_FORBIDDEN, TABLE_JOIN_SUPERSEDED (a later table:join or table:leave of the same table arrived on this connection before this join was checked; the later one decides). Requires capability tables.push-v1.",
+          "Joins the push channel of a table (a Triangle Agency mission, a CoC7 scenario, a generic table: any rules module's table) by its id. Admitted: the table's hosts and players, and observers (platform GMs who neither host nor play there) where the table's rules module allows them; public CoC7 and generic tables allow observers (GET /modules: tables.spectators), unlisted tables and Triangle Agency do not. Invitations and previews do not grant access. Errors: INVALID_TABLE, SESSION_EXPIRED, TABLE_NOT_FOUND, TABLE_UNAVAILABLE (its rules module is not running), TABLE_FORBIDDEN, TABLE_JOIN_SUPERSEDED (a later table:join or table:leave of the same table arrived on this connection before this join was checked; the later one decides). Requires capability tables.push-v1.",
         payload: obj({ tableId: uuid }, ["tableId"]),
         ack: obj({ ok: bool, error: str }, ["ok"]),
       },
@@ -229,6 +229,7 @@ export function completeContract(
       "message:updated": ref("Message"),
       "mission:updated": ref("Mission"),
       "notification:created": ref("Notification"),
+      "social:changed": { type: "object", properties: {}, additionalProperties: false },
       "table:message": ref("TableMessage"),
       "tables:changed": obj({ tableId: uuid, module: str }, ["tableId", "module"]),
       "table:rulebooks": obj({ tableId: uuid, module: str }, ["tableId", "module"]),
@@ -249,10 +250,12 @@ export function completeContract(
         "Only sockets admitted to the mission room. Refresh mission lists by REST. No GM notes, chaos or settlement.",
       "notification:created":
         "Only the recipient’s connections for the matching company. Set auth.taBranchId to the company ID. Omit for HQ, null to opt out.",
+      "social:changed":
+        "Only the affected account's own connections. Empty notice: fetch GET /social after each notice and on reconnect. Requires capability social.invitations-v1.",
       "table:message":
         "Table channel (table:join) of a table with the platform's chat: a new message or roll, as GET /tables/{id}/messages shows it. Direct bot messages and private replies go only to their recipient. Public texts, public system messages and table rolls: the whole channel, or, for one said in a scene or to a faction (scene or faction not null), those who may read the table's secrets and the players with a visible token in that scene or with characters in that faction; hosts' rolls: those who may read the table's secrets, and the roller; private rolls: the roller. Requires capability tables.chat-v1.",
       "tables:changed":
-        "Every connected socket: a generic table was created, joined, left, started, ended or handed to another host; fetch GET /tables/{id} (or the list) again. Carries no content. Requires capability tables.generic-v1.",
+        "A generic table was created, joined, left, started, ended or handed to another host; fetch GET /tables/{id} (or the list) again. Public tables: every connected socket. Unlisted tables: only the hosts' and current players' own connections. Requires capability tables.generic-v1.",
       "table:rulebooks":
         "Table channel (table:join) of a table with rulebooks enabled, the whole channel: a rulebook was added, changed or removed; fetch GET /tables/{id}/rulebooks again and download only the rulebooks whose sha256 you do not hold. Carries no content. Requires capability tables.rulebooks-v1.",
       "table:tactical":
@@ -273,7 +276,7 @@ export function completeContract(
         table: "Everyone in the table's channel.",
         seats: "Only current hosts and members at delivery, not observers or former players.",
         secrets:
-          "Those who may read the table's secrets: its hosts, and platform GMs who have never played there. Someone who plays or ever played at the table, a platform GM included, never receives these.",
+          "Those who may read the table's secrets: its hosts, and where observers are allowed, platform GMs who have never played there. Someone who plays or ever played at the table, a platform GM included, never receives these.",
         users: "Only the named accounts at the table: whispers and private rolls.",
       },
       checks:

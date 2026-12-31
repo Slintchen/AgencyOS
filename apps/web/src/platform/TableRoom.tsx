@@ -12,7 +12,7 @@ import {
   useState,
 } from "react";
 import type { FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   BookOpen,
@@ -29,7 +29,6 @@ import {
   Square,
   Terminal,
   UserMinus,
-  UserPlus,
   X,
 } from "lucide-react";
 import { ApiError, dateTime, isCurrentSession, sessionGeneration } from "../api";
@@ -42,7 +41,6 @@ import {
   joinTable,
   fetchModules,
   leaveTable,
-  listSheets,
   listTableMessages,
   listTableRolls,
   listTableSheets,
@@ -67,6 +65,8 @@ import {
   rollAsTableMessage,
 } from "./helpers";
 import { useReportGenericModule } from "./GenericModuleShell";
+import { GenericJoinForm, type JoinChoice } from "./GenericJoinForm";
+import { AddFriend, InviteControls } from "./social/Controls";
 import { tableFeatures } from "./tableFeatures";
 import { usePlatform } from "./PlatformProvider";
 import { useGenericTableRealtime, watchTableMusic } from "./realtime";
@@ -74,13 +74,7 @@ import { genericMusicSeat } from "./genericMusic";
 import { MusicPanel } from "./music/MusicPanel";
 import "./music/music.css";
 import "./generic-music.css";
-import {
-  joinCandidates,
-  multiclassSeats,
-  seatLabel,
-  supportsMulticlass,
-  tableSeats,
-} from "./rule-sets";
+import { supportsMulticlass, tableSeats } from "./rule-sets";
 import "./rule-sets.css";
 import { SheetRenderer } from "./sheets/SheetRenderer";
 import { TableNpcSeats } from "./sheets/TableNpcSeats";
@@ -126,6 +120,9 @@ export function TableRoom() {
 
 function SessionTable({ tableId }: { tableId?: string }) {
   const { mobile, toggle } = useMobileRoom();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const inviteOnCreate = location.state?.inviteOnCreate === true;
   const { user, sessionGen, refreshMe } = useAuth();
   const { moduleById, hasCapability } = usePlatform();
   const musicDialog = useRef<HTMLDialogElement>(null);
@@ -149,8 +146,6 @@ function SessionTable({ tableId }: { tableId?: string }) {
 
   const [tableSheets, setTableSheets] = useState<Sheet[]>([]);
   const [selectedSheetId, setSelectedSheetId] = useState<string>("");
-  const [ownSheets, setOwnSheets] = useState<Sheet[] | null>(null);
-  const [joinLoadError, setJoinLoadError] = useState("");
 
   // Route & access-scope epochs: prevent late responses from a previous table or a wider
   // pre-narrowing access scope (e.g. GM observer -> player) from overwriting current state.
@@ -161,10 +156,6 @@ function SessionTable({ tableId }: { tableId?: string }) {
   const prevStatusRef = useRef<GenericTable["status"] | null>(null);
   const userIdRef = useRef<string | undefined>(user?.id);
   userIdRef.current = user?.id;
-
-  // Join inputs (password is never persisted).
-  const [joinPassword, setJoinPassword] = useState("");
-  const [joinPick, setJoinPick] = useState("");
 
   // Chat compose with stable operationId per logical send.
   const [chatText, setChatText] = useState("");
@@ -195,6 +186,14 @@ function SessionTable({ tableId }: { tableId?: string }) {
   const [templateRefreshNonce, setTemplateRefreshNonce] = useState(0);
 
   const displayedTable = table && table.id === tableId ? table : null;
+  useEffect(() => {
+    if (inviteOnCreate && displayedTable) {
+      navigate(
+        { pathname: location.pathname, search: location.search, hash: location.hash },
+        { replace: true, state: null },
+      );
+    }
+  }, [inviteOnCreate, displayedTable, location, navigate]);
   useReportGenericModule(displayedTable?.module);
   useRememberRoom(
     user?.id,
@@ -253,15 +252,6 @@ function SessionTable({ tableId }: { tableId?: string }) {
   );
   const seatedKind = supportsSheets ? seats.player : undefined;
   const multiclass = supportsMulticlass(module, hasCapability);
-  const { candidates, blocked } =
-    displayedTable && seatedKind && ownSheets
-      ? multiclassSeats(
-          joinCandidates(ownSheets, displayedTable, seatedKind, user?.id),
-          displayedTable,
-          multiclass,
-        )
-      : { candidates: [], blocked: [] };
-  const joinSheetId = candidates.some((s) => s.id === joinPick) ? joinPick : "";
 
   const nameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -570,10 +560,6 @@ function SessionTable({ tableId }: { tableId?: string }) {
     setMoreRolls(false);
     setTableSheets([]);
     setSelectedSheetId("");
-    setOwnSheets(null);
-    setJoinLoadError("");
-    setJoinPassword("");
-    setJoinPick("");
     setChatText("");
     setDefaultDie(100);
     setEditingDie(false);
@@ -661,53 +647,6 @@ function SessionTable({ tableId }: { tableId?: string }) {
     isCurrentTable,
     applyDefaultDieIfNewer,
   ]);
-
-  // Load user's own sheets of the seated kind when joining a recruiting table.
-  useEffect(() => {
-    if (
-      !displayedTable ||
-      displayedTable.status !== "recruiting" ||
-      displayedTable.access.host ||
-      displayedTable.access.member ||
-      !seatedKind
-    ) {
-      setOwnSheets(null);
-      setJoinPick("");
-      setJoinLoadError("");
-      return;
-    }
-    let live = true;
-    const targetId = displayedTable.id;
-    const gen = sessionGeneration();
-    const tEpoch = epochsRef.current.table;
-    void listSheets(displayedTable.module)
-      .then((list) => {
-        if (!live || !isCurrentTable(gen, targetId, tEpoch)) return;
-        const { candidates: matching } = multiclassSeats(
-          joinCandidates(list, displayedTable, seatedKind, user?.id),
-          displayedTable,
-          multiclass,
-        );
-        setOwnSheets(list);
-        setJoinLoadError("");
-        setJoinPick((prev) =>
-          matching.some((s) => s.id === prev)
-            ? prev
-            : seatedKind.seat === "required"
-              ? (matching[0]?.id ?? "")
-              : "",
-        );
-      })
-      .catch((e: unknown) => {
-        if (!live || !isCurrentTable(gen, targetId, tEpoch)) return;
-        setOwnSheets(null);
-        setJoinPick("");
-        setJoinLoadError(e instanceof Error ? e.message : "读取角色卡失败。");
-      });
-    return () => {
-      live = false;
-    };
-  }, [displayedTable, seatedKind, isCurrentTable, user?.id, multiclass]);
 
   useGenericTableRealtime(displayedTable?.access.viewer ? displayedTable.id : undefined, {
     onMessage: (msg) => {
@@ -817,26 +756,17 @@ function SessionTable({ tableId }: { tableId?: string }) {
     }
   }
 
-  async function handleJoin(e: FormEvent) {
-    e.preventDefault();
+  async function handleJoin(choice: JoinChoice) {
     const targetId = displayedTable?.id;
     if (!targetId || busyAction || !module || seats.error || !isCurrentSession(sessionGen)) return;
-    if (seatedKind?.seat === "required" && !joinSheetId) {
-      setActionError("加入本桌必须先选择一张可入座的角色卡。");
-      return;
-    }
     const gen = sessionGeneration();
     const tEpoch = epochsRef.current.table;
     setBusyAction("join");
     setActionError("");
     try {
-      const next = await joinTable(targetId, {
-        password: joinPassword || undefined,
-        sheetId: joinSheetId || undefined,
-      });
+      const next = await joinTable(targetId, choice);
       if (!isCurrentTable(gen, targetId, tEpoch)) return;
       epochsRef.current.req++;
-      setJoinPassword("");
       const { narrowed } = applyTableState(next);
       await refreshAll(narrowed);
     } catch (err) {
@@ -882,6 +812,13 @@ function SessionTable({ tableId }: { tableId?: string }) {
             : await endTable(targetId);
       if (!isCurrentTable(gen, targetId, tEpoch)) return;
       epochsRef.current.req++;
+      if (kind === "leave" && targetTable.visibility === "unlisted") {
+        setTable(null);
+        navigate(`/workspace/modules/${encodeURIComponent(targetTable.module)}/tables?scope=mine`, {
+          replace: true,
+        });
+        return;
+      }
       const { narrowed } = applyTableState(next);
       if (kind === "end") {
         void refreshMe();
@@ -1127,9 +1064,19 @@ function SessionTable({ tableId }: { tableId?: string }) {
     </button>
   );
   const canJoin =
-    activeTable.status === "recruiting" && !activeTable.access.host && !activeTable.access.member;
+    activeTable.visibility !== "unlisted" &&
+    activeTable.status === "recruiting" &&
+    !activeTable.access.host &&
+    !activeTable.access.member;
   const canLeave = activeTable.status === "recruiting" && activeTable.access.member;
   const canStart = activeTable.status === "recruiting" && activeTable.access.host;
+  const inviteButton = canStart && (
+    <InviteControls tableId={activeTable.id} defaultOpen={inviteOnCreate} />
+  );
+  const addFriend = (userId: string) =>
+    (activeTable.access.host || activeTable.access.member) &&
+    user &&
+    userId !== user.id && <AddFriend tableId={activeTable.id} userId={userId} />;
   const canEnd = canHostEndGenericTable(activeTable);
   const canPost =
     activeTable.status !== "ended" && (activeTable.access.host || activeTable.access.member);
@@ -1178,7 +1125,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
           <div style={{ marginBottom: 6 }}>
             <Link
               className="p-btn ghost small"
-              to={`/workspace/modules/${encodeURIComponent(table.module)}/tables`}
+              to={`/workspace/modules/${encodeURIComponent(table.module)}/tables${table.visibility === "unlisted" ? "?scope=mine" : ""}`}
               style={{ paddingLeft: 0 }}
             >
               <ArrowLeft size={14} />
@@ -1202,11 +1149,15 @@ function SessionTable({ tableId }: { tableId?: string }) {
             >
               {genericTableStatusLabels[table.status]}
             </span>
-            {table.private && (
-              <span className="p-badge warn">
-                <Lock size={11} />
-                私密
-              </span>
+            {table.visibility === "unlisted" ? (
+              <span className="p-badge warn">非公开</span>
+            ) : (
+              table.private && (
+                <span className="p-badge warn">
+                  <Lock size={11} />
+                  公开 · 需密码
+                </span>
+              )
             )}
             {table.access.host && <span className="p-badge accent">本桌主持人</span>}
             {table.access.member && <span className="p-badge ok">已入座玩家</span>}
@@ -1273,6 +1224,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
             刷新
           </button>
           {!focused && musicButton}
+          {!focused && inviteButton}
           {canLeave && (
             <button
               type="button"
@@ -1327,7 +1279,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
               结束本桌
             </button>
           )}
-          {user?.role === "gm" && table.status !== "ended" && (
+          {user?.role === "gm" && table.visibility !== "unlisted" && table.status !== "ended" && (
             <Link
               className="p-btn small"
               to={`/workspace/grants?module=${encodeURIComponent(table.module)}&tableId=${encodeURIComponent(table.id)}`}
@@ -1413,101 +1365,13 @@ function SessionTable({ tableId }: { tableId?: string }) {
           <div className="p-card-head">
             <h3>加入本桌</h3>
           </div>
-          {joinLoadError && (
-            <div className="p-alert error" role="alert">
-              读取角色卡失败：{joinLoadError} 请刷新重试。
-            </div>
-          )}
-          {seatedKind?.ruleSet && (
-            <p role="status">
-              本桌只接受 {seatedKind.ruleSet} 规则的角色卡。
-              {ownSheets &&
-                !candidates.length &&
-                !blocked.length &&
-                "你还没有可以入座的同版角色卡。"}
-            </p>
-          )}
-          {blocked.length > 0 && (
-            <div className="p-alert warn" role="status">
-              本桌不允许兼职，你有 {blocked.length} 张兼职角色卡不能入座。请选择单职业角色卡。
-            </div>
-          )}
-          <form
-            onSubmit={handleJoin}
-            style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}
-          >
-            {table.private && (
-              <div className="p-field" style={{ marginBottom: 0, minWidth: 200 }}>
-                <label htmlFor="join-table-pw">房间密码</label>
-                <input
-                  id="join-table-pw"
-                  type="password"
-                  className="p-input"
-                  value={joinPassword}
-                  onChange={(e) => setJoinPassword(e.target.value)}
-                  required
-                  autoComplete="off"
-                />
-              </div>
-            )}
-            {seatedKind && (
-              <div
-                className="p-field"
-                style={{ marginBottom: 0, minWidth: "min(240px, 100%)", maxWidth: "100%" }}
-              >
-                <label htmlFor="join-table-sheet">
-                  携卡入座（{seatedKind.seat === "required" ? "必选" : "可选"}）
-                </label>
-                <select
-                  id="join-table-sheet"
-                  className="p-select"
-                  value={joinSheetId}
-                  onChange={(e) => setJoinPick(e.target.value)}
-                  required={seatedKind.seat === "required"}
-                  disabled={!!busyAction || !candidates.length}
-                >
-                  {seatedKind.seat === "optional" && <option value="">不带卡加入</option>}
-                  {seatedKind.seat === "required" && !candidates.length && (
-                    <option value="">
-                      {joinLoadError
-                        ? "读取失败"
-                        : ownSheets
-                          ? "暂无可用角色卡"
-                          : "正在读取角色卡…"}
-                    </option>
-                  )}
-                  {candidates.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {seatLabel(s, multiclass)}
-                      {seatedKind.ruleSet && ` · ${seatedKind.ruleSet}`}
-                    </option>
-                  ))}
-                  {blocked.map((s) => (
-                    <option key={s.id} value={s.id} disabled>
-                      {seatLabel(s, multiclass)} · 不能入座
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            <button
-              type="submit"
-              className="p-btn primary"
-              disabled={!!busyAction || (seatedKind?.seat === "required" && !joinSheetId)}
-            >
-              <UserPlus size={15} />
-              {busyAction === "join" ? "正在加入…" : "加入本桌"}
-            </button>
-            {seatedKind && ownSheets && !candidates.length && (
-              <Link
-                className="p-btn small"
-                to={`/workspace/modules/${encodeURIComponent(table.module)}/sheets${seatedKind.ruleSet ? `?ruleSet=${encodeURIComponent(seatedKind.ruleSet)}` : ""}`}
-              >
-                <FileSpreadsheet size={14} />
-                先去创建角色卡
-              </Link>
-            )}
-          </form>
+          <GenericJoinForm
+            table={table}
+            seatedKind={seatedKind}
+            multiclass={multiclass}
+            busy={!!busyAction}
+            onJoin={handleJoin}
+          />
         </section>
       )}
 
@@ -1523,6 +1387,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
                 detail={`${module?.name ?? "通用桌"} · ${isObserver ? "旁观只读" : table.status === "ended" ? "已结束" : table.status === "recruiting" ? "招募中" : "进行中"}`}
                 close={toggle}
               >
+                {inviteButton}
                 {musicButton}
                 {hasChat && (
                   <button type="button" onClick={() => setTab(tab === "chat" ? "rolls" : "chat")}>
@@ -2153,9 +2018,15 @@ function SessionTable({ tableId }: { tableId?: string }) {
                 </small>
                 <div className="p-chips" style={{ marginBottom: 12 }}>
                   {table.hosts.map((h) => (
-                    <span key={h.id} className="p-badge accent">
-                      {h.displayName}
-                    </span>
+                    <div key={h.id} className="p-actions">
+                      <span
+                        className="p-badge accent"
+                        style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}
+                      >
+                        {h.displayName}
+                      </span>
+                      {addFriend(h.id)}
+                    </div>
                   ))}
                 </div>
                 <small style={{ color: "var(--p-subtle)", display: "block", marginBottom: 4 }}>
@@ -2170,10 +2041,13 @@ function SessionTable({ tableId }: { tableId?: string }) {
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "space-between",
+                          flexWrap: "wrap",
+                          gap: 6,
                           fontSize: 14,
                         }}
                       >
-                        <span>{p.displayName}</span>
+                        <span style={{ overflowWrap: "anywhere" }}>{p.displayName}</span>
+                        {addFriend(p.id)}
                         {p.sheetId && table.status !== "ended" && table.access.viewer && (
                           <Link
                             className="p-btn ghost small"

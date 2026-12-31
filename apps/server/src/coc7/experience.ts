@@ -164,14 +164,14 @@ export function registerExperience(app: FastifyInstance, storage: ModuleStorage,
     };
   };
   app.get("/api/v1/coc7/scenarios/:id/experience", async (req) => {
-    const s = await a.loadScenario((req.params as { id: string }).id);
+    const s = await a.loadScenario((req.params as { id: string }).id, req);
     a.roomAccess(s, req);
     return view(s, req.user.id);
   });
   app.patch("/api/v1/coc7/characters/:id/experience-marks", async (req) => {
     const cardId = (req.params as { id: string }).id;
     const b = experienceRequests["PATCH /coc7/characters/{id}/experience-marks"].parse(req.body);
-    const s = await a.loadScenario(b.scenarioId);
+    const s = await a.loadScenario(b.scenarioId, req);
     if (s.keeperId !== req.user.id)
       throw new ApiError(403, "COC_KEEPER", "仅本桌守密人可审核成长标记。");
     if (s.status !== "active")

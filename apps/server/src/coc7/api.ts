@@ -45,7 +45,13 @@ import { studioRecap, studioRecapText } from "./studio-recap.js";
 import { registerSuggestions, finishSuggestion } from "./suggestions.js";
 import type { SuggestionJournal, SuggestionReservation } from "./suggestion-journal.js";
 import { scenarioListProjection } from "./paging.js";
-import { canSeeScenario, visibleScenarios } from "./closed-access.js";
+import {
+  canApply,
+  canSeeScenario,
+  listedScenarios,
+  roomScope,
+  visibleScenarios,
+} from "./closed-access.js";
 import { createScenarioLauncher } from "./scenario-launch.js";
 import {
   statsSchema,
@@ -82,7 +88,7 @@ import {
 } from "./import-fill.js";
 import { registerNpcs } from "./npc-api.js";
 import { equippedWeapons, wealthView } from "./sheet.js";
-import { cardView } from "./character-view.js";
+import { visibleCardViews } from "./character-view.js";
 import type { createCoc7Queries } from "./queries.js";
 import { registerProgress } from "./progress.js";
 import { registerRecovery, type Recovery } from "./recovery.js";
@@ -184,7 +190,11 @@ export type Scenario = {
   _suggestions?: Record<string, SuggestionJournal>;
   _suggestionBusy?: SuggestionReservation;
   _suggestionEpoch?: number;
-  /** A private scenario's join password (scrypt). Never returned. */
+  /** Omitted on legacy public investigations. Invitation sources are never returned. */
+  visibility?: "public" | "unlisted";
+  _invites?: { id: string; target: string; from: string; generation: string; expiresAt: Date }[];
+  _roomCode?: { digest: string; expiresAt: Date };
+  /** A public scenario's optional join password (scrypt). Never returned. */
   passwordHash?: string;
   /** Everyone who has joined, including those who left. Internal. */
   playedBy?: string[];
@@ -356,6 +366,8 @@ export async function registerCoc7(
   const cards = storage.collection<Card>("coc7Characters"),
     scenarios = storage.collection<Scenario>("coc7Scenarios"),
     messages = storage.collection<Message>("coc7Messages");
+  const cardView = async (c: Card, userId: string) =>
+    (await visibleCardViews(scenarios, [c], userId))[0];
   const batches = storage.collection<Document & { _id: string }>("coc7GenerationBatches"),
     imports = storage.collection<Document & { _id: string }>("coc7ImportPreviews");
   const scenarioCombat = createScenarioCombat(storage);
@@ -366,7 +378,8 @@ export async function registerCoc7(
     kind: "scenario",
     title: s.title ?? "",
     status: s.status === "completed" ? "ended" : s.status,
-    ...(s.status === "completed" && { privateSeats: true }),
+    ...((s.status === "completed" || s.visibility === "unlisted") && { privateSeats: true }),
+    ...(s.visibility === "unlisted" && { unlisted: true }),
     hostIds: [s.keeperId],
     musicHostTerm: s.musicHostTerm ?? 0,
     participantIds: (s.participants ?? []).map((p) => p.userId),
@@ -378,7 +391,8 @@ export async function registerCoc7(
   const syncTable = async (s: Scenario, announce = false) => {
     const table = await tables.sync(projection(s));
     // A late write or an old projection must not advertise a table closed on either side.
-    if (announce) push.listed(s._id, s.status === "completed" ? s.status : table.status);
+    if (announce)
+      push.listed(s._id, s.status === "completed" ? s.status : table.status, s.visibility);
   };
   /** Platform GMs may observe only while the table is open. */
   const seat = (s: Scenario, req: FastifyRequest) => tables.access(req.user, projection(s));
@@ -395,7 +409,7 @@ export async function registerCoc7(
     // and moves the rest, so "moved" means every part follows the new keeper.
     async transferHost(tableId, user) {
       let s = await scenarios.findOne({ _id: tableId });
-      if (!s) return "missing";
+      if (!s || s.visibility === "unlisted") return "missing";
       const previousKeeper = s.keeperId;
       for (let attempt = 0; s.keeperId !== user.id; attempt++) {
         if (s.status === "completed") return "ended";
@@ -411,6 +425,7 @@ export async function registerCoc7(
               _id: tableId,
               keeperId: s.keeperId,
               status: { $ne: "completed" },
+              visibility: { $ne: "unlisted" },
               _studioPending: { $exists: false },
               _suggestionBusy: { $exists: false },
               $expr: { $lte: [{ $ifNull: ["$_studioMapUntil", new Date(0)] }, "$$NOW"] },
@@ -419,6 +434,7 @@ export async function registerCoc7(
             },
             {
               $set: { keeperId: user.id, keeperName: user.displayName, updatedAt: new Date() },
+              $unset: { _invites: "", _roomCode: "" },
               $inc: { version: 1, musicHostTerm: 1 },
             },
             { returnDocument: "after" },
@@ -689,22 +705,39 @@ export async function registerCoc7(
     try {
       for await (const s of scenarios.find(
         { "participants.characterId": cardId, status: { $in: ["recruiting", "active"] } },
-        { projection: { _id: 1, status: 1 } },
+        { projection: { _id: 1, status: 1, visibility: 1 } },
       )) {
         push.changed(s._id, "room");
-        push.listed(s._id, s.status);
+        push.listed(s._id, s.status, s.visibility);
       }
     } catch (err) {
       app.log.warn({ err, cardId }, "Could not announce a card change to its scenarios");
     }
   };
+  // Admission permits only the first enrollment, never a detail or room read. Keep the
+  // version read before authorization: rotating a code or revoking an invite changes it.
+  const enrollmentScenario = async (req: FastifyRequest, admission?: string) => {
+    const s = await scenarios.findOne({ _id: id(req) });
+    if (
+      !s ||
+      !(await canApply(
+        s,
+        req.user.id,
+        async (sid) => !!(await tables.admission?.(req.user.id, sid, admission)),
+      ))
+    )
+      return fail("COC_SCENARIO", "剧本不存在。", 404);
+    if (s._resubmission) await resubmissions.finish(s);
+    return s;
+  };
   // Listing and enrollment routes hide closed ids. Room routes enforce seat access separately.
-  const loadScenario = async (sid: string, req?: FastifyRequest) => {
-    const s = await scenarios.findOne({ _id: sid, ...(req && visibleScenarios(req.user.id)) });
+  const loadScenario = async (sid: string, req: FastifyRequest, scope = visibleScenarios) => {
+    const s = await scenarios.findOne({ _id: sid, ...scope(req.user.id) });
     if (!s) return fail("COC_SCENARIO", "剧本不存在。", 404);
     if (s._resubmission) await resubmissions.finish(s);
     return s;
   };
+  const loadRoom = (sid: string, req: FastifyRequest) => loadScenario(sid, req, roomScope);
   const ownedScenario = (s: Scenario, req: FastifyRequest) => {
     if (!isKeeper(s, req.user)) fail("COC_KEEPER", "仅本剧本的守密人可以执行此操作。", 403);
   };
@@ -714,7 +747,7 @@ export async function registerCoc7(
       fail("COC_ROOM", "仅本剧本参与者可以进入房间。", 403);
     if (s.status === "recruiting") fail("COC_NOT_STARTED", "守密人尚未开场。");
   };
-  // Reading the records: privateSeats removes the observer exception after closing.
+  // Reading the records: privateSeats removes the observer exception on unlisted and sealed tables.
   const viewRoom = async (s: Scenario, req: FastifyRequest) => {
     const access = await seat(s, req);
     if (!access.viewer) fail("COC_ROOM", "仅本剧本参与者可以进入房间。", 403);
@@ -851,7 +884,7 @@ export async function registerCoc7(
     return messageView(m, s);
   };
   const participantRoom = async (req: FastifyRequest) => {
-    const s = await loadScenario(id(req));
+    const s = await loadRoom(id(req), req);
     roomAccess(s, req);
     return s;
   };
@@ -899,7 +932,7 @@ export async function registerCoc7(
     data: await queries.cardsForViewer(req.user),
   }));
   app.get("/api/v1/coc7/characters/:id", async (req) => ({
-    data: cardView(await loadCard(id(req), req, "read")),
+    data: await cardView(await loadCard(id(req), req, "read"), req.user.id),
   }));
   app.post(
     "/api/v1/coc7/generation-batches",
@@ -943,7 +976,7 @@ export async function registerCoc7(
     });
     if (!batch) fail("COC_BATCH", "生成记录已过期，请重新生成五组属性。");
     const existing = await cards.findOne({ _id: batch.characterId });
-    if (existing) return { data: cardView(existing) };
+    if (existing) return { data: await cardView(existing, req.user.id) };
     if (batch.generationRule !== generationRule)
       fail("COC_BATCH_OUTDATED", "生成规则已更新，请重新生成五组属性。已有角色卡不会被改写。");
     const stats: Stats =
@@ -970,7 +1003,9 @@ export async function registerCoc7(
       updatedAt: now,
     };
     await cards.updateOne({ _id: card._id }, { $setOnInsert: card }, { upsert: true });
-    return reply.code(201).send({ data: cardView((await cards.findOne({ _id: card._id }))!) });
+    return reply
+      .code(201)
+      .send({ data: await cardView((await cards.findOne({ _id: card._id }))!, req.user.id) });
   });
   app.post(
     "/api/v1/coc7/imports",
@@ -1019,7 +1054,7 @@ export async function registerCoc7(
     const b = cocRequestSchemas["POST /coc7/imports/{id}/confirm"].parse(req.body);
     const preview = await ownPreview(req);
     const existing = await cards.findOne({ _id: preview.characterId });
-    if (existing) return { data: cardView(existing) };
+    if (existing) return { data: await cardView(existing, req.user.id) };
     const manual = b.values ? applyValues(preview, b.values) : preview.manual;
     const resolved = resolvePreview({ ...preview, manual });
     if (resolved.remaining.length)
@@ -1058,7 +1093,9 @@ export async function registerCoc7(
       updatedAt: now,
     };
     await cards.updateOne({ _id: c._id }, { $setOnInsert: c }, { upsert: true });
-    return reply.code(201).send({ data: cardView((await cards.findOne({ _id: c._id }))!) });
+    return reply
+      .code(201)
+      .send({ data: await cardView((await cards.findOne({ _id: c._id }))!, req.user.id) });
   });
   app.patch("/api/v1/coc7/characters/:id", async (req) => {
     const c = await loadCard(id(req), req);
@@ -1084,14 +1121,19 @@ export async function registerCoc7(
     );
     if (!updated) fail("COC_STALE", "档案已被更新，请刷新后重试。");
     await cardChanged(updated._id);
-    return { data: cardView(updated) };
+    return { data: await cardView(updated, req.user.id) };
   });
   await registerPortraits(app, storage, { cards, loadCard, cardView, cardChanged });
   await registerProgress(app, storage, cardView, dice, push, cardChanged);
   await registerBackpack(app, storage, cardView, push, cardChanged);
-  app.get("/api/v1/coc7/characters/page", async (req) => ({
-    data: await queries.cardPage(req.user, req.query),
-  }));
+  app.get("/api/v1/coc7/characters/page", async (req) => {
+    const token = req.headers["x-table-admission"];
+    const admitted = async (sid: string) =>
+      typeof token === "string" &&
+      token.length <= 256 &&
+      !!(await tables.admission?.(req.user.id, sid, token));
+    return { data: await queries.cardPage(req.user, req.query, admitted) };
+  });
   app.get("/api/v1/coc7/scenarios/page", async (req) => {
     const { items: list, nextCursor } = await queries.scenarioPage(req.user, req.query);
     const [access, current] = await Promise.all([
@@ -1105,7 +1147,7 @@ export async function registerCoc7(
   });
   app.get("/api/v1/coc7/scenarios", async (req) => {
     const list = await scenarios
-      .find(visibleScenarios(req.user.id), { projection: scenarioListProjection })
+      .find(listedScenarios(req.user.id), { projection: scenarioListProjection })
       .sort({ createdAt: -1 })
       .limit(300)
       .toArray();
@@ -1138,8 +1180,10 @@ export async function registerCoc7(
       if (!c || eligibility(b, c))
         fail("COC_EXISTING_CARD", "新规则与已报名调查员不兼容，请先处理报名。");
     }
-    // `password`: a string sets it, null makes the scenario public, absent keeps it as it is.
+    // Visibility is fixed at launch. Null only clears a public table's password.
     const { version, password, ...fields } = b;
+    if (s.visibility === "unlisted" && password)
+      fail("COC_ROOM_PASSWORD", "非公开调查不能设置房间密码。", 400);
     const updated = await scenarios.findOneAndUpdate(
       { _id: s._id, version, status: "recruiting" },
       {
@@ -1175,14 +1219,21 @@ export async function registerCoc7(
   // Anyone may play, platform GMs included, except at a scenario they keep.
   app.post("/api/v1/coc7/scenarios/:id/join", async (req) => {
     const b = cocRequestSchemas["POST /coc7/scenarios/{id}/join"].parse(req.body);
-    const s = await loadScenario(id(req), req);
+    const s = await enrollmentScenario(req, b.admission);
     if (isKeeper(s, req.user)) fail("COC_PLAYER", "守密人通过开场进入房间，无需报名。", 403);
     if (s.passwordHash && !(await verifyPassword(b.password ?? "", s.passwordHash)))
-      fail("COC_ROOM_PASSWORD", "这是私人剧本，请输入正确的房间密码。", 403);
+      fail("COC_ROOM_PASSWORD", "这场调查需要密码，请输入正确的房间密码。", 403);
     if (b.copy) {
       const updated = await resubmissions.joinCopy(s, req.user, b);
       await syncTable(updated, true);
       return { data: await scenarioView(updated, req) };
+    }
+    if (
+      s.visibility === "unlisted" &&
+      s.participants.some((p) => p.userId === req.user.id && p.characterId === b.characterId)
+    ) {
+      await syncTable(s);
+      return { data: await scenarioView(s, req) };
     }
     if (s.status !== "recruiting") fail("COC_STARTED", "该剧本已停止招募。");
     const c = await loadCard(b.characterId, req, "play");
@@ -1230,6 +1281,7 @@ export async function registerCoc7(
             },
           },
           $addToSet: { playedBy: req.user.id },
+          $pull: { _invites: { target: req.user.id } },
           $inc: { version: 1 },
           $set: { updatedAt: new Date() },
         },
@@ -1277,6 +1329,12 @@ export async function registerCoc7(
     )
       fail("COC_STALE", "报名或剧本已变化，请刷新名单后重试。");
     const target = { userId, characterId: p.characterId };
+    // Self-withdrawal loses detail access immediately. Build the receipt from the
+    // version the player could still read, never from a fresh post-departure lookup.
+    const leaving =
+      s.visibility === "unlisted" && userId === req.user.id
+        ? await scenarioView(s, req)
+        : undefined;
     // Snapshot lock ids before freeing the seat. The same player can rejoin with the
     // same card immediately after the scenario write, before the old locks are removed.
     const card = await cards.findOne(
@@ -1298,6 +1356,7 @@ export async function registerCoc7(
       },
       {
         $pull: { participants: target },
+        ...(userId !== req.user.id && { $unset: { _roomCode: "" as const } }),
         $inc: { version: 1 },
         $set: { updatedAt: new Date() },
       },
@@ -1310,6 +1369,16 @@ export async function registerCoc7(
         { $pull: { enrollmentLocks: { scenarioId: s._id, operationId: { $in: lockIds } } } },
       );
     await syncTable(updated, true);
+    if (leaving)
+      return {
+        data: {
+          ...leaving,
+          participants: leaving.participants.filter((entry) => entry.userId !== userId),
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+          canStart: false,
+        },
+      };
     return { data: await scenarioView(updated, req) };
   }
   app.post("/api/v1/coc7/scenarios/:id/reviews/:userId", async (req) => {
@@ -1350,7 +1419,7 @@ export async function registerCoc7(
       { returnDocument: "after" },
     );
     if (!updated) fail("COC_REVIEW_STALE", "参与名单或审核信息已变化，请刷新。");
-    push.listed(updated._id, updated.status);
+    push.listed(updated._id, updated.status, updated.visibility);
     return { data: await scenarioView(updated, req) };
   });
   app.post("/api/v1/coc7/scenarios/:id/start", async (req) => {
@@ -1388,6 +1457,7 @@ export async function registerCoc7(
             startOperationId: operationId,
             updatedAt: new Date(),
           },
+          $unset: { _invites: "", _roomCode: "" },
           $inc: { version: 1 },
         },
         { returnDocument: "after" },
@@ -1440,7 +1510,7 @@ export async function registerCoc7(
     return { data: await scenarioView(updated, req) };
   });
   app.get("/api/v1/coc7/scenarios/:id/room", async (req) => {
-    const s = await loadScenario(id(req));
+    const s = await loadRoom(id(req), req);
     const access = await viewRoom(s, req);
     const archived = async (sealed: Scenario) => {
       const viewer = await viewRoom(sealed, req);
@@ -1460,20 +1530,24 @@ export async function registerCoc7(
       .toArray();
     const scenario = await scenarioView(s, req, access);
     // A simultaneous close could have released the sheets during the reads above.
-    const latest = await loadScenario(s._id);
+    const latest = await loadRoom(s._id, req);
     if (latest.status === "completed") return archived(latest);
     if (s.keeperId !== latest.keeperId) fail("COC_STALE", "守密人已更换，请刷新。");
     return {
       data: {
         scenario,
-        characters: roomCards
-          .filter((c) => members.some((p) => p.characterId === c._id && p.userId === c.ownerId))
-          .map(cardView),
+        characters: await visibleCardViews(
+          scenarios,
+          roomCards.filter((c) =>
+            members.some((p) => p.characterId === c._id && p.userId === c.ownerId),
+          ),
+          req.user.id,
+        ),
       },
     };
   });
   app.get("/api/v1/coc7/scenarios/:id/messages", async (req) => {
-    const s = await loadScenario(id(req));
+    const s = await loadRoom(id(req), req);
     const { secrets } = await viewRoom(s, req);
     const q = z.object({ before: z.uuid().optional(), ...channelQuery }).parse(req.query);
     const visible = await visibleMessages(s, req.user, secrets);
@@ -1563,7 +1637,7 @@ export async function registerCoc7(
     });
   });
   app.get("/api/v1/coc7/scenarios/:id/images/:messageId", async (req, reply) => {
-    const s = await loadScenario(id(req));
+    const s = await loadRoom(id(req), req);
     const { secrets } = await viewRoom(s, req);
     const m = await messages.findOne({
       _id: (req.params as any).messageId,
@@ -1578,7 +1652,7 @@ export async function registerCoc7(
       .send(Buffer.from(m.image.data instanceof Binary ? m.image.data.value() : m.image.data));
   });
   app.get("/api/v1/coc7/scenarios/:id/archive", async (req, reply) => {
-    const s = await loadScenario(id(req));
+    const s = await loadRoom(id(req), req);
     const { secrets } = await viewRoom(s, req);
     const visible = {
       ...(await visibleMessages(s, req.user, secrets)),
@@ -1592,7 +1666,7 @@ export async function registerCoc7(
       .send(investigationArchive(storage, s, visible, req.user.id, secrets));
   });
   app.get("/api/v1/coc7/scenarios/:id/export", async (req, reply) => {
-    const s = await loadScenario(id(req));
+    const s = await loadRoom(id(req), req);
     const { secrets } = await viewRoom(s, req);
     const list = await messages
       .find({ ...(await visibleMessages(s, req.user, secrets)), _botPrivateTo: { $exists: false } })
@@ -1697,7 +1771,7 @@ export async function registerCoc7(
     }
   });
   const playAccess = {
-    loadScenario,
+    loadScenario: loadRoom,
     roomAccess,
     viewRoom,
     visibleMessages,

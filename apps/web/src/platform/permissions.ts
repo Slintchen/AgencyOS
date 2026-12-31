@@ -73,6 +73,7 @@ export function isCocScenarioParticipant(
 }
 
 type CocScenarioAccess = {
+  visibility?: string;
   status?: string;
   keeperId?: string;
   participants?: { userId: string }[];
@@ -86,7 +87,7 @@ export function canViewCocScenario(
   return (
     !!scenario &&
     !!userId &&
-    (scenario.status !== "completed" ||
+    ((scenario.status !== "completed" && scenario.visibility !== "unlisted") ||
       isCocScenarioKeeper(scenario, userId) ||
       isCocScenarioParticipant(scenario, userId))
   );

@@ -41,7 +41,7 @@ export const coc7Events = {
   "coc7:scenarios": {
     ...obj({ tableId: uuid }, ["tableId"]),
     description:
-      "The listed state of the CoC7 scenario tableId changed; fetch GET /coc7/scenarios (or that scenario) again. Recruiting and active scenarios: every connected socket. After closing: only the final keeper and players in the table channel.",
+      "The listed state of the CoC7 scenario tableId changed; fetch GET /coc7/scenarios (or that scenario) again. Public recruiting and active scenarios: every connected socket. Unlisted or closed: only the keeper and players in the table channel.",
   },
 };
 
@@ -109,10 +109,14 @@ export function createCoc7Push(
           list.forEach((audience) => this.changed(scenarioId, "chat", audience));
         });
     },
-    /** Only open tables may advertise their id outside their own channel. */
-    listed(scenarioId: string, status?: Scenario["status"] | TableStatus) {
+    /** Only open, public tables may advertise their id outside their own channel. */
+    listed(
+      scenarioId: string,
+      status?: Scenario["status"] | TableStatus,
+      visibility?: Scenario["visibility"],
+    ) {
       const notice = { tableId: scenarioId };
-      if (status === "recruiting" || status === "active")
+      if (visibility !== "unlisted" && (status === "recruiting" || status === "active"))
         realtime.broadcast("coc7:scenarios", notice);
       else void realtime.toTable(scenarioId, "table", "coc7:scenarios", notice);
       this.changed(scenarioId, "scenario");

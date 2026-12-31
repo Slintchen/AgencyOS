@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { Link } from "react-router-dom";
 import { CocError, CocModal } from "./shared";
-import { cardOrigin, type Card, type Scenario } from "./types";
-import { useHistoryPage } from "./useHistory";
+import { cardOrigin, type Card } from "./types";
+import { useHistoryPage, type JoinRules } from "./useHistory";
+import type { JoinIntent } from "./joinRequest";
 
 type History = ReturnType<typeof useHistoryPage>;
 
@@ -95,25 +96,23 @@ export function HistoryPager({ history }: { history: History }) {
   );
 }
 
-export type JoinIntent = { characterId: string; password?: string } & (
-  { copy?: never } | { copy: true; cardVersion: number }
-);
-
-export function HistoryJoin({
-  scenario,
-  canCopy,
-  busy,
-  error,
-  close,
-  submit,
-}: {
-  scenario: Scenario;
+type PickerProps = {
+  scenario: JoinRules;
   canCopy: boolean;
   busy: boolean;
   error: string;
-  close: () => void;
   submit: (body: JoinIntent) => void;
-}) {
+};
+
+export function HistoryJoin({ close, ...props }: PickerProps & { close: () => void }) {
+  return (
+    <CocModal title="选择本次调查的身份" close={close}>
+      <InvestigatorPicker {...props} />
+    </CocModal>
+  );
+}
+
+export function InvestigatorPicker({ scenario, canCopy, busy, error, submit }: PickerProps) {
   const history = useHistoryPage<Card>("characters", scenario);
   const [password, setPassword] = useState("");
   const [copy, setCopy] = useState(false);
@@ -127,11 +126,13 @@ export function HistoryJoin({
     submit(copy ? { ...fields, copy: true, cardVersion: selected.version } : fields);
   }
   return (
-    <CocModal title="选择本次调查的身份" close={close}>
+    <>
       <p className="abyss-muted">
         只列出你本人的可用卡。
         {scenario.pointBuy ? `购点上限 ${scenario.pointCap}。` : "本桌仅接受随机属性卡。"}
-        开场前可以退出并重新选择。
+        {scenario.visibility === "unlisted"
+          ? "退出后再次报名需要有效邀请码或新的好友邀请。"
+          : "开场前可以退出并重新选择。"}
       </p>
       <HistoryFilters history={history} />
       <div className="abyss-card-options" key={history.pageNumber}>
@@ -157,7 +158,18 @@ export function HistoryJoin({
       {history.items?.length === 0 && (
         <p>
           {history.filtered ? "没有符合条件的调查员。" : "暂无符合本桌要求的调查员。"}
-          <Link to={"/coc/characters/new?scenario=" + scenario.id}>创建调查员 →</Link>
+          {scenario.admission ? (
+            <>
+              <Link to="/coc/characters/new" target="_blank" rel="noopener noreferrer">
+                新窗口创建调查员 →
+              </Link>
+              <button type="button" onClick={history.refresh}>
+                建卡后刷新
+              </button>
+            </>
+          ) : (
+            <Link to={"/coc/characters/new?scenario=" + scenario.id}>创建调查员 →</Link>
+          )}
         </p>
       )}
       <HistoryPager history={history} />
@@ -192,7 +204,7 @@ export function HistoryJoin({
             value={password}
             disabled={busy}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="私人剧本，请输入守密人给你的密码"
+            placeholder="公开 · 需密码，请输入守密人给你的密码"
           />
         </label>
       )}
@@ -210,12 +222,13 @@ export function HistoryJoin({
         </button>
       )}
       <button
-        className="abyss-primary"
+        type="button"
+        className={scenario.admission ? "soc-primary" : "abyss-primary"}
         disabled={!selected || busy || missingVersion || (scenario.private && !password)}
         onClick={join}
       >
         {busy ? "正在报名…" : copy ? "复制并加入调查" : "以此身份加入调查"}
       </button>
-    </CocModal>
+    </>
   );
 }

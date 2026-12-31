@@ -296,7 +296,7 @@ export async function registerOpposed(app: FastifyInstance, storage: ModuleStora
   }
 
   app.get(path, async (req) => {
-    const s = await a.loadScenario(params(req).id);
+    const s = await a.loadScenario(params(req).id, req);
     const visible = await filter(s, req);
     const recent = { createdAt: -1, _id: -1 } as const;
     // Bound the history on the database side. A secret result still awaiting a public ruling

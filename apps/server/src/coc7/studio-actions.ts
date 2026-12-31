@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "../sdk/index.js";
 import type { Coc7Context, Scenario } from "./api.js";
+import { roomScope } from "./closed-access.js";
 import type { Coc7Push } from "./push.js";
 import { studioActionRequests } from "./studio-action-schema.js";
 import type {
@@ -171,7 +172,10 @@ export function registerStudioActions(ctx: Coc7Context, push: Coc7Push): void {
     _studioPending: 1,
   };
   app.get(prefix + "/resources", async (req) => {
-    const s = await scenarios.findOne({ _id: table(req) }, { projection: fields });
+    const s = await scenarios.findOne(
+      { _id: table(req), ...roomScope(req.user.id) },
+      { projection: fields },
+    );
     if (!s?._studio?.releaseId || !s.createdBy) throw missing();
     // Seat authorization and projection share this read. GET never drains the outbox.
     return { data: studioResources(s, req.user.id) };
@@ -193,7 +197,7 @@ export function registerStudioActions(ctx: Coc7Context, push: Coc7Push): void {
       .digest("hex");
     const load = async (retry: boolean) => {
       const s = await scenarios.findOne(
-        { _id: tableId },
+        { _id: tableId, ...roomScope(actorId) },
         { projection: { ...fields, _studioOps: 1, _studioEpoch: 1 } },
       );
       if (!s?._studio?.releaseId || !s.createdBy) throw missing();

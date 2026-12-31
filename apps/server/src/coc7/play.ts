@@ -18,7 +18,7 @@ import { flushCardMessages } from "./operations.js";
 import { luckExperience } from "./experience.js";
 import { reserveOpposedLuck, commitOpposedLuck, releaseOpposedLuck } from "./opposed-luck.js";
 export type PlayAccess = {
-  loadScenario: (id: string) => Promise<Scenario>;
+  loadScenario: (id: string, req: FastifyRequest) => Promise<Scenario>;
   roomAccess: (s: Scenario, r: FastifyRequest) => void;
   /** Lets in whoever may read the records, observing platform GMs included. */
   viewRoom: (s: Scenario, r: FastifyRequest) => Promise<{ secrets: boolean }>;
@@ -58,7 +58,7 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
         ? a.push.changed(m.scenarioId, "whispers", { users: [m.senderId, m.recipientId] })
         : a.push.chat(m.scenarioId, m);
     const room = async (req: FastifyRequest) => {
-      const s = await a.loadScenario((req.params as any).id);
+      const s = await a.loadScenario((req.params as any).id, req);
       a.roomAccess(s, req);
       if (
         privateChannel &&
@@ -173,7 +173,9 @@ export async function registerPlay(app: FastifyInstance, storage: ModuleStorage,
     });
     app.post(prefix + "/messages/updates", async (req) => {
       // Like reading the chat itself, and unlike a whisper, open to observing platform GMs.
-      const s = privateChannel ? await room(req) : await a.loadScenario((req.params as any).id);
+      const s = privateChannel
+        ? await room(req)
+        : await a.loadScenario((req.params as any).id, req);
       const secrets = privateChannel ? undefined : (await a.viewRoom(s, req)).secrets;
       const b = messageUpdatesSchema.parse(req.body);
       const list = await messages

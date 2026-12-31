@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { z } from "zod";
 import { ApiError, project, shapeOf, type ModuleStorage } from "../sdk/index.js";
 import type { Scenario } from "./api.js";
+import { roomScope } from "./closed-access.js";
 import { applyEffect, chaseOptions, prepareEffect, type ChaseEffect } from "./chase-roster.js";
 import { startChase, stepChase } from "./chase-rules.js";
 import {
@@ -103,7 +104,7 @@ export async function registerChase(app: FastifyInstance, storage: ModuleStorage
   async function table(req: FastifyRequest, keeperOnly = false) {
     const id = (req.params as { id: string }).id;
     async function load() {
-      const s = await tables.findOne({ _id: id });
+      const s = await tables.findOne({ _id: id, ...roomScope(req.user.id) });
       if (!s) throw new ApiError(404, "COC_CHASE_NOT_FOUND", "未找到追逐所在剧本。");
       if (s.keeperId !== req.user.id && (keeperOnly || !owned(s, req.user.id).length)) forbidden();
       if (s.status === "recruiting") stale();

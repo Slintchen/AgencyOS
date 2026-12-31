@@ -216,6 +216,7 @@ export function createResubmissions(
           },
         },
         $addToSet: { playedBy: user.id },
+        $pull: { _invites: { target: user.id } },
         $inc: { version: 1 },
         $set: {
           _resubmission: journal,

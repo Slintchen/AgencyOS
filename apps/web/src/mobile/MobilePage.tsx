@@ -22,6 +22,7 @@ import logo from "../assets/run/logo.webp";
 import { resolveModuleEntry } from "../module-ui/registry";
 import { useResumeTarget } from "../platform/ContinueRoom";
 import { usePlatform } from "../platform/PlatformProvider";
+import { SocialEntry } from "../platform/social/Entry";
 import { usePlatformTheme } from "../platform/theme";
 import type { RulesModule } from "../platform/types";
 import bell from "./art/bell.svg";
@@ -184,6 +185,7 @@ function Directory({ all }: { all: boolean }) {
           <RefreshCw size={18} />
         </button>
       </div>
+      <SocialEntry key={sessionGen} mobile />
       {!all && (
         <div className="mob-summary">
           {available.length} 个可用模块

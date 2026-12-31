@@ -12,6 +12,21 @@ const path = "/coc7/scenarios";
 type Account = { token: string; user: { id: string } };
 const base = { title: "公开调查", capacity: 2, keeperNotes: "招募私记" };
 
+test("工作室开非公开调查：重试保持范围，不公开冻结稿或授权目标", async (t) => {
+  const { grant, kp, gm, create, request, check, body } = await setup(t);
+  await grant();
+  const payload = { ...body, title: "私人调查", visibility: "unlisted" };
+  const room = check(await create(payload), 201);
+  assert.equal(room.visibility, "unlisted");
+  assert.equal(check(await create(payload), 200).id, room.id);
+  check(await create({ ...payload, visibility: "public" }), 409);
+  for (const who of [gm, kp]) assert.deepEqual(check(await request("GET", path, who)), []);
+  check(await request("GET", `${path}/${room.id}`, gm), 404);
+  const grants = check(await request("GET", "/grants", gm));
+  assert.ok(!JSON.stringify(grants).includes(room.id));
+  assert.ok(!JSON.stringify(grants).includes(room.title));
+});
+
 function gate() {
   let resolve!: () => void;
   const promise = new Promise<void>((open) => (resolve = open));

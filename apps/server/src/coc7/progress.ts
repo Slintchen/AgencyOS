@@ -1,10 +1,10 @@
 import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createHash, randomUUID } from "node:crypto";
-import { z } from "zod";
 import { ApiError, isPlatformGm, type ModuleDice, type ModuleStorage } from "../sdk/index.js";
 import type { Card, Message } from "./api.js";
-import { fullSkills, derived, text } from "./rules.js";
+import { cardView as sheet } from "./character-view.js";
+import { fullSkills, derived } from "./rules.js";
 import { flushCardMessages } from "./operations.js";
 import { noPush, type Coc7Push } from "./push.js";
 import { dieByDie, type CocRollContext } from "./rolls.js";
@@ -23,7 +23,7 @@ export function growthResult(
 export async function registerProgress(
   app: FastifyInstance,
   storage: ModuleStorage,
-  cardView: (c: Card) => any,
+  cardView: (c: Card, userId: string) => Promise<unknown>,
   dice: ModuleDice,
   push: Coc7Push = noPush,
   cardChanged: (cardId: string) => Promise<void> = async () => {},
@@ -95,7 +95,7 @@ export async function registerProgress(
     if (prior !== hash)
       throw new ApiError(409, "COC_OPERATION_CONFLICT", "同一操作编号不能用于不同的变更。");
     await flush(c);
-    return { data: cardView(await load(req)) };
+    return { data: await cardView(await load(req), req.user.id) };
   }
   app.patch("/api/v1/coc7/characters/:id/resources", async (req) => {
     const c = await load(req),
@@ -103,7 +103,7 @@ export async function registerProgress(
       hash = requestHash(b);
     const duplicate = await replay(req, c, b.operationId, hash);
     if (duplicate) return duplicate;
-    const d = cardView(c).derived;
+    const d = sheet(c).derived;
     if (b.hp > d.hpMax || b.mp > d.mpMax || b.san > d.sanMax)
       throw new ApiError(400, "COC_RESOURCE_CAP", "状态数值超过该调查员的上限。");
     const next = { hp: b.hp, mp: b.mp, san: b.san, luck: b.luck };
@@ -166,7 +166,7 @@ export async function registerProgress(
       throw new ApiError(409, "COC_STALE", "档案已更新或正在开场，请刷新后重试。");
     }
     await flush(updated);
-    return { data: cardView(updated) };
+    return { data: await cardView(updated, req.user.id) };
   });
   app.post("/api/v1/coc7/characters/:id/growth", async (req) => {
     const c = await load(req),
@@ -274,6 +274,6 @@ export async function registerProgress(
     }
     await flush(updated);
     // The result is also announced in the scenario's chat; the response carries it directly.
-    return { data: cardView(updated), growth: result };
+    return { data: await cardView(updated, req.user.id), growth: result };
   });
 }

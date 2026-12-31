@@ -117,7 +117,13 @@ import {
   companyRoom,
   prepareCommunications,
 } from "./company-communications.js";
-import { bundledModules, companyDirectory, legacyMusicOwner } from "./modules.js";
+import {
+  bundledModules,
+  companyDirectory,
+  investigationRooms,
+  legacyMusicOwner,
+} from "./modules.js";
+import { registerSocial } from "./platform/social.js";
 import { contractFor } from "./contract.js";
 import {
   createModuleRegistry,
@@ -410,6 +416,7 @@ async function assembleApp({ tableMusicCandidate, ...options }: AppOptions, open
       "Content-Type",
       "Authorization",
       "X-Dice-Bridge-Token",
+      "X-Table-Admission",
       "X-TA-Branch",
       "X-Dice-Bridge-Channels",
     ],
@@ -536,6 +543,18 @@ async function assembleApp({ tableMusicCandidate, ...options }: AppOptions, open
       const auth = await authenticate(match?.[1]);
       req.user = auth.user;
       req.sessionId = auth.session._id;
+      // Hide the table before a feature-specific handler can reveal its module or status.
+      // Admission itself goes through the module's own atomic, source-checked join.
+      const route = req.routeOptions.url;
+      if (route?.startsWith("/api/v1/tables/:id/") && route !== "/api/v1/tables/:id/join") {
+        const { id } = req.params as { id: string };
+        const hidden = await tables.collection.findOne(
+          { _id: id, unlisted: true },
+          { projection: { _id: 1 } },
+        );
+        if (hidden && !(await tables.seats(id))?.of(req.user).viewer)
+          throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
+      }
     }
     const module = registry.forRoute(req.routeOptions.url);
     if (module) started.require(module);
@@ -890,6 +909,23 @@ async function assembleApp({ tableMusicCandidate, ...options }: AppOptions, open
   const mail = createMailQueries(db);
   const announcements = createAnnouncementQueries(db);
   const accounts = accountDirectory(users);
+  const investigation = investigationRooms.owner;
+  const admission = await registerSocial(app, db, {
+    investigation:
+      registry.get(investigation.id) === investigation
+        ? {
+            id: investigation.id,
+            storage: moduleStorage(db, investigation, legacy),
+            collection: investigationRooms.collection,
+          }
+        : undefined,
+    ready: (id, own) =>
+      ready(id) && (own ? registry.get(id) === investigation : !!registry.get(id)?.tables.generic),
+    notify(ids) {
+      pushed("social:changed", {});
+      for (const id of new Set(ids)) io.to(userRoom(id)).emit("social:changed", {});
+    },
+  });
   // A table's channel admits by the table service's access; each module says whether observers
   // may join its tables. A module that is not running has no channels.
   const tableChannel = createTableChannel(io, tables, {
@@ -900,7 +936,7 @@ async function assembleApp({ tableMusicCandidate, ...options }: AppOptions, open
     log: (err, message) => app.log.error({ err }, message),
   });
   // The platform's own table events: views of chat messages and rolls on a table's channel, and
-  // a notice to everyone when a generic table changed (every signed-in user may list them).
+  // a public lobby notice or an unlisted room's seat-only change notification.
   const pushToTable: Parameters<typeof createTableChat>[1]["push"] = (
     module,
     tableId,
@@ -913,6 +949,7 @@ async function assembleApp({ tableMusicCandidate, ...options }: AppOptions, open
     return tableChannel.emit(module, tableId, audience, event, payload, onFailure);
   };
   const generic = await createGenericTables(db, {
+    admission,
     studio,
     validateDiceBot: (module, userId, botId): Promise<void> =>
       diceBridge.validateLaunch(module, userId, botId),
@@ -928,7 +965,10 @@ async function assembleApp({ tableMusicCandidate, ...options }: AppOptions, open
     changed: (table) => {
       const notice = { tableId: table.id, module: table.module };
       pushed("tables:changed", notice);
-      io.emit("tables:changed", notice);
+      if (table.audience) {
+        for (const id of new Set(table.audience))
+          io.to(userRoom(id)).emit("tables:changed", notice);
+      } else io.emit("tables:changed", notice);
     },
     // The chat is made just below; nothing is admitted before the server serves.
     publish: (message) => late.chat!.publish(message),
@@ -1228,6 +1268,7 @@ async function assembleApp({ tableMusicCandidate, ...options }: AppOptions, open
       // The table service's methods a module may use, spelled out so that what the service adds
       // (its collection of records, say) reaches modules only when it is added here.
       tables: {
+        ...(module === investigation && { admission }),
         seats: tables.seats,
         module: tables.module,
         sync: tables.sync,

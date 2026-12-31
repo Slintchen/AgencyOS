@@ -191,7 +191,7 @@ export async function registerCombat(
     return [step.batch, { tableId: s.scenarioId, actorId: step.actorId, visibility: "table" }];
   }
   const room = async (req: FastifyRequest, write = false) => {
-    const s = await access.loadScenario((req.params as any).id);
+    const s = await access.loadScenario((req.params as any).id, req);
     access.roomAccess(s, req);
     if (write && s.status !== "active") bad("调查已结束。");
     return s;

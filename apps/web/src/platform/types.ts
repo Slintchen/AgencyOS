@@ -174,6 +174,7 @@ export type GenericTableAccess = {
 };
 
 export type GenericTable = {
+  visibility?: "public" | "unlisted";
   id: string;
   module: string;
   kind: string;

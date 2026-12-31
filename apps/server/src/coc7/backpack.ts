@@ -1,20 +1,19 @@
 import { cocRequestSchemas } from "./request-schemas.js";
 import type { FastifyInstance } from "fastify";
 import { createHash, randomUUID } from "node:crypto";
-import { z } from "zod";
 import { ApiError, type ModuleStorage } from "../sdk/index.js";
 import type { Card, Message } from "./api.js";
 import { normalizedSheet } from "./sheet.js";
-import { text } from "./rules.js";
 import { flushCardMessages } from "./operations.js";
 import { noPush, type Coc7Push } from "./push.js";
 import { isKeeper } from "./hosts.js";
+import { roomScope } from "./closed-access.js";
 import { snapshotCards } from "./snapshot.js";
 
 export async function registerBackpack(
   app: FastifyInstance,
   storage: ModuleStorage,
-  cardView: (c: Card) => any,
+  cardView: (c: Card, userId: string) => Promise<unknown>,
   push: Coc7Push = noPush,
   cardChanged: (cardId: string) => Promise<void> = async () => {},
 ) {
@@ -25,7 +24,7 @@ export async function registerBackpack(
       b = cocRequestSchemas["POST /coc7/scenarios/{id}/characters/{characterId}/backpack"].parse(
         req.body,
       ),
-      s = await scenarios.findOne({ _id: p.id });
+      s = await scenarios.findOne({ _id: p.id, ...roomScope(req.user.id) });
     if (!s) throw new ApiError(404, "COC_SCENARIO", "调查不存在。");
     const keeper = isKeeper(s, req.user);
     const owner = s.participants.find(
@@ -63,7 +62,7 @@ export async function registerBackpack(
         if (!frozen) throw new ApiError(409, "COC_BACKPACK_CLOSED", "本次调查未保留背包快照。");
         return { data: frozen };
       }
-      return { data: cardView(latest!) };
+      return { data: await cardView(latest!, req.user.id) };
     };
     const duplicate = await replay(c);
     if (duplicate) return duplicate;
@@ -145,6 +144,6 @@ export async function registerBackpack(
     }
     await flushCardMessages(storage, updated, push);
     await cardChanged(updated._id);
-    return { data: cardView(updated) };
+    return { data: await cardView(updated, req.user.id) };
   });
 }

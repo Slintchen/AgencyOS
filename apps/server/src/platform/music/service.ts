@@ -16,7 +16,10 @@ import type { MusicStore } from "./store.js";
 
 export type MusicSeats = (tableId: string) => Promise<{
   module: string;
-  table: Pick<TableProjection, "id" | "module" | "status" | "hostIds" | "musicHostTerm">;
+  table: Pick<
+    TableProjection,
+    "id" | "module" | "status" | "hostIds" | "musicHostTerm" | "unlisted"
+  >;
   of(user: AuthUser): Pick<TableAccess, "host" | "member">;
 } | null>;
 type LiveSeats = NonNullable<Awaited<ReturnType<MusicSeats>>>;
@@ -94,7 +97,7 @@ export function createMusicControls(
       throw new MusicError("missing");
     if (!user) return current.table;
     const { host, member } = current.of(user);
-    if (!host && !member) throw new MusicError("seat");
+    if (!host && !member) throw new MusicError(current.table.unlisted ? "missing" : "seat");
     if (current.table.status === "recruiting") throw new MusicError("recruiting");
     if (control && !host) throw new MusicError("host");
     return current.table;

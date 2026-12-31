@@ -46,8 +46,7 @@ const scenarioInput = z
     pointBuy: z.boolean().default(false),
     pointCap: z.number().int().min(40).max(720).nullable().default(null),
     recommendation: text(6000).default(""),
-    // A private scenario asks players for this password when they join. On update, null makes
-    // the scenario public again and leaving it out keeps the current password.
+    // Public scenarios may require a password. Null clears it; omission keeps it on update.
     password: z.string().min(4).max(64).nullable().optional(),
   })
   .superRefine((s, ctx) => {
@@ -103,7 +102,11 @@ const operation = z
       });
   });
 const enrollment = z.strictObject({ version: z.number().int().min(0), characterId: z.uuid() });
-const join = z.object({ characterId: z.uuid(), password: z.string().max(64).optional() });
+const join = z.object({
+  characterId: z.uuid(),
+  password: z.string().max(64).optional(),
+  admission: z.string().min(1).max(256).optional(),
+});
 // Older clients send no body. Entries in cocRequestSchemas always publish a required body.
 export const leaveSchema = enrollment.partial();
 export const cocRequestSchemas = {
@@ -161,7 +164,15 @@ export const cocRequestSchemas = {
   }),
   "PATCH /coc7/characters/{id}": z.object({ version: z.number().int(), profile: profileSchema }),
   "POST /coc7/scenarios": scenarioInput
-    .safeExtend({ scenarioReleaseId: z.uuid().optional(), operationId: z.uuid().optional() })
+    .safeExtend({
+      scenarioReleaseId: z.uuid().optional(),
+      operationId: z.uuid().optional(),
+      visibility: z.enum(["public", "unlisted"]).optional(),
+    })
+    .refine((b) => b.visibility !== "unlisted" || !b.password, {
+      path: ["password"],
+      message: "非公开调查不能设置房间密码。",
+    })
     .refine((b) => !b.scenarioReleaseId || !!b.operationId, {
       path: ["operationId"],
       message: "绑定工作室发布版时必须提供操作编号。",

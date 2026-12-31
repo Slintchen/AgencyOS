@@ -1,5 +1,7 @@
 import { dictionary, fields, pick, project, shapeOf, type Fields } from "../sdk/index.js";
-import type { Card } from "./api.js";
+import type { Collection } from "mongodb";
+import type { Card, Scenario } from "./api.js";
+import { visibleScenarios } from "./closed-access.js";
 import {
   attributeTotal,
   derived,
@@ -131,3 +133,26 @@ export const cardView = (c: Card) => {
     ),
   };
 };
+
+// Seeing a sheet (e.g. as a GM, or the keeper at another table) does not grant
+// access to all its tables. Check even the owner's ids: joining and stale locks
+// can exist without an actual seat. One indexed lookup for the whole page.
+export async function visibleCardViews(
+  scenarios: Collection<Scenario>,
+  cards: Card[],
+  userId: string,
+) {
+  const views = cards.map(cardView);
+  const ids = new Set(views.flatMap((c) => c.editAccess.scenarioIds));
+  if (!ids.size) return views;
+  const visible = await scenarios
+    .find({ _id: { $in: [...ids] }, ...visibleScenarios(userId) }, { projection: { _id: 1 } })
+    .toArray();
+  const allowed = new Set(visible.map((s) => s._id));
+  for (const c of views) {
+    c.editAccess.scenarioIds = c.editAccess.scenarioIds.filter((id) => allowed.has(id));
+    // The owner still needs the real edit lock even while a seat change is committing.
+    if (c.ownerId !== userId) c.editAccess.enrolled = !!c.editAccess.scenarioIds.length;
+  }
+  return views;
+}

@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { api, download, getToken, post } from "../api";
 import { useAuth } from "../Auth";
+import { AddFriend } from "../platform/social/Controls";
 import {
   isCocScenarioKeeper,
   isCocScenarioObserver,
@@ -963,6 +964,11 @@ function InvestigationRoom() {
           <div className="abyss-panel">
             <small>FIELD COMPANIONS</small>
             <h2>{active ? "同行者" : "结团名单"}</h2>
+            {participant && (
+              <div className="abyss-actions">
+                守密人 {s.keeperName} <AddFriend tableId={s.id} userId={s.keeperId} />
+              </div>
+            )}
             {!active && (
               <p className="abyss-muted">
                 {s.snapshotStatus === "frozen"
@@ -978,6 +984,9 @@ function InvestigationRoom() {
                 <div>
                   <b>{p.characterName}</b>
                   <small>{p.displayName}</small>
+                  {(own || participant) && p.userId !== me && (
+                    <AddFriend tableId={s.id} userId={p.userId} />
+                  )}
                 </div>
               </div>
             ))}

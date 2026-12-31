@@ -36,8 +36,9 @@ export function fetchModules() {
   return api<ModuleList>("/modules");
 }
 
-export function listTables(moduleId: string, status?: GenericTableStatus) {
+export function listTables(moduleId: string, status?: GenericTableStatus, scope?: "mine") {
   const qs = new URLSearchParams({ module: moduleId });
+  if (scope) qs.set("scope", scope);
   if (status) qs.set("status", status);
   return api<GenericTable[]>(`/tables?${qs.toString()}`);
 }
@@ -47,6 +48,7 @@ export function getTable(tableId: string) {
 }
 
 type NewTable = {
+  visibility?: "public" | "unlisted";
   module: string;
   title: string;
   ruleSet?: string;
@@ -84,6 +86,7 @@ export function createTable(input: NewTable & { operationId?: string }) {
     title: input.title,
   };
   if (input.summary) payload.summary = input.summary;
+  if (input.visibility === "unlisted") payload.visibility = input.visibility;
   if (input.ruleSet !== undefined) payload.ruleSet = input.ruleSet;
   if (input.allowMulticlass !== undefined) payload.allowMulticlass = input.allowMulticlass;
   if (input.diceBotId) payload.diceBotId = input.diceBotId;
@@ -93,8 +96,12 @@ export function createTable(input: NewTable & { operationId?: string }) {
   return post<GenericTable>("/tables", payload);
 }
 
-export function joinTable(tableId: string, input: { password?: string; sheetId?: string } = {}) {
+export function joinTable(
+  tableId: string,
+  input: { password?: string; sheetId?: string; admission?: string } = {},
+) {
   const payload: Record<string, unknown> = {};
+  if (input.admission) payload.admission = input.admission;
   if (input.password) payload.password = input.password;
   if (input.sheetId) payload.sheetId = input.sheetId;
   return post<GenericTable>(`/tables/${encodeURIComponent(tableId)}/join`, payload);

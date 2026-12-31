@@ -251,6 +251,8 @@ export type ModuleTables = Pick<
   "seats" | "module" | "sync" | "get" | "access" | "accessMany" | "isHost" | "refresh"
 > & {
   registerModule(adapter: TableAdapter): void;
+  /** Bundled investigations only. Check a preview against the current source before writing a seat. */
+  admission?(userId: string, tableId: string, token: string | undefined): Promise<boolean>;
   /**
    * Generic flow only: the module's tables that `user` hosts, plays at, has played at or started,
    * each with how `user` relates to it, most recently changed first. These are the tables

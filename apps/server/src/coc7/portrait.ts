@@ -111,7 +111,7 @@ export async function registerPortraits(
   options: {
     cards: Collection<Card>;
     loadCard: (id: string, req: FastifyRequest, use?: CardUse) => Promise<Card>;
-    cardView: (card: Card) => unknown;
+    cardView: (card: Card, userId: string) => Promise<unknown>;
     /** Tells the tables a card plays at that their room view changed. */
     cardChanged?: (cardId: string) => Promise<void>;
   },
@@ -284,7 +284,7 @@ export async function registerPortraits(
       }
       await recycle(card._id, replaced, req.log);
       await cardChanged(updated._id);
-      return reply.code(201).send({ data: cardView(updated) });
+      return reply.code(201).send({ data: await cardView(updated, req.user.id) });
     },
   );
 
@@ -298,7 +298,7 @@ export async function registerPortraits(
     if (!before) throw new ApiError(404, "COC_CARD", "调查员档案不存在。");
     await recycle(card._id, before.portrait?.id, req.log);
     await cardChanged(before._id);
-    return { data: cardView({ ...before, portrait: undefined }) };
+    return { data: await cardView({ ...before, portrait: undefined }, req.user.id) };
   });
 
   app.get("/api/v1/coc7/characters/:id/portrait", async (req, reply) => {

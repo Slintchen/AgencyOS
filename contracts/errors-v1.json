@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.61.0",
+  "contractVersion": "1.62.0",
   "errors": [
     {
       "code": "ABILITY_NOT_FOUND",
@@ -729,7 +729,7 @@
     {
       "code": "COC_ROOM_PASSWORD",
       "status": 403,
-      "message": "这是私人剧本，请输入正确的房间密码。"
+      "message": "这场调查需要密码，请输入正确的房间密码。"
     },
     {
       "code": "COC_SANITY_CONFLICT",
@@ -1602,6 +1602,26 @@
       "message": "请先保存发信邮箱。"
     },
     {
+      "code": "SOCIAL_CONFLICT",
+      "status": 409,
+      "message": "好友状态已变更，请刷新后重试。"
+    },
+    {
+      "code": "SOCIAL_INVALID",
+      "status": 400,
+      "message": "请填写正确的好友码。"
+    },
+    {
+      "code": "SOCIAL_LIMIT",
+      "status": 429,
+      "message": "暂时无法重复申请，请稍后再试。"
+    },
+    {
+      "code": "SOCIAL_NOT_FOUND",
+      "status": 404,
+      "message": "未找到该好友或申请。"
+    },
+    {
       "code": "STUDIO_ACCESS",
       "status": 403,
       "message": "不能查看或修改该桌的剧本进度。"
@@ -1859,7 +1879,7 @@
     {
       "code": "TABLE_PASSWORD",
       "status": 403,
-      "message": "这是私人桌，请输入正确的密码。"
+      "message": "这张桌需要密码，请输入正确的密码。"
     },
     {
       "code": "TABLE_READ_FORBIDDEN",

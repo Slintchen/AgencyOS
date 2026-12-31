@@ -7,18 +7,45 @@ export function scenarioSeats(userId: string): Filter<Scenario>[] {
   return [{ keeperId: userId }, { "participants.userId": userId }];
 }
 
-/** Apply before sorting and limiting, including when filtering cards by a scenario. */
+/** Room routes retain their own access and legacy closed-table error semantics. */
+export function roomScope(userId: string): Filter<Scenario> {
+  return { $or: [{ visibility: { $ne: "unlisted" } }, ...scenarioSeats(userId)] };
+}
+
+/** A seat permits direct access even when the scenario is not listed. */
 export function visibleScenarios(userId: string): Filter<Scenario> {
-  return { $or: [{ status: { $ne: "completed" } }, ...scenarioSeats(userId)] };
+  return {
+    $or: [
+      { status: { $ne: "completed" }, visibility: { $ne: "unlisted" } },
+      ...scenarioSeats(userId),
+    ],
+  };
+}
+
+/** Both public feeds (including the offline snapshot) exclude even one's own unlisted tables. */
+export function listedScenarios(userId: string): Filter<Scenario> {
+  return { ...visibleScenarios(userId), visibility: { $ne: "unlisted" } };
 }
 
 export function canSeeScenario(
-  s: Pick<Scenario, "status" | "keeperId" | "participants">,
+  s: Pick<Scenario, "status" | "visibility" | "keeperId" | "participants">,
   userId: string,
 ) {
   return (
-    s.status !== "completed" ||
+    (s.status !== "completed" && s.visibility !== "unlisted") ||
     s.keeperId === userId ||
     (s.participants ?? []).some((p) => p.userId === userId)
+  );
+}
+
+/** Limited to enrollment and eligibility filtering on the viewer's own sheet list. */
+export async function canApply(
+  s: Scenario,
+  userId: string,
+  admitted?: (id: string) => Promise<boolean>,
+) {
+  return (
+    canSeeScenario(s, userId) ||
+    (s.visibility === "unlisted" && s.status === "recruiting" && !!(await admitted?.(s._id)))
   );
 }

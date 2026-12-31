@@ -1,0 +1,222 @@
+.soc-panel {
+  --soc-surface: var(--p-surface, var(--panel, white));
+  --soc-ink: var(--p-ink, var(--ink, #152d29));
+  --soc-muted: var(--p-muted, var(--quiet, #506863));
+  --soc-line: var(--p-line-strong, var(--line, #d7e3dc));
+  --soc-accent: var(--p-accent, var(--accent, #096553));
+  --soc-tint: var(--p-accent-tint, var(--tint, #e1eee8));
+  --soc-danger: var(--p-danger, var(--danger, #a72034));
+  width: min(580px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  margin: auto;
+  padding: 18px;
+  border: 1px solid var(--soc-line);
+  border-radius: var(--p-radius-l, 14px);
+  box-shadow: var(--p-modal-shadow, 0 16px 44px #0003);
+  background: var(--soc-surface);
+  color: var(--soc-ink);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.soc-panel[open],
+.soc-body,
+.soc-list,
+.soc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.soc-panel,
+.soc-panel * {
+  box-sizing: border-box;
+}
+.soc-panel::backdrop {
+  background: var(--p-overlay, #06142299);
+}
+.soc-panel :is(h2, h3, p, fieldset) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.soc-panel h2 {
+  font-size: 19px;
+}
+.soc-panel h3 {
+  margin-top: 4px;
+  font-size: 15px;
+}
+.soc-panel p,
+.soc-panel small {
+  color: var(--soc-muted);
+  font-size: 13px;
+}
+.soc-head,
+.soc-row,
+.soc-tabs,
+.soc-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.soc-head {
+  flex-wrap: nowrap;
+}
+.soc-head h2,
+.soc-row > strong,
+.soc-row > code,
+.soc-row > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.soc-panel .soc-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+}
+.soc-list {
+  flex: none;
+}
+.soc-tabs {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.soc-tabs button {
+  flex: 1;
+}
+.soc-tabs button span {
+  font-size: 12px;
+}
+.soc-card {
+  background: var(--soc-surface);
+  border: 1px solid var(--soc-line);
+  border-radius: var(--p-radius-m, 10px);
+  padding: 12px;
+  gap: 8px;
+}
+.soc-code {
+  background: var(--soc-tint);
+}
+.soc-code code {
+  font: bold 17px/1.5 monospace;
+  color: var(--soc-accent);
+  user-select: all;
+  -webkit-user-select: all;
+}
+.soc-code small:empty {
+  display: none;
+}
+.soc-panel button,
+.soc-panel input:not([type="checkbox"]),
+.soc-panel select {
+  font: inherit;
+  border: 1px solid var(--soc-line);
+  border-radius: var(--p-radius-s, 7px);
+  background: var(--soc-surface);
+  color: var(--soc-ink);
+  padding: 6px 10px;
+  min-height: 36px;
+  max-width: 100%;
+}
+.soc-panel button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.soc-panel button:hover:not(:disabled) {
+  border-color: var(--soc-accent);
+}
+.soc-panel button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.soc-panel button.soc-primary,
+.soc-panel button[aria-pressed="true"] {
+  background: var(--p-accent-btn, var(--soc-accent));
+  color: var(--on-accent, white);
+  border-color: transparent;
+}
+.soc-panel :focus-visible {
+  outline: 2px solid var(--soc-accent);
+  outline-offset: 1px;
+}
+.soc-panel .soc-row > label {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.soc-panel .soc-row > label + button {
+  align-self: end;
+}
+.soc-panel input:not([type="checkbox"]),
+.soc-panel select {
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+}
+.soc-check {
+  min-height: 44px;
+  cursor: pointer;
+}
+.soc-panel .soc-check input {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--soc-accent);
+}
+.soc-confirm {
+  flex-basis: 100%;
+}
+.soc-confirm span {
+  flex-basis: 100%;
+}
+.soc-panel .soc-feedback {
+  max-height: 20vh;
+  overflow: auto;
+  color: var(--soc-accent);
+}
+.soc-panel button.soc-danger,
+.soc-panel [role="alert"] {
+  color: var(--soc-danger);
+}
+.soc-seat-status {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.mob-app button.soc-trigger {
+  color: var(--accent);
+  padding-inline: 8px;
+}
+@media (max-width: 580px), (pointer: coarse) {
+  .soc-panel {
+    padding: 12px;
+  }
+  .soc-panel button,
+  .soc-panel select,
+  .soc-panel input:not([type="checkbox"]),
+  button.soc-trigger {
+    min-height: 44px;
+  }
+  .soc-panel .soc-tabs button {
+    padding-inline: 2px;
+    font-size: 13px;
+  }
+  .soc-panel .soc-list article > .soc-row > strong {
+    flex-basis: 100%;
+  }
+  .soc-card {
+    padding: 10px;
+  }
+}

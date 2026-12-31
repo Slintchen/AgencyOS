@@ -4,6 +4,7 @@ import { branchRoutes } from "./ta/branches.js";
 import { bridgeContract } from "./platform/dice-bridge.js";
 import { shelfRoutes } from "./platform/bookshelf.js";
 import { adminRoutes } from "./platform/admin-contract.js";
+import { socialOperations, socialSchemas } from "./platform/social-contract.js";
 import { registrationPolicyResponse } from "./platform/registration-contract.js";
 import { completeContract, contractFor, dataResponse, movedTo, operationOf } from "./contract.js";
 import { z } from "zod";
@@ -126,6 +127,10 @@ const sanityWrite =
   "需要 coc7.sanity-v1。重试复用 operationId 和原请求。400 COC_SANITY_INPUT，403 COC_SANITY_FORBIDDEN，404 COC_SANITY_NOT_FOUND，409 COC_OPERATION_CONFLICT 或 COC_SANITY_CONFLICT。";
 const handbookAccess =
   "需要 coc7.scenario-studio-v1、coc7.studio-handbook-v1 和本桌 hasScenario。仅访问本桌固定发布版，响应 private, no-store。无权访问（含旁观 GM）403 STUDIO_ACCESS，缺桌或未绑定 404 STUDIO_NOT_FOUND。";
+const tableVisibility =
+  "visibility 默认 public（公开，可设密码）。unlisted 为非公开，不允许密码、不在公共列表出现、不允许旁观或移交。创建后不能更改范围。非公开需先确认服务器具备 social.invitations-v1；不支持时禁止降级为公开创建。";
+const tableAdmission =
+  "非公开桌首次报名须携带 POST /table-admissions/preview 返回的 admission，提交时重新核验；预览不占座也不授予桌内访问权。公开密码桌即使受邀也需密码。需要能力 social.invitations-v1 才能使用 admission。";
 const handbookWrite =
   handbookAccess +
   "仅现任 KP 在开场后、结团前发起新操作；须预览并确认（confirm: true）。version 来自 GET /tables/{id}/scenario，不是场次版本。三个动作共用本桌 operationId；丢响应或 409 COC_BUSY 时用原号原参重试，成功与重放均 200 返回原结果 ID，换动作或异参 409 COC_OPERATION_CONFLICT。" +
@@ -171,6 +176,7 @@ const mediaBody = {
 // states its success response; nothing is inferred from its path.
 const entries: RouteContract[] = [
   ...adminRoutes,
+  ...socialOperations,
   ...shelfRoutes,
   ...branchRoutes,
   ...bridgeContract.routes!,
@@ -647,6 +653,13 @@ const entries: RouteContract[] = [
         schema: { type: "string", enum: ["all", "mine"], default: "all" },
       },
       { name: "scenarioId", in: "query", schema: { type: "string", format: "uuid" } },
+      {
+        name: "X-Table-Admission",
+        in: "header",
+        schema: { type: "string", minLength: 1, maxLength: 256 },
+        description:
+          "非公开调查报名选卡时，与 scenarioId 一同使用。只传预览返回的 admission，不将凭证或邀请码放在 URL 中。需要 social.invitations-v1。",
+      },
     ],
     response: cocPage(ref("CocCharacter")),
   },
@@ -764,14 +777,15 @@ const entries: RouteContract[] = [
   {
     path: "/coc7/scenarios",
     method: "get",
-    summary: "CoC7：剧本列表，私密笔记仅发布守密人可读",
+    summary: "CoC7：公开调查列表，私密笔记仅守密人可读",
     response: arr(ref("Scenario")),
   },
   {
     path: "/coc7/scenarios",
     method: "post",
-    summary: "CoC7：守密人发布调查启事，可选本人工作室冻结版",
+    summary: "CoC7：守密人创建调查，可选本人工作室冻结版",
     description:
+      tableVisibility +
       "不绑定仍可省略 operationId。绑定时需 coc7.scenario-studio-v1、studio.launch=module，提交本人的同模块 scenarioReleaseId 和 UUID operationId；核验通过才申请开桌授权。新建 201，同一创建者同号同参重试返回原桌当前视图 200；异参（含密码、发布号）409 COC_OPERATION_CONFLICT，409 COC_BUSY 时用原请求稍后重试。新调查请换号。绑定不自动开场，章节按身份从 GET /tables/{id}/scenario 读取。",
     response: ref("Scenario"),
     status: ["201", "200"],
@@ -780,7 +794,8 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/page",
     method: "get",
     summary: "CoC7：按创建时间及 ID 倒序分页检索剧本",
-    description: "q 匹配剧本标题、守密人名或精确 ID。mine 包括本人主持或仍在席的桌。",
+    description:
+      "q 匹配剧本标题、守密人名或精确 ID。all 只列公开调查。mine 包括本人主持或仍在席的桌（含非公开），keeper、player 按本人身份分别筛选。",
     parameters: [
       ...cocPageQueries,
       {
@@ -800,6 +815,7 @@ const entries: RouteContract[] = [
     path: "/coc7/scenarios/{id}",
     method: "get",
     summary: "CoC7：剧本详情",
+    description: "非公开调查仅守密人与当前参与者可读；仅持有邀请或邀请码不能读取详情。",
     response: ref("Scenario"),
   },
   {
@@ -824,6 +840,7 @@ const entries: RouteContract[] = [
     method: "post",
     summary: "CoC7：玩家使用本人调查员报名，检查随机来源、购点与容量",
     description:
+      tableAdmission +
       "省略 copy 默认使用原卡。仅在 coc7.copy-enrollment-v1 下可用 copy:true，并提交来源卡 cardVersion 和 UUID operationId。同号同参重试；响应不明或 409 COC_BUSY 时保留请求，不能换号。读取 participants 中实际 characterId 和 copied 标志；副本需重新审核，退出不删除、不回写原卡。",
     response: ref("Scenario"),
   },
@@ -1353,9 +1370,14 @@ const entries: RouteContract[] = [
     method: "get",
     summary: "通用桌列表：使用平台桌流程、正在运行的规则模块的桌，新的在前，最多 200 张",
     description:
-      "所有已登录用户都能读取（私人桌标为 private）。access 是调用者与这张桌的关系：host 主持；member 正在参加；played 参加过（含已退出）；secrets 能看秘密（主持人和从未在这张桌当过玩家的平台 GM）；viewer 能读这张桌的记录（主持人、玩家和旁观的平台 GM）。需要能力 tables.generic-v1。",
+      "默认只列公开桌；private 只表示加入需要密码。scope=mine 仅列本人主持或当前参加的桌（含非公开），需 social.invitations-v1。access 是调用者与这张桌的关系：host 主持；member 正在参加；played 参加过（含已退出）；secrets 能看秘密；viewer 能读记录。只有公开桌允许平台 GM 旁观，曾是该桌玩家的 GM 不能看秘密。需要能力 tables.generic-v1。",
     parameters: [
       { name: "module", in: "query", schema: { type: "string" } },
+      {
+        name: "scope",
+        in: "query",
+        schema: { type: "string", enum: ["all", "mine"], default: "all" },
+      },
       {
         name: "status",
         in: "query",
@@ -1367,8 +1389,9 @@ const entries: RouteContract[] = [
   {
     path: "/tables",
     method: "post",
-    summary: "发起一张通用桌：以 GET /auth/me 的 canLaunch 为准，可设密码作为私人桌",
+    summary: "发起一张通用桌：以 GET /auth/me 的 canLaunch 为准，公开桌可设密码",
     description:
+      tableVisibility +
       "若 GET /modules 的玩家卡种声明 ruleSet，须指定其中一个规则版，开桌后固定；其他模块不得传入（400 TABLE_RULE_SET，能力 tables.rule-sets-v1）。" +
       "仅当平台和模块分别声明 tables.multiclass-v1、<id>.multiclass-v1 时可选填 allowMulticlass 布尔值，开桌后固定，默认不允许兼职；其他模块请省略（400 TABLE_RULE_SET）。" +
       "可选 diceBotId 指定本人骰娘或平台骰娘，省略使用内置掷骰；需启用聊天与骰娘桥。可选 scenarioReleaseId 指定自己的同模块只读发布版，需 tables.scenario-studio-v1 和模块的 <id>.scenario-studio-v1。每桌独立从第一章开始。module 必须是使用平台通用桌流程且正在运行的规则模块（否则 400 TABLE_MODULE 或 503 TABLE_UNAVAILABLE）。发起者成为这张桌的主持人；需要授权的人用掉一项授权，否则 403 TABLE_LAUNCH_FORBIDDEN。password 4–64 字，只存哈希、从不返回。operationId 可选：同一发起者重放同一请求返回原来的桌（200）；同时到达的副本等第一份完成后返回同一张桌（等待超过约 5 秒返回 409 TABLE_BUSY）；内容不同（包括另一个密码）返回 409 TABLE_OPERATION_CONFLICT。",
@@ -1378,17 +1401,18 @@ const entries: RouteContract[] = [
   {
     path: "/tables/{id}",
     method: "get",
-    summary: "读取一张通用桌；所有已登录用户都能读取",
+    summary: "读取一张通用桌；非公开桌仅主持人与当前参与者可读",
     response: ref("Table"),
   },
   {
     path: "/tables/{id}/join",
     method: "post",
-    summary: "招募中报名为玩家；私人桌需要密码，模块可以拒绝；主持人不能报名自己的桌",
+    summary: "招募中报名为玩家；模块可以拒绝；主持人不能报名自己的桌",
     description:
+      tableAdmission +
       "角色卡种的 ruleSet 必须匹配桌的规则版（400 TABLE_RULE_MISMATCH），不能在报名时指定或修改版本。" +
       "支持兼职规则的模块中，兼职卡只能加入已开启 allowMulticlass 的桌（400 TABLE_RULE_MISMATCH）。" +
-      "请求体为 {}、{password}，可加 sheetId：带到这张桌的角色卡（GET /modules 里 seat 不为 none 的那种卡，必须是本人的；seat 为 required 时必填，缺少 400 TABLE_SHEET_REQUIRED，不合要求 400 TABLE_SHEET_INVALID，已作为 NPC 坐在这张桌上（例如以前主持时放上的）409 TABLE_SHEET_SEATED）。已经是玩家时原样返回。错误：409 TABLE_HOST_CANNOT_JOIN、409 TABLE_NOT_RECRUITING、403 TABLE_PASSWORD，以及模块自己的拒绝（错误码由模块定义）。平台 GM 也可以作为玩家报名，之后就看不到这张桌的秘密。",
+      "可加 sheetId：带到这张桌的角色卡（GET /modules 里 seat 不为 none 的那种卡，必须是本人的；seat 为 required 时必填，缺少 400 TABLE_SHEET_REQUIRED，不合要求 400 TABLE_SHEET_INVALID，已作为 NPC 坐在这张桌上（例如以前主持时放上的）409 TABLE_SHEET_SEATED）。已经是玩家时原样返回。错误：409 TABLE_HOST_CANNOT_JOIN、409 TABLE_NOT_RECRUITING、403 TABLE_PASSWORD，以及模块自己的拒绝（错误码由模块定义）。平台 GM 也可以作为玩家报名，之后就看不到这张桌的秘密。",
     response: ref("Table"),
   },
   {
@@ -2282,6 +2306,7 @@ export const openapi = completeContract(
       ...responseSchemasFor(offlineModules(bundledModules)),
       ...bridgeContract.schemas,
       ...scenarioSchemas,
+      ...socialSchemas,
     },
     offlineModules: offlineModules(bundledModules),
     events,

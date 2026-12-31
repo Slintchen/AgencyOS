@@ -33,7 +33,7 @@ const lease = () => new Date(Date.now() + 30_000);
 export function createScenarioLauncher(ctx: Coc7Context, scenarios: Collection<Scenario>) {
   const launches = ctx.storage.collection<Launch>("coc7ScenarioLaunches");
   return async (user: AuthUser, input: Input, schedule: Schedule) => {
-    const { operationId, scenarioReleaseId, password, ...fields } = input;
+    const { operationId, scenarioReleaseId, password, visibility = "public", ...fields } = input;
     const initial = async () => {
       if (!scenarioReleaseId) return;
       if (!ctx.studio) throw new ApiError(409, "STUDIO_MODULE", "该模块未启用剧本工作室。");
@@ -44,6 +44,7 @@ export function createScenarioLauncher(ctx: Coc7Context, scenarios: Collection<S
       const scenario: Scenario = {
         _id: tableId,
         ...fields,
+        visibility,
         ...schedule,
         pointCap: fields.pointBuy ? fields.pointCap : null,
         keeperId: user.id,
@@ -84,8 +85,16 @@ export function createScenarioLauncher(ctx: Coc7Context, scenarios: Collection<S
       return write(randomUUID(), password ? await hashPassword(password) : undefined);
 
     const _id = `${user.id}:${operationId.toLowerCase()}`;
+    // Explicit public and legacy requests must replay the same pre-visibility receipt.
     const requestHash = createHash("sha256")
-      .update(JSON.stringify({ ...fields, scenarioReleaseId, private: !!password }))
+      .update(
+        JSON.stringify({
+          ...fields,
+          scenarioReleaseId,
+          private: !!password,
+          ...(visibility === "unlisted" && { visibility }),
+        }),
+      )
       .digest("hex");
     const attempt = randomUUID();
     let held = await launches.findOne({ _id });

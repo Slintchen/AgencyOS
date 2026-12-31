@@ -160,7 +160,7 @@ export async function registerSanity(app: FastifyInstance, storage: ModuleStorag
   );
   const prefix = "/api/v1/coc7/scenarios/:id";
   app.get(prefix + "/sanity", async (req) => {
-    const s = await a.loadScenario((req.params as { id: string }).id);
+    const s = await a.loadScenario((req.params as { id: string }).id, req);
     a.roomAccess(s, req);
     const keeper = s.keeperId === req.user.id;
     const seats = s.participants.filter((p) => keeper || p.userId === req.user.id);

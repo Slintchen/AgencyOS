@@ -3,12 +3,19 @@ import { useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "../Auth";
 import { api, isCurrentSession } from "../api";
 import { usePlatform } from "../platform/PlatformProvider";
+import { useSocialEnabled } from "../platform/social/api";
 import { canViewCocScenario } from "../platform/permissions";
 import type { Card, Scenario } from "./types";
 
 type Page<T> = { items: T[]; nextCursor: string | null };
 type Filters = { q: string; scope: string; status: string };
 type Position = { key: string; cursors: string[] };
+export type JoinRules = Pick<
+  Scenario,
+  "id" | "private" | "pointBuy" | "pointCap" | "visibility"
+> & {
+  admission?: string;
+};
 
 // Old hosts and offline snapshots provide only the original, bounded array resources.
 function matches(row: Card | Scenario, { scope, status, q }: Filters, me: string) {
@@ -32,11 +39,14 @@ function matches(row: Card | Scenario, { scope, status, q }: Filters, me: string
 
 export function useHistoryPage<T extends Card | Scenario>(
   resource: "characters" | "scenarios",
-  scenario?: Scenario,
+  scenario?: JoinRules,
 ) {
   const { user, sessionGen } = useAuth();
   const { moduleById, moduleList, error: platformError } = usePlatform();
-  const paged = !!moduleById("coc7")?.capabilities.includes("coc7.history-v1");
+  const social = useSocialEnabled();
+  // An invitation only grants the restricted picker, never the legacy full list.
+  const admission = scenario?.admission;
+  const paged = !!admission || !!moduleById("coc7")?.capabilities.includes("coc7.history-v1");
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   // The join dialog has its own search; don't put that or its selected card in the table URL.
@@ -62,7 +72,7 @@ export function useHistoryPage<T extends Card | Scenario>(
   const limit = scenario ? 10 : 24;
   // Ask older paged hosts to apply the seat filter before selecting a page, too.
   const query = new URLSearchParams({
-    scope: status === "completed" && scope === "all" ? "mine" : scope,
+    scope: !social && status === "completed" && scope === "all" ? "mine" : scope,
     limit: String(limit),
   });
   if (q.trim()) query.set("q", q.trim());
@@ -78,7 +88,7 @@ export function useHistoryPage<T extends Card | Scenario>(
   const cursor = cursors.at(-1);
   if (cursor) query.set("cursor", cursor);
   const path = `/coc7/${resource}` + (paged ? `/page?${query}` : "");
-  const request = reader + path;
+  const request = reader + path + (admission ?? "");
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ request: string; page?: Page<T>; error?: string }>();
   const current = result?.request === request ? result : undefined;
@@ -95,6 +105,7 @@ export function useHistoryPage<T extends Card | Scenario>(
           const data = await api<Page<T> | T[]>(path, {
             signal: controller.signal,
             cache: "no-store",
+            ...(admission && { headers: { "x-table-admission": admission } }),
           });
           if (!active()) return;
           const page = Array.isArray(data) ? { items: data, nextCursor: null } : data;
@@ -117,10 +128,11 @@ export function useHistoryPage<T extends Card | Scenario>(
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [ready, request, path, sessionGen, revision, debounce, scenes, userId]);
+  }, [ready, request, path, sessionGen, revision, debounce, scenes, userId, admission]);
 
   const page = current?.page;
   const items = page?.items.filter((item) => {
+    if (scope === "all" && "status" in item && item.visibility === "unlisted") return false;
     if (scenario) {
       if (!("profile" in item) || item.ownerId !== user?.id) return false;
       if (

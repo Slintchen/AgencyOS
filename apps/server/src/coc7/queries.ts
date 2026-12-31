@@ -8,8 +8,8 @@ import type { Card, Scenario } from "./api.js";
 import type { Npc } from "./npc-api.js";
 import { investigationCards } from "./tactical.js";
 import { snapshotCards } from "./snapshot.js";
-import { cardView } from "./character-view.js";
-import { visibleScenarios } from "./closed-access.js";
+import { visibleCardViews } from "./character-view.js";
+import { listedScenarios } from "./closed-access.js";
 import { historyQueries } from "./paging.js";
 import { cocCatalog } from "./rules.js";
 
@@ -80,11 +80,11 @@ export function createCoc7Queries(storage: ModuleStorage) {
         .sort({ createdAt: -1 })
         .limit(500)
         .toArray();
-      return rows.map(cardView);
+      return visibleCardViews(scenarios, rows, user.id);
     },
     async offlineBriefs(user: AuthUser) {
       const rows = await scenarios
-        .find(visibleScenarios(user.id), {
+        .find(listedScenarios(user.id), {
           projection: {
             _id: 1,
             keeperId: 1,

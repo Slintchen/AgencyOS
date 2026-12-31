@@ -99,7 +99,7 @@ export async function registerIntermission(
   await batches.createIndex({ "requests.id": 1 }, { unique: true });
   await batches.createIndex({ scenarioId: 1, complete: 1 });
   async function current(req: FastifyRequest) {
-    const s = await a.loadScenario((req.params as { id: string }).id);
+    const s = await a.loadScenario((req.params as { id: string }).id, req);
     if (!isKeeper(s, req.user))
       throw new ApiError(403, "COC_KEEPER", "仅本桌守密人可办理幕间批次。");
     if (s.status !== "active")

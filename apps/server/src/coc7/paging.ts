@@ -2,8 +2,8 @@ import type { Collection, Filter } from "mongodb";
 import { z } from "zod";
 import { ApiError, isPlatformGm, type AuthUser } from "../sdk/index.js";
 import type { Card, Scenario } from "./api.js";
-import { cardView } from "./character-view.js";
-import { scenarioSeats, visibleScenarios } from "./closed-access.js";
+import { visibleCardViews } from "./character-view.js";
+import { canApply, listedScenarios, scenarioSeats } from "./closed-access.js";
 import { statKeys } from "./rules.js";
 
 // A cursor is only a position, never a source of filters or permissions. Both keys are
@@ -51,6 +51,8 @@ const order = { createdAt: -1, _id: -1 } as const;
 
 // The ordinary table views need the cursor's presence, not the private handbook.
 export const scenarioListProjection = {
+  _invites: 0,
+  _roomCode: 0,
   "_snapshot.cards": 0,
   _combat: 0,
   _recovery: 0,
@@ -105,16 +107,26 @@ function eligible(s: Scenario): Filter<Card> {
 
 export function historyQueries(cards: Collection<Card>, scenarios: Collection<Scenario>) {
   return {
-    async cardPage(user: AuthUser, query: unknown) {
+    async cardPage(user: AuthUser, query: unknown, admitted?: (id: string) => Promise<boolean>) {
       const { scope, scenarioId, q, cursor, limit } = cardQuery.parse(query);
       const filters: Filter<Card>[] = [];
       if (scenarioId || scope === "mine" || !isPlatformGm(user)) filters.push({ ownerId: user.id });
       if (scenarioId) {
         const scenario = await scenarios.findOne(
-          { _id: scenarioId, ...visibleScenarios(user.id) },
-          { projection: { pointBuy: 1, pointCap: 1 } },
+          { _id: scenarioId },
+          {
+            projection: {
+              pointBuy: 1,
+              pointCap: 1,
+              status: 1,
+              visibility: 1,
+              keeperId: 1,
+              "participants.userId": 1,
+            },
+          },
         );
-        if (!scenario) throw new ApiError(404, "COC_SCENARIO", "剧本不存在。");
+        if (!scenario || !(await canApply(scenario, user.id, admitted)))
+          throw new ApiError(404, "COC_SCENARIO", "剧本不存在。");
         filters.push(eligible(scenario));
       }
       if (q) filters.push(search(q, ["profile.name", "ownerName"]));
@@ -125,7 +137,7 @@ export function historyQueries(cards: Collection<Card>, scenarios: Collection<Sc
         .limit(limit + 1)
         .toArray();
       const { items, nextCursor } = page(rows, limit);
-      return { items: items.map(cardView), nextCursor };
+      return { items: await visibleCardViews(scenarios, items, user.id), nextCursor };
     },
     async scenarioPage(user: AuthUser, query: unknown) {
       const { scope, status, q, cursor, limit } = scenarioQuery.parse(query);
@@ -133,7 +145,7 @@ export function historyQueries(cards: Collection<Card>, scenarios: Collection<Sc
       if (scope === "keeper") filters.push({ keeperId: user.id });
       if (scope === "player") filters.push({ "participants.userId": user.id });
       if (scope === "mine") filters.push({ $or: scenarioSeats(user.id) });
-      if (scope === "all") filters.push(visibleScenarios(user.id));
+      if (scope === "all") filters.push(listedScenarios(user.id));
       if (status) filters.push({ status });
       if (q) filters.push(search(q, ["title", "keeperName"]));
       if (cursor) filters.push(before(cursor));

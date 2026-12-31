@@ -13,8 +13,10 @@ import {
 } from "lucide-react";
 import { useAuth } from "../Auth";
 import { usePlatform } from "../platform/PlatformProvider";
-import { ApiError, isCurrentSession, patch, post } from "../api";
-import { createOperationId } from "../platform/api";
+import { isCurrentSession, patch, post } from "../api";
+import { useSocialEnabled } from "../platform/social/api";
+import { AddFriend, InviteControls } from "../platform/social/Controls";
+import { SocialEntry } from "../platform/social/Entry";
 import { noRelease, type ReleaseChoice } from "../platform/ReleasePicker";
 import { studioLaunch } from "../platform/versions";
 import {
@@ -29,7 +31,8 @@ import { clearDraft, useDraftBusy, useDraftEdits, useDraftScope } from "../draft
 import { CocConflict, CocDraftNotice, CocError, CocModal, useCoc } from "./shared";
 import type { Card, Scenario } from "./types";
 import { statusLabel } from "./types";
-import { HistoryFilters, HistoryPager, HistoryJoin, type JoinIntent } from "./History";
+import { HistoryFilters, HistoryPager, HistoryJoin } from "./History";
+import { joinFailure, joinRequest, type JoinIntent, type PendingCopy } from "./joinRequest";
 import { useHistoryPage } from "./useHistory";
 import { InvestigationTools } from "./InvestigationTools";
 import { NpcPanel } from "./Npcs";
@@ -74,6 +77,8 @@ export function CocScenarios() {
 
 function ScenarioList() {
   const { user, sessionGen, meLoaded, refreshMe } = useAuth();
+  const social = useSocialEnabled();
+  const navigate = useNavigate();
   const canLaunch = canLaunchModule(user, meLoaded, "coc7");
   const history = useHistoryPage<Scenario>("scenarios");
   // Sealing no longer broadcasts the table ID to the entire lobby.
@@ -106,15 +111,26 @@ function ScenarioList() {
           <h1>{user?.role === "gm" ? "剧本管理" : "招募启事"}</h1>
           <p>选择一位调查员，与其他人一同踏入未知。</p>
         </div>
-        {canLaunch && (
-          <button className="abyss-primary" onClick={() => setCreate(noRelease)}>
-            <Plus size={18} />
-            发布剧本
-          </button>
-        )}
+        <div className="abyss-actions">
+          <SocialEntry />
+          {canLaunch && (
+            <button className="abyss-primary" onClick={() => setCreate(noRelease)}>
+              <Plus size={18} />
+              发布剧本
+            </button>
+          )}
+        </div>
       </div>
       {wantsCreate && meLoaded && !canLaunch && (
         <p role="alert">当前账号没有开桌权限。未发起调查，请联系平台 GM 核对授权。</p>
+      )}
+      {social && (
+        <div className="abyss-actions">
+          <Link to="/coc/scenarios">公开大厅</Link>
+          <Link to="/coc/scenarios?scope=mine">我的调查</Link>
+          <Link to="/coc/scenarios?scope=keeper">我主持的</Link>
+          <Link to="/coc/scenarios?scope=player&status=recruiting">我的报名</Link>
+        </div>
       )}
       <HistoryFilters history={history} />
       <div className="abyss-scenario-grid">
@@ -122,10 +138,14 @@ function ScenarioList() {
           <Link className="abyss-scenario" key={s.id} to={"/coc/scenarios/" + s.id}>
             <header>
               <span className={"abyss-tag " + s.status}>{statusLabel[s.status]}</span>
-              {s.private && (
-                <span className="abyss-tag" title="报名需要守密人给的房间密码">
-                  <Lock size={12} /> 私人
-                </span>
+              {s.visibility === "unlisted" ? (
+                <span className="abyss-tag">非公开</span>
+              ) : (
+                s.private && (
+                  <span className="abyss-tag" title="报名需要守密人给的房间密码">
+                    <Lock size={12} /> 公开 · 需密码
+                  </span>
+                )
               )}
               <FileText size={22} />
             </header>
@@ -160,10 +180,12 @@ function ScenarioList() {
         <ScenarioForm
           initialRelease={create}
           close={() => setCreate(null)}
-          saved={() => {
+          saved={(created) => {
             setCreate(null);
             void refreshMe();
-            history.restart();
+            if (social && created?.id)
+              navigate(`/coc/scenarios/${created.id}`, { state: { inviteOnCreate: true } });
+            else history.restart();
           }}
         />
       )}
@@ -181,6 +203,7 @@ const scenarioLabels: Record<string, string> = {
   pointCap: "购点上限",
   recommendation: "推荐加点",
   keeperNotes: "私密笔记",
+  visibility: "可见范围",
 };
 function ScenarioForm({
   scenario,
@@ -191,7 +214,7 @@ function ScenarioForm({
   scenario?: Scenario;
   initialRelease?: ReleaseChoice;
   close: () => void;
-  saved: () => void;
+  saved: (created?: Scenario) => void;
 }) {
   const { user, meLoaded, sessionGen } = useAuth();
   const {
@@ -203,12 +226,9 @@ function ScenarioForm({
   } = usePlatform();
   const supportsStudio =
     !platformError && studioLaunch(moduleById("coc7"), hasCapability) === "module";
+  const social = useSocialEnabled() && !platformError && !loading;
   const [release, choose] = useState(initialRelease);
   const operation = useRef<LaunchOperation | undefined>(undefined);
-  const blocked =
-    !scenario &&
-    release.mode !== "none" &&
-    (!supportsStudio || release.mode === "expired" || !release.id.trim());
   const scope = useDraftScope(`coc-scenario:${scenario?.id ?? "new"}`);
   // The latest record: `version` below is sent with it, so conflicts must be judged against it.
   const start = {
@@ -223,29 +243,38 @@ function ScenarioForm({
     pointCap: scenario?.pointCap ?? 460,
     recommendation: scenario?.recommendation ?? "",
     keeperNotes: scenario?.keeperNotes ?? "",
+    visibility: scenario?.visibility ?? "public",
   };
   const draft = useDraftEdits(scope, start);
   const form = draft.value,
     update = draft.edit;
+  const unlisted = form.visibility === "unlisted";
+  const blocked =
+    !scenario &&
+    ((unlisted && !social) ||
+      (release.mode !== "none" &&
+        (!supportsStudio || release.mode === "expired" || !release.id.trim())));
   const [error, setError] = useState(""),
     [busy, setBusy] = useDraftBusy(scope);
   // Kept out of the saved draft on purpose: a room password never goes to local storage.
   const [password, setPassword] = useState(""),
-    [makePublic, setMakePublic] = useState(false);
+    [clearPassword, setClearPassword] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy || draft.conflicts.length || blocked || !isCurrentSession(sessionGen)) return;
     setBusy(true);
     setError("");
     try {
-      const { localTime: time, ...fields } = form;
+      const { localTime: time, visibility, ...fields } = form;
       const body = {
         ...fields,
         scheduledFor:
           form.startMode === "scheduled" ? new Date(time + ":00+08:00").toISOString() : null,
         pointCap: form.pointBuy ? form.pointCap : null,
-        ...(makePublic ? { password: null } : password ? { password } : {}),
+        ...(!scenario && unlisted ? { visibility } : {}),
+        ...(unlisted ? {} : clearPassword ? { password: null } : password ? { password } : {}),
       };
+      let created: Scenario | undefined;
       if (scenario)
         await patch("/coc7/scenarios/" + scenario.id, {
           ...body,
@@ -260,11 +289,11 @@ function ScenarioForm({
           operation.current,
         );
         operation.current = launch.operation;
-        await post("/coc7/scenarios", launch.body);
+        created = await post<Scenario>("/coc7/scenarios", launch.body);
       }
       if (!isCurrentSession(sessionGen)) return;
       clearDraft(scope);
-      saved();
+      saved(created);
     } catch (e) {
       if (isCurrentSession(sessionGen))
         setError(!scenario && release.mode !== "none" ? launchFailure(e) : (e as Error).message);
@@ -274,7 +303,7 @@ function ScenarioForm({
   }
   return (
     <CocModal
-      title={scenario ? "编辑调查启事" : "发布新的调查"}
+      title={scenario ? "编辑调查" : "发起调查"}
       close={() => {
         if (!busy) close();
       }}
@@ -416,27 +445,56 @@ function ScenarioForm({
             placeholder="仅本剧本守密人可见"
           />
         </label>
-        <label>
-          {scenario?.private ? "新的房间密码（留空则保持不变）" : "房间密码（选填）"}
-          <input
-            type="password"
-            autoComplete="new-password"
-            minLength={4}
-            maxLength={64}
-            value={password}
-            disabled={makePublic}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="设置后为私人剧本，玩家报名时需输入"
-          />
-        </label>
-        {scenario?.private && (
+        {!scenario && (
+          <label>
+            可见范围
+            <select
+              aria-label="可见范围"
+              value={form.visibility}
+              disabled={busy}
+              onChange={(e) => {
+                if (e.target.value === "unlisted") setPassword("");
+                update("visibility", e.target.value);
+              }}
+            >
+              <option value="public">公开 · 在大厅展示</option>
+              <option value="unlisted" disabled={!social}>
+                非公开
+              </option>
+            </select>
+            {!social && (
+              <small>尚未确认服务器支持非公开调查，请刷新或升级服务器。不会自动改为公开。</small>
+            )}
+          </label>
+        )}
+        {unlisted ? (
+          <p className="abyss-muted" role="status">
+            非公开调查只接受好友邀请或邀请码报名，不在大厅展示。开桌后不能改为公开或移交主持。
+            {!scenario && "已清空房间密码。"}
+          </p>
+        ) : (
+          <label>
+            {scenario?.private ? "新的房间密码（留空则保持不变）" : "房间密码（选填）"}
+            <input
+              type="password"
+              autoComplete="new-password"
+              minLength={4}
+              maxLength={64}
+              value={password}
+              disabled={clearPassword}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="公开 · 需密码，受邀玩家也需输入"
+            />
+          </label>
+        )}
+        {!unlisted && scenario?.private && (
           <label className="abyss-check">
             <input
               type="checkbox"
-              checked={makePublic}
-              onChange={(e) => setMakePublic(e.target.checked)}
+              checked={clearPassword}
+              onChange={(e) => setClearPassword(e.target.checked)}
             />
-            取消密码，改为公开剧本
+            取消房间密码，仍在大厅展示
           </label>
         )}
         <CocConflict
@@ -449,7 +507,13 @@ function ScenarioForm({
         />
         <CocError error={error} />
         <button className="abyss-primary" disabled={busy || blocked || draft.conflicts.length > 0}>
-          {busy ? "正在提交…" : scenario ? "保存剧本" : "发布调查启事"}
+          {busy
+            ? "正在提交…"
+            : scenario
+              ? "保存剧本"
+              : unlisted
+                ? "创建非公开调查"
+                : "发布调查启事"}
         </button>
       </form>
     </CocModal>
@@ -482,6 +546,11 @@ type ScenarioAction =
 function ScenarioDetail({ id }: { id: string }) {
   const { user, meLoaded, sessionGen } = useAuth(),
     navigate = useNavigate();
+  const { state } = useLocation();
+  const [inviteOnCreate] = useState(state?.inviteOnCreate === true);
+  useEffect(() => {
+    if (state?.inviteOnCreate) navigate(".", { replace: true, state: null });
+  }, [navigate, state]);
   const { moduleById } = usePlatform();
   const capabilities = moduleById("coc7")?.capabilities;
   const enrollment = capabilities?.includes("coc7.enrollment-v1");
@@ -506,7 +575,7 @@ function ScenarioDetail({ id }: { id: string }) {
   const submitting = useRef(false);
   // An unrelated roster change can remount the picker. Keep the pending key (which
   // may include a password) in memory only, scoped to this user, session and table.
-  const pendingCopy = useRef<{ key: string; id: string } | null>(null);
+  const pendingCopy = useRef<PendingCopy>(null);
   const participant =
     s && Array.isArray(s.participants)
       ? s.participants.find((p) => p.userId === user?.id)
@@ -543,17 +612,16 @@ function ScenarioDetail({ id }: { id: string }) {
     setBusy(true);
     setError("");
     try {
-      let request: unknown = body;
-      if (copying) {
-        const key = JSON.stringify(body);
-        if (pendingCopy.current?.key !== key)
-          pendingCopy.current = { key, id: createOperationId() };
-        request = { ...body, operationId: pendingCopy.current.id };
-      } else pendingCopy.current = null;
+      if (path !== "join") pendingCopy.current = null;
+      const request = path === "join" ? joinRequest(body, pendingCopy) : body;
       const updated = await post<Scenario>("/coc7/scenarios/" + id + "/" + path, request);
       if (!isCurrentSession(sessionGen)) return;
       pendingCopy.current = null;
       setJoin(false);
+      if (path === "leave" && s?.visibility === "unlisted") {
+        navigate("/coc/scenarios?scope=mine", { replace: true });
+        return;
+      }
       if (path === "join" && updated?.id === id) {
         setData((prev) => (prev && prev.version >= updated.version ? prev : updated));
         return;
@@ -562,22 +630,7 @@ function ScenarioDetail({ id }: { id: string }) {
       if (path === "start" && isCurrentSession(sessionGen)) navigate("/coc/rooms/" + id);
     } catch (e) {
       if (!isCurrentSession(sessionGen) || (copying && !pendingCopy.current)) return;
-      if (
-        copying &&
-        (!(e instanceof ApiError) ||
-          !e.status ||
-          e.status >= 500 ||
-          e.status === 408 ||
-          e.status === 429 ||
-          e.code === "COC_BUSY")
-      ) {
-        setError(
-          "尚未确认是否已报名。请保持原卡、版本和密码不变，再次点击「复制并加入调查」重试同一次报名。",
-        );
-      } else {
-        pendingCopy.current = null;
-        setError((e as Error).message);
-      }
+      setError(joinFailure(e, pendingCopy));
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -592,6 +645,11 @@ function ScenarioDetail({ id }: { id: string }) {
       </Link>
       <section className="abyss-scenario-header">
         <span className={"abyss-tag " + s.status}>{statusLabel[s.status]}</span>
+        {s.visibility === "unlisted" ? (
+          <span className="abyss-tag">非公开</span>
+        ) : (
+          s.private && <span className="abyss-tag">公开 · 需密码</span>
+        )}
         <h1>{s.title}</h1>
         <p>
           {s.era} · 守密人 {s.keeperName}
@@ -610,6 +668,11 @@ function ScenarioDetail({ id }: { id: string }) {
             )}
           {own && recruiting && (
             <>
+              <InviteControls
+                tableId={s.id}
+                defaultOpen={inviteOnCreate}
+                onClose={() => void refresh()}
+              />
               <button onClick={() => setEdit(true)}>编辑剧本</button>
               <button
                 className="abyss-primary"
@@ -660,7 +723,7 @@ function ScenarioDetail({ id }: { id: string }) {
               <ArrowUpRight size={17} />
             </Link>
           )}
-          {platformGm && s.status !== "completed" && (
+          {platformGm && s.visibility !== "unlisted" && s.status !== "completed" && (
             <Link to={`/workspace/grants?module=coc7&tableId=${encodeURIComponent(s.id)}`}>
               移交主持
             </Link>
@@ -668,12 +731,16 @@ function ScenarioDetail({ id }: { id: string }) {
         </div>
       </section>
       <CocError error={loadError || (join ? "" : error)} />
+      {recruiting && participant && s.visibility === "unlisted" && (
+        <p className="abyss-muted">已报名。退出后如需再次报名，请使用有效邀请码或新的好友邀请。</p>
+      )}
       {recruiting && participant?.copied && (
         <CopyNotice key={participant.characterId} participant={participant} />
       )}
       {own && recruiting && dismissed?.version === s.version && (
         <p className="abyss-review-summary" role="status">
           已清退「{dismissed.name}」的报名，席位已释放。
+          {s.visibility === "unlisted" && "旧邀请码已失效，如需补人请重新生成并分享。"}
         </p>
       )}
       {enrollment && recruiting && !own && participant && (
@@ -735,6 +802,11 @@ function ScenarioDetail({ id }: { id: string }) {
               <Users size={18} />
               同行者
             </h3>
+            {participant && (
+              <div className="abyss-actions">
+                守密人 {s.keeperName} <AddFriend tableId={s.id} userId={s.keeperId} />
+              </div>
+            )}
             {s.participants.map((p) => (
               <div className="abyss-roster" key={p.userId}>
                 <span>{p.characterName.slice(0, 1)}</span>
@@ -749,6 +821,9 @@ function ScenarioDetail({ id }: { id: string }) {
                     <b>{p.characterName}</b>
                   )}
                   <small>{p.displayName}</small>
+                  {(own || participant) && p.userId !== user?.id && (
+                    <AddFriend tableId={s.id} userId={p.userId} />
+                  )}
                   {p.copied && <span className="abyss-tag">独立副本</span>}
                   <span className={"abyss-tag review-" + (p.review?.status ?? "pending")}>
                     {reviewLabel[p.review?.status ?? "pending"]}

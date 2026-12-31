@@ -70,12 +70,14 @@ export function createTableChannel(
     try {
       await check();
       const record = await tables.get(tableId);
-      if (!record) throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
+      if (!record || (record.unlisted && options.spectators(record.module) === undefined))
+        throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
       const spectators = options.spectators(record.module);
       if (spectators === undefined)
         throw new ApiError(503, "TABLE_UNAVAILABLE", "这张桌所属的规则模块暂不可用。");
       const seats = await tables.seats(tableId);
-      if (!seats) throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
+      if (!seats || (seats.table.unlisted && !seats.of(socket.data.user as AuthUser).viewer))
+        throw new ApiError(404, "TABLE_NOT_FOUND", "没有找到这张桌。");
       if (!admitted(seats.of(socket.data.user as AuthUser), spectators))
         throw new ApiError(403, "TABLE_FORBIDDEN", "只有这张桌的主持人和玩家可以接收它的推送。");
       if (pending(socket).get(tableId) !== token)

@@ -19,6 +19,8 @@ import { createTable, listTables, prepareTableCreation } from "./api";
 import { genericTableStatusLabels } from "./helpers";
 import { usePlatform } from "./PlatformProvider";
 import { useGenericTableListRealtime } from "./realtime";
+import { useSocialEnabled } from "./social/api";
+import { SocialEntry } from "./social/Entry";
 import { noRelease, ReleasePicker, type ReleaseChoice } from "./ReleasePicker";
 import { studioLaunch, takeRelease } from "./versions";
 import "./release-picker.css";
@@ -45,9 +47,15 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
   const { user, meLoaded, refreshMe, sessionGen } = useAuth();
   const { moduleById, loading: modulesLoading, hasCapability } = usePlatform();
   const module = moduleById(moduleId);
+  const social = useSocialEnabled();
+  const mine = social && searchParams.get("scope") === "mine";
+  const hosting = mine && searchParams.get("role") === "host";
 
   const [status, setStatus] = useState<GenericTableStatus | "all">("all");
-  const [tables, setTables] = useState<GenericTable[]>([]);
+  const [result, setResult] = useState<{ mine: boolean; tables: GenericTable[] }>();
+  // A scope switch must never paint the previous personal response under the public heading.
+  const tables =
+    result?.mine === mine ? result.tables.filter((t) => !hosting || t.access.host) : [];
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
@@ -56,6 +64,8 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [password, setPassword] = useState("");
+  const [unlisted, setUnlisted] = useState(false);
+  const lostVisibility = unlisted && !social;
   const [ruleSet, setRuleSet] = useState("");
   const [allowMulticlass, setAllowMulticlass] = useState(false);
   const canSetMulticlass = supportsMulticlass(module, hasCapability);
@@ -92,28 +102,33 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
   const load = useCallback(async () => {
     const seq = ++reqStateRef.current.seq;
     if (!moduleId || !module || module.state !== "running" || !module.tables.generic) {
-      setTables([]);
+      setResult(undefined);
       setLoading(false);
       return;
     }
     const gen = sessionGeneration();
     setError("");
     try {
-      const list = await listTables(moduleId, status === "all" ? undefined : status);
+      const list = await listTables(
+        moduleId,
+        status === "all" ? undefined : status,
+        mine ? "mine" : undefined,
+      );
       if (!isCurrentSession(gen) || seq !== reqStateRef.current.seq) return;
-      setTables(list);
+      setResult({ mine, tables: mine ? list : list.filter((t) => t.visibility !== "unlisted") });
     } catch (e) {
       if (!isCurrentSession(gen) || seq !== reqStateRef.current.seq) return;
+      if (mine) setResult(undefined);
       setError((e as Error).message);
     } finally {
       if (isCurrentSession(gen) && seq === reqStateRef.current.seq) setLoading(false);
     }
-  }, [moduleId, module, status]);
+  }, [moduleId, module, status, mine]);
 
   useEffect(() => {
     const reqState = reqStateRef.current;
     setLoading(true);
-    setTables([]);
+    setResult(undefined);
     void load();
     return () => {
       reqState.seq++;
@@ -130,8 +145,26 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
   const isCustomTroupe = isCustomTroupeModule(module);
   const wantsCreate = searchParams.get("create") === "1";
 
+  function showScope(scope: "public" | "mine" | "host") {
+    const next = new URLSearchParams(searchParams);
+    if (scope === "public") next.delete("scope");
+    else next.set("scope", "mine");
+    if (scope === "host") next.set("role", "host");
+    else next.delete("role");
+    setStatus("all");
+    setSearchParams(next);
+  }
+
+  function enterCreatedTable(id: string) {
+    navigate(`/workspace/tables/${encodeURIComponent(id)}`, {
+      state: social ? { inviteOnCreate: true } : null,
+    });
+  }
+
   const openCreate = useCallback((choice: ReleaseChoice) => {
     opRef.current = null;
+    setUnlisted(false);
+    setPassword("");
     setRuleSet("");
     setAllowMulticlass(false);
     setRelease(choice);
@@ -143,6 +176,7 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
 
   function closeCreate() {
     opRef.current = null;
+    setPassword("");
     setRuleSet("");
     setAllowMulticlass(false);
     setRelease(noRelease);
@@ -232,7 +266,10 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
     if (!moduleId || submitting || !isCurrentSession(sessionGen)) return;
-    if (!createdPendingDie && (!canLaunch || releaseBlocked || rulesBlocked || lostMulticlass))
+    if (
+      !createdPendingDie &&
+      (!canLaunch || releaseBlocked || rulesBlocked || lostMulticlass || lostVisibility)
+    )
       return;
     const gen = sessionGeneration();
     const parsedDie = Number(defaultDie.trim());
@@ -263,7 +300,7 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
         setPassword("");
         setDefaultDie("100");
         closeCreate();
-        navigate(`/workspace/tables/${encodeURIComponent(targetId)}`);
+        enterCreatedTable(targetId);
       } catch (err) {
         setCreatedPendingDie((prev) => (prev ? { ...prev, targetDie: parsedDie } : null));
         setCreateError(
@@ -279,7 +316,7 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
     const trimmedSummary = summary.trim();
     if (!trimmedTitle) return;
     if (password && password.length < 4) {
-      setCreateError("私人房间密码至少需要 4 个字符。");
+      setCreateError("加入密码至少需要 4 个字符。");
       return;
     }
     setSubmitting(true);
@@ -292,7 +329,8 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
           ruleSet: ruleSet || undefined,
           allowMulticlass: canSetMulticlass ? allowMulticlass : undefined,
           summary: trimmedSummary || undefined,
-          password: password || undefined,
+          visibility: unlisted ? "unlisted" : undefined,
+          password: unlisted ? undefined : password || undefined,
           diceBotId: external ? choice.id : undefined,
           scenarioReleaseId: release.id,
         },
@@ -329,7 +367,7 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
       setPassword("");
       setDefaultDie("100");
       closeCreate();
-      navigate(`/workspace/tables/${encodeURIComponent(created.id)}`);
+      enterCreatedTable(created.id);
     } catch (err) {
       setCreateError(
         err instanceof ApiError && err.code === "STUDIO_NOT_FOUND"
@@ -357,6 +395,7 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
           </p>
         </div>
         <div className="p-actions">
+          <SocialEntry />
           {supportsStudio && (
             <a className="p-btn" href="/studio-lab.html">
               <BookOpen size={15} />
@@ -395,6 +434,36 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
         </div>
       </div>
 
+      {social && (
+        <div className="p-actions" role="group" aria-label="团桌范围" style={{ marginBottom: 12 }}>
+          <button
+            type="button"
+            className={`p-btn ${!mine ? "primary" : ""}`}
+            aria-pressed={!mine}
+            onClick={() => showScope("public")}
+          >
+            公共大厅
+          </button>
+          <button
+            type="button"
+            className={`p-btn ${mine && !hosting ? "primary" : ""}`}
+            aria-pressed={mine && !hosting}
+            onClick={() => showScope("mine")}
+          >
+            我的团
+          </button>
+          {mine && (
+            <button
+              type="button"
+              className={`p-btn ${hosting ? "primary" : ""}`}
+              aria-pressed={hosting}
+              onClick={() => showScope("host")}
+            >
+              我主持的
+            </button>
+          )}
+        </div>
+      )}
       <div className="p-tabs" role="tablist" aria-label="桌状态筛选">
         {(["all", "recruiting", "active", "ended"] as const).map((tab) => (
           <button
@@ -422,14 +491,20 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
       ) : !tables.length ? (
         <div className="p-empty">
           <h3>暂无符合条件的桌</h3>
-          <p>{canLaunch ? "点击右上角“发起新桌”即可创建。" : "等待主持人发起新桌。"}</p>
+          <p>
+            {mine
+              ? "这里显示你主持或已加入的桌，包括非公开桌。"
+              : canLaunch
+                ? "点击右上角“发起新桌”即可创建。"
+                : "等待主持人发起新桌。"}
+          </p>
         </div>
       ) : (
         <div className="p-grid">
           {tables.map((t) => (
             <section key={t.id} className="p-card">
-              <div className="p-card-head">
-                <div>
+              <div className="p-card-head" style={{ flexWrap: "wrap" }}>
+                <div style={{ overflowWrap: "anywhere" }}>
                   <h2>{t.title}</h2>
                   <small style={{ color: "var(--p-subtle)" }}>
                     主持：{t.hosts.map((h) => h.displayName).join("、") || "—"} · 玩家{" "}
@@ -437,11 +512,15 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
                   </small>
                 </div>
                 <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                  {t.private && (
-                    <span className="p-badge warn" title="需要密码加入">
-                      <Lock size={11} />
-                      私密
-                    </span>
+                  {t.visibility === "unlisted" ? (
+                    <span className="p-badge warn">非公开</span>
+                  ) : (
+                    t.private && (
+                      <span className="p-badge warn" title="需要密码加入">
+                        <Lock size={11} />
+                        公开 · 需密码
+                      </span>
+                    )
                   )}
                   <span
                     className={`p-badge ${
@@ -668,20 +747,69 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
                   </small>
                 </div>
               )}
-              <div className="p-field">
-                <label htmlFor="new-table-password">加入密码（选填，4–64 位，不保存本地）</label>
-                <input
-                  id="new-table-password"
-                  type="password"
-                  className="p-input"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  maxLength={64}
-                  disabled={!!createdPendingDie}
-                  autoComplete="new-password"
-                  placeholder="留空则为公开桌"
-                />
-              </div>
+              {!createdPendingDie && (
+                <fieldset
+                  className="p-field p-rule-picker"
+                  disabled={submitting}
+                  aria-describedby="new-table-visibility-note"
+                >
+                  <legend>可见范围（开桌后不可更改）</legend>
+                  <div className="p-rule-options">
+                    <label>
+                      <input
+                        type="radio"
+                        name="visibility"
+                        value="public"
+                        checked={!unlisted}
+                        onChange={() => {
+                          setUnlisted(false);
+                          setCreateError("");
+                        }}
+                      />
+                      公开
+                    </label>
+                    <label>
+                      <input
+                        type="radio"
+                        name="visibility"
+                        value="unlisted"
+                        disabled={!social}
+                        checked={unlisted}
+                        onChange={() => {
+                          setUnlisted(true);
+                          setPassword("");
+                          opRef.current = null;
+                          setCreateError("");
+                        }}
+                      />
+                      非公开
+                    </label>
+                  </div>
+                  <small id="new-table-visibility-note" aria-live="polite">
+                    {!social
+                      ? "当前服务器不支持非公开桌，请升级服务器后再使用。"
+                      : unlisted
+                        ? "只接受好友邀请或邀请码报名，不在大厅展示。已清空加入密码。开桌后不能改为公开，也不能移交主持。可从「我的团 → 我主持的」找回。"
+                        : "在公共大厅展示。设置密码后，受邀好友也需输入密码。"}
+                  </small>
+                </fieldset>
+              )}
+              {!unlisted && !createdPendingDie && (
+                <div className="p-field">
+                  <label htmlFor="new-table-password">加入密码（选填，4–64 位，不保存本地）</label>
+                  <input
+                    id="new-table-password"
+                    type="password"
+                    className="p-input"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    maxLength={64}
+                    disabled={submitting}
+                    autoComplete="new-password"
+                    placeholder="留空则加入时无需密码"
+                  />
+                </div>
+              )}
               {createError && (
                 <div className="p-alert error" role="alert">
                   {createError}
@@ -698,7 +826,7 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
                         const targetId = createdPendingDie.tableId;
                         setCreatedPendingDie(null);
                         closeCreate();
-                        navigate(`/workspace/tables/${encodeURIComponent(targetId)}`);
+                        enterCreatedTable(targetId);
                       }}
                     >
                       以默认 D100 进入本桌
@@ -724,11 +852,12 @@ function ModuleTables({ moduleId }: { moduleId?: string }) {
                         submitting ||
                         rulesBlocked ||
                         lostMulticlass ||
+                        lostVisibility ||
                         releaseBlocked ||
                         !!(external && !choice.id)
                       }
                     >
-                      {submitting ? "正在创建…" : "确认创建"}
+                      {submitting ? "正在创建…" : unlisted ? "创建非公开桌" : "确认创建"}
                     </button>
                   </>
                 )}

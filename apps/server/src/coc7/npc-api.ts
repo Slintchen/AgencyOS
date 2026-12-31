@@ -20,6 +20,7 @@ import { npcInput, parseNpcText, type NpcInput } from "./npc.js";
 import { damage, percentile, type CocRollContext } from "./rolls.js";
 import { readImageText } from "./ocr.js";
 import { isKeeper } from "./hosts.js";
+import { roomScope } from "./closed-access.js";
 import { messageFields, rollFields } from "./views.js";
 import type { Message } from "./api.js";
 import { noPush, requireMessageMap, type Coc7Push } from "./push.js";
@@ -55,7 +56,7 @@ export async function registerNpcs(
   await npcs.createIndex({ scenarioId: 1, createdAt: 1 });
   const params = (req: FastifyRequest) => req.params as { id: string; npcId: string };
   async function own(req: FastifyRequest, read = false) {
-    const s = await scenarios.findOne({ _id: params(req).id });
+    const s = await scenarios.findOne({ _id: params(req).id, ...roomScope(req.user.id) });
     if (!s) throw new ApiError(404, "COC_SCENARIO", "剧本不存在。");
     if (!isKeeper(s, req.user) && !(read && (await readsSecrets(s, req))))
       throw new ApiError(403, "COC_KEEPER", "只能管理自己剧本的 NPC。");

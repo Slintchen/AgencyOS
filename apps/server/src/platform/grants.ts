@@ -123,14 +123,21 @@ export async function createGrantService(
           : await tables.collection.findOne(
               { _id: id },
               {
-                projection: { status: 1, title: 1, privateSeats: 1, hostIds: 1, participantIds: 1 },
+                projection: {
+                  status: 1,
+                  title: 1,
+                  privateSeats: 1,
+                  unlisted: 1,
+                  hostIds: 1,
+                  participantIds: 1,
+                },
               },
             );
         if (!table) return null;
-        // Managing grants is not a seat. Keep a sealed table's references and title out of
+        // Managing grants is not a seat. Keep isolated and sealed tables' references and title out of
         // the grant view (including on replay) without suppressing the grant's lifecycle.
         const hidden =
-          table.status === "ended" &&
+          (table.unlisted || table.status === "ended") &&
           table.privateSeats &&
           (!viewerId ||
             (!table.hostIds.includes(viewerId) && !table.participantIds.includes(viewerId)));

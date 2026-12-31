@@ -58,8 +58,13 @@ export type GenericTableDoc = {
   participantIds: string[];
   /** Everyone who has ever joined, including those who left. Never shrinks. */
   playedBy: string[];
-  /** A private table's join password (scrypt). Never returned. */
+  /** Omitted on legacy tables, which are public even when they require a password. */
+  visibility?: "public" | "unlisted";
+  /** A public table's optional join password (scrypt). Never returned. */
   passwordHash?: string;
+  /** Private admission sources. Revoking or replacing them bumps the join guard (version). */
+  _invites?: { id: string; target: string; from: string; generation: string; expiresAt: Date }[];
+  _roomCode?: { digest: string; expiresAt: Date };
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
@@ -158,8 +163,19 @@ export type WorkContext = {
   sheetIds: Set<string>;
 };
 
-/** What reads of a table leave out: the journals, sheet work, and the start's snapshot. */
-const hidden = { _freeRolls: 0, _messages: 0, _actions: 0, startedAs: 0 } as const;
+/** Omit admission sources, journals, sheet work, and the start's snapshot. */
+const hidden = {
+  _invites: 0,
+  _roomCode: 0,
+  _freeRolls: 0,
+  _messages: 0,
+  _actions: 0,
+  startedAs: 0,
+} as const;
+
+const listed = { visibility: { $ne: "unlisted" } } as const;
+const currentSeats = (userId: string) => [{ hostIds: userId }, { participantIds: userId }];
+const readable = (userId: string) => ({ $or: [listed, ...currentSeats(userId)] });
 
 /**
  * How long one end, leave or hand-over waits in all for sheet work in progress before answering
@@ -237,7 +253,8 @@ export const createTableSchema = z
     module: z.string().trim().min(1).max(40),
     title: z.string().trim().min(1).max(80),
     summary: z.string().trim().max(2000).default(""),
-    // A private table asks players for this password when they join.
+    visibility: z.enum(["public", "unlisted"]).optional(),
+    // Only public tables may require a password.
     password: z.string().min(4).max(64).optional(),
     operationId: z.uuid().optional(),
     ruleSet: z.string().regex(ruleSetId).optional(),
@@ -248,10 +265,15 @@ export const createTableSchema = z
       .regex(/^[A-Za-z0-9_-]{16,80}$/)
       .optional(),
   })
-  .strict();
+  .strict()
+  .refine((body) => body.visibility !== "unlisted" || body.password === undefined, {
+    path: ["password"],
+    message: "非公开桌不能同时设置加入密码。",
+  });
 export const joinTableSchema = z
   .object({
     password: z.string().max(64).optional(),
+    admission: z.string().min(1).max(256).optional(),
     // The player's sheet of the module's seated kind (GET /modules: sheets).
     sheetId: z.uuid().optional(),
   })
@@ -266,6 +288,7 @@ export const tableQuerySchema = z
   .object({
     module: z.string().trim().min(1).max(40).optional(),
     status: z.enum(genericTableStatuses).optional(),
+    scope: z.enum(["all", "mine"]).optional(),
   })
   .strict();
 export const genericTableRequestSchemas = {
@@ -296,6 +319,7 @@ const projection = (t: GenericTableDoc): TableProjection => ({
   status: t.status,
   hostIds: t.hostIds,
   musicHostTerm: t.musicHostTerm ?? 0,
+  ...(t.visibility === "unlisted" && { privateSeats: true, unlisted: true }),
   participantIds: t.participantIds,
   playedIds: t.playedBy,
   createdBy: t.createdBy,
@@ -364,6 +388,7 @@ function tableView(
     title: t.title,
     summary: t.summary,
     status: t.status,
+    ...(t.visibility !== undefined && { visibility: t.visibility }),
     private: !!t.passwordHash,
     hasScenario: !!t.scenario && (access.host || (access.member && scenarioStarted(t))),
     hosts: t.hostIds.map(person(names)),
@@ -421,7 +446,8 @@ export async function createGenericTables(
     /** A running module's instance, for its hooks; a 503 when it is not running. */
     instance(module: AnyModule): unknown;
     /** A generic table changed (created, joined, left, started, ended, handed over). */
-    changed(table: { id: string; module: string }): void;
+    changed(table: { id: string; module: string; audience?: string[] }): void;
+    admission?: (userId: string, tableId: string, token: string | undefined) => Promise<boolean>;
     /** Puts an admitted message into the table's chat; idempotent (the chat's `publish`). */
     publish(message: AdmittedMessage): Promise<void>;
     /**
@@ -461,6 +487,7 @@ export async function createGenericTables(
     col.createIndex({ createdAt: -1, _id: -1 }),
     // A user's tables in a module (`involving`): every player is in `playedBy`.
     col.createIndex({ hostIds: 1, module: 1 }),
+    col.createIndex({ participantIds: 1, module: 1 }),
     col.createIndex({ playedBy: 1, module: 1 }),
     col.createIndex({ createdBy: 1, module: 1 }),
     col.createIndex(
@@ -488,7 +515,11 @@ export async function createGenericTables(
   async function sync(t: GenericTableDoc) {
     await finishDiceBot(t);
     await deps.tables.sync(projection(t));
-    deps.changed({ id: t._id, module: t.module });
+    deps.changed({
+      id: t._id,
+      module: t.module,
+      ...(t.visibility === "unlisted" && { audience: [...t.hostIds, ...t.participantIds] }),
+    });
   }
   async function names(list: GenericTableDoc[]) {
     const ids = [
@@ -515,13 +546,17 @@ export async function createGenericTables(
     return list.map((t) => tableView(t, access.get(t._id)!, people, genericModule(t.module)!));
   }
 
-  /** A table and its running module; 404 or 503 otherwise. */
-  async function load(id: string) {
-    const doc = await col.findOne({ _id: id }, { projection: hidden });
-    if (!doc) throw notFound();
+  function runningModule(doc: GenericTableDoc) {
     const module = genericModule(doc.module);
     if (!module || !deps.ready(module)) throw unavailable();
-    return { doc, module };
+    return module;
+  }
+
+  /** Check visibility before module availability, including on retries of a mutation. */
+  async function load(user: AuthUser, id: string) {
+    const doc = await col.findOne({ _id: id, ...readable(user.id) }, { projection: hidden });
+    if (!doc) throw notFound();
+    return { doc, module: runningModule(doc) };
   }
 
   /** Even a custom provider must return the requested sheet of the right edition and role.
@@ -855,7 +890,10 @@ export async function createGenericTables(
   ): Promise<TransferResult> {
     const until = Date.now() + workWaitMs;
     for (let attempt = 0; attempt < attempts; attempt++) {
-      const doc = await col.findOne({ _id: tableId, module: moduleId });
+      const doc = await col.findOne(
+        { _id: tableId, module: moduleId, ...listed },
+        { projection: hidden },
+      );
       if (!doc) return "missing";
       if (doc.hostIds.includes(user.id)) {
         // Already moved (a replay, or the next startup): only the record may lag behind.
@@ -876,6 +914,7 @@ export async function createGenericTables(
         },
         {
           $set: { hostIds: [user.id], updatedAt: new Date() },
+          $unset: { _invites: "", _roomCode: "" },
           $inc: { version: 1, musicHostTerm: 1 },
         },
         { returnDocument: "after" },
@@ -933,6 +972,7 @@ export async function createGenericTables(
       title: body.title,
       summary: body.summary,
       status: "recruiting",
+      visibility: body.visibility ?? "public",
       hostIds: [user.id],
       participantIds: [],
       playedBy: [],
@@ -1062,7 +1102,7 @@ export async function createGenericTables(
         freeRolls: module.dice.freeRolls,
         async table(tableId, user) {
           const doc = await col.findOne(
-            { _id: tableId, module: module.id },
+            { _id: tableId, module: module.id, ...readable(user.id) },
             { projection: hidden },
           );
           if (!doc) return null;
@@ -1198,7 +1238,11 @@ export async function createGenericTables(
       });
       const docs = await col
         .find(
-          { module: { $in: modules }, ...(query.status ? { status: query.status } : {}) },
+          {
+            module: { $in: modules },
+            ...(query.status ? { status: query.status } : {}),
+            ...(query.scope === "mine" ? { $or: currentSeats(user.id) } : listed),
+          },
           { projection: hidden },
         )
         .sort({ createdAt: -1, _id: -1 })
@@ -1207,7 +1251,7 @@ export async function createGenericTables(
       return views(user, docs);
     },
     async read(user: AuthUser, id: string) {
-      const { doc } = await load(id);
+      const { doc } = await load(user, id);
       return (await views(user, [doc]))[0];
     },
     /**
@@ -1220,8 +1264,12 @@ export async function createGenericTables(
         .find(
           {
             module: moduleId,
-            // Joining adds a player to `playedBy` in the same write, so it covers `participantIds`.
-            $or: [{ hostIds: user.id }, { playedBy: user.id }, { createdBy: user.id }],
+            // Past participation or creation does not grant access to an unlisted table.
+            $or: [
+              ...currentSeats(user.id),
+              { ...listed, playedBy: user.id },
+              { ...listed, createdBy: user.id },
+            ],
           },
           { projection: hidden },
         )
@@ -1235,7 +1283,10 @@ export async function createGenericTables(
       const wanted = [...new Set(ids.filter((id) => typeof id === "string"))];
       if (!wanted.length) return [];
       const docs = await col
-        .find({ _id: { $in: wanted }, module: moduleId }, { projection: hidden })
+        .find(
+          { _id: { $in: wanted }, module: moduleId, ...readable(user.id) },
+          { projection: hidden },
+        )
         .toArray();
       return entries(user, docs);
     },
@@ -1245,7 +1296,7 @@ export async function createGenericTables(
      * (`due`), or never will (`none`: it ended before tables kept them, or keeps no sheets).
      */
     async at(user: AuthUser, id: string) {
-      const { doc, module } = await load(id);
+      const { doc, module } = await load(user, id);
       return {
         table: hookView(doc),
         module,
@@ -1257,9 +1308,12 @@ export async function createGenericTables(
             : ("none" as const),
       };
     },
-    /** A table as its module's hooks see it, whoever asks. */
+    /** Internal tactical cards only; user-facing callers must go through `at`. */
     async table(id: string) {
-      return hookView((await load(id)).doc);
+      const doc = await col.findOne({ _id: id }, { projection: hidden });
+      if (!doc) throw notFound();
+      runningModule(doc);
+      return hookView(doc);
     },
     /**
      * Has the module keep the sheets of an ended table whose snapshot is still due (see `end`),
@@ -1282,6 +1336,7 @@ export async function createGenericTables(
           {
             module: moduleId,
             status: { $ne: "ended" },
+            $and: [readable(user.id)],
             $or: [{ "seats.sheetId": { $in: ids } }, { "npcs.sheetId": { $in: ids } }],
           },
           { projection: hidden },
@@ -1558,7 +1613,7 @@ export async function createGenericTables(
       if (!deps.ready(module)) throw unavailable();
       if (body.allowMulticlass !== undefined && !supportsMulticlass(module))
         throw new ApiError(400, "TABLE_RULE_SET", "此模块不支持设置兼职规则。");
-      const { operationId, password, allowMulticlass, ...fields } = body;
+      const { operationId, password, visibility, allowMulticlass, ...fields } = body;
       // The password itself is never part of the stored request hash; a replay is checked
       // against the table's salted hash instead.
       const requestHash = createHash("sha256")
@@ -1566,6 +1621,7 @@ export async function createGenericTables(
         .update(
           JSON.stringify({
             ...fields,
+            ...(visibility === "unlisted" && { visibility }),
             ...(allowMulticlass && { allowMulticlass }),
             private: !!password,
           }),
@@ -1673,29 +1729,51 @@ export async function createGenericTables(
     async join(
       user: AuthUser,
       id: string,
-      { password, sheetId }: { password?: string; sheetId?: string },
+      { password, sheetId, admission }: z.infer<typeof joinTableSchema>,
     ) {
-      const loaded = await load(id);
-      const module = loaded.module;
-      let doc = loaded.doc;
-      const check = (t: GenericTableDoc) => {
-        if (t.hostIds.includes(user.id))
+      // A concurrent success may already have consumed this caller's invitation.
+      const joinedOrThrow = async (failure: ApiError) => {
+        const current = await col.findOne(
+          { _id: id, participantIds: user.id },
+          { projection: hidden },
+        );
+        if (!current) throw failure;
+        runningModule(current);
+        return (await views(user, [current]))[0];
+      };
+      for (let attempt = 0; attempt < attempts; attempt++) {
+        // Read the version BEFORE checking the source. Withdrawal and rotation bump it,
+        // so a lost race requires fresh admission, not just another seat write.
+        const doc = await col.findOne({ _id: id }, { projection: hidden });
+        if (!doc) throw notFound();
+        const host = doc.hostIds.includes(user.id);
+        const seated = doc.participantIds.includes(user.id);
+        if (
+          doc.visibility === "unlisted" &&
+          !host &&
+          !seated &&
+          (await deps.admission?.(user.id, id, admission)) !== true
+        )
+          return joinedOrThrow(notFound());
+        const module = runningModule(doc);
+        if (host)
           throw new ApiError(
             409,
             "TABLE_HOST_CANNOT_JOIN",
             "主持人不能以玩家身份加入自己主持的桌。",
           );
-        if (t.participantIds.includes(user.id)) return false;
-        if (t.status !== "recruiting")
+        if (seated) return (await views(user, [doc]))[0];
+        if (doc.status !== "recruiting")
           throw new ApiError(409, "TABLE_NOT_RECRUITING", "这张桌已经停止招募。");
         // A former host's sheet may still sit there as an NPC.
-        if (sheetId && (t.npcs ?? []).some((s) => s.sheetId === sheetId)) throw seatedThere();
-        return true;
-      };
-      if (!check(doc)) return (await views(user, [doc]))[0];
-      if (doc.passwordHash && !(await verifyPassword(password ?? "", doc.passwordHash)))
-        throw new ApiError(403, "TABLE_PASSWORD", "这是私人桌，请输入正确的密码。");
-      for (let attempt = 0; attempt < attempts; attempt++) {
+        if (sheetId && (doc.npcs ?? []).some((s) => s.sheetId === sheetId)) throw seatedThere();
+        // Passwords cannot change after creation; verify once even on retries.
+        if (
+          !attempt &&
+          doc.passwordHash &&
+          !(await verifyPassword(password ?? "", doc.passwordHash))
+        )
+          throw new ApiError(403, "TABLE_PASSWORD", "这张桌需要密码，请输入正确的密码。");
         const sheet = await seatFor(user, module, doc, sheetId, "player");
         // The module may refuse. Its decision holds only for the table it saw: the write
         // requires the same version, and a table that changed meanwhile is shown to it again.
@@ -1717,6 +1795,7 @@ export async function createGenericTables(
                 ...(sheet ? { seats: { userId: user.id, sheetId: sheet.id } } : {}),
               },
               $addToSet: { playedBy: user.id },
+              $pull: { _invites: { target: user.id } },
               $set: { updatedAt: new Date() },
               $inc: { version: 1 },
             },
@@ -1727,15 +1806,13 @@ export async function createGenericTables(
           await sync(joined);
           return (await views(user, [joined]))[0];
         }
-        doc = (await load(id)).doc;
-        if (!check(doc)) return (await views(user, [doc]))[0];
       }
-      throw busy();
+      return joinedOrThrow(busy());
     },
     async leave(user: AuthUser, id: string) {
       const until = Date.now() + workWaitMs;
       for (let attempt = 0; attempt < attempts; attempt++) {
-        const { doc } = await load(id);
+        const { doc } = await load(user, id);
         if (!doc.participantIds.includes(user.id)) return (await views(user, [doc]))[0];
         if (doc.status !== "recruiting") throw wrongStatus();
         // Work on the player's sheet in progress here (theirs, or a host's) finishes first. The
@@ -1765,6 +1842,17 @@ export async function createGenericTables(
         );
         if (left) {
           await sync(left);
+          // The caller no longer has access. Acknowledge the leave without disclosing
+          // players, NPCs or other changes made after their last authorized snapshot.
+          if (left.visibility === "unlisted") {
+            const receipt = {
+              ...doc,
+              participantIds: doc.participantIds.filter((p) => p !== user.id),
+              seats: doc.seats?.filter((s) => s.userId !== user.id),
+              version: left.version,
+            };
+            return (await views(user, [receipt]))[0];
+          }
           return (await views(user, [left]))[0];
         }
       }
@@ -1776,7 +1864,7 @@ export async function createGenericTables(
      * that is already there answers the table as it is.
      */
     async seatNpc(user: AuthUser, id: string, sheetId: string) {
-      const { doc, module } = await load(id);
+      const { doc, module } = await load(user, id);
       const check = (t: GenericTableDoc) => {
         if (!t.hostIds.includes(user.id)) throw hostRequired();
         if ((t.npcs ?? []).some((s) => s.sheetId === sheetId)) return false;
@@ -1812,7 +1900,7 @@ export async function createGenericTables(
           await sync(seated);
           return (await views(user, [seated]))[0];
         }
-        const now = (await load(id)).doc;
+        const now = (await load(user, id)).doc;
         if (!check(now)) return (await views(user, [now]))[0];
       }
       throw busy();
@@ -1824,7 +1912,7 @@ export async function createGenericTables(
     async unseatNpc(user: AuthUser, id: string, sheetId: string) {
       const until = Date.now() + workWaitMs;
       for (let attempt = 0; attempt < attempts; attempt++) {
-        const { doc } = await load(id);
+        const { doc } = await load(user, id);
         if (!doc.hostIds.includes(user.id)) throw hostRequired();
         if (!(doc.npcs ?? []).some((s) => s.sheetId === sheetId))
           return (await views(user, [doc]))[0];
@@ -1853,7 +1941,7 @@ export async function createGenericTables(
       throw busy();
     },
     async start(user: AuthUser, id: string) {
-      const { doc, module } = await load(id);
+      const { doc, module } = await load(user, id);
       if (!doc.hostIds.includes(user.id)) throw hostRequired();
       if (doc.status !== "recruiting") throw wrongStatus();
       await validateTacticalStart(db, module, deps.instance, projection(doc), hookView(doc));
@@ -1869,6 +1957,7 @@ export async function createGenericTables(
               version: { $add: ["$version", 1] },
             },
           },
+          { $unset: ["_invites", "_roomCode"] },
           {
             $set: {
               startedAs: {
@@ -1883,7 +1972,7 @@ export async function createGenericTables(
         { returnDocument: "after", projection: hidden },
       );
       if (!started) {
-        const now = (await load(id)).doc;
+        const now = (await load(user, id)).doc;
         if (now.hostIds.includes(user.id) && now.status === "recruiting") throw busy();
         throw now.hostIds.includes(user.id) ? wrongStatus() : hostRequired();
       }
@@ -1892,7 +1981,7 @@ export async function createGenericTables(
       return (await views(user, [started]))[0];
     },
     async end(user: AuthUser, id: string) {
-      const { doc, module } = await load(id);
+      const { doc, module } = await load(user, id);
       if (!doc.hostIds.includes(user.id)) throw hostRequired();
       const until = Date.now() + workWaitMs;
       for (let attempt = 0; attempt < attempts; attempt++) {
@@ -1919,6 +2008,7 @@ export async function createGenericTables(
               // The sheets seated now are kept by the module (below), before its `ended` hook.
               ...(deps.keepsSheets(module) ? { snapshotDue: true as const } : {}),
             },
+            $unset: { _invites: "", _roomCode: "" },
             $inc: { version: 1 },
           },
           { returnDocument: "after", projection: hidden },
@@ -1929,7 +2019,7 @@ export async function createGenericTables(
           await react(module, id);
           return (await views(user, [ended]))[0];
         }
-        const now = (await load(id)).doc;
+        const now = (await load(user, id)).doc;
         if (!now.hostIds.includes(user.id)) throw hostRequired();
         if (now.status === "ended") throw wrongStatus();
       }

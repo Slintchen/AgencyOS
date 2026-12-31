@@ -2,6 +2,7 @@ import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 import { ApiError, type StudioExecution } from "../sdk/index.js";
 import type { Card, Coc7Context, Scenario } from "./api.js";
+import { roomScope } from "./closed-access.js";
 import type { Coc7Push } from "./push.js";
 import { normalizedSheet } from "./sheet.js";
 import { hasStudioChapter } from "./studio.js";
@@ -89,7 +90,7 @@ export async function registerSuggestions(ctx: Coc7Context, push: Coc7Push) {
 
   async function load(req: FastifyRequest, hostOnly: boolean) {
     const tableId = z.uuid().parse((req.params as { id: string }).id);
-    const s = await scenarios.findOne({ _id: tableId });
+    const s = await scenarios.findOne({ _id: tableId, ...roomScope(req.user.id) });
     if (!s?._studio || !s.createdBy)
       throw new ApiError(404, "STUDIO_NOT_FOUND", "找不到本桌的剧本。");
     if ((hostOnly && s.keeperId !== req.user.id) || !hasStudioChapter(s, req.user.id))

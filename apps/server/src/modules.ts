@@ -14,4 +14,5 @@ export function companyDirectory(
 }
 // The only bundled module with pre-platform table music documents and routes.
 export const legacyMusicOwner: AnyModule = coc7Module;
+export const investigationRooms = { owner: coc7Module as AnyModule, collection: "coc7Scenarios" };
 export const bundledModules: readonly AnyModule[] = [triangleModule, coc7Module];

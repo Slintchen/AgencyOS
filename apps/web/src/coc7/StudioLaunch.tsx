@@ -44,7 +44,7 @@ export function prepareInvestigation(
 export function launchFailure(error: unknown) {
   if (error instanceof ApiError) {
     if (!error.status || error.status >= 500 || error.code === "COC_BUSY")
-      return "尚未确认是否已发布。请保持表单不变，稍后再次点击「发布调查启事」找回原桌；改动后提交会发起新调查。";
+      return "尚未确认是否已发布。请保持表单不变，稍后再次提交找回原桌；改动后提交会发起新调查。";
     if (error.code === "COC_OPERATION_CONFLICT")
       return "该操作编号已用于不同的调查，请先核对已发布的启事。";
     if (error.code === "STUDIO_NOT_FOUND" || error.code === "STUDIO_MODULE")
@@ -105,9 +105,7 @@ export function StudioLaunch({
       </summary>
       {open && (
         <>
-          <p>
-            选版信息仅供守密人核对，发布启事后不能换版。公开名称和简介由你填写，不会从原稿复制。
-          </p>
+          <p>选版信息仅供守密人核对，开桌后不能换版。招募名称和简介由你填写，不会从原稿复制。</p>
           <ReleasePicker
             moduleId={catalog ? "coc7" : undefined}
             choice={choice}

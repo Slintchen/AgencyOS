@@ -94,7 +94,7 @@ export async function registerRecovery(
     if (s._recovery) await finish(s._recovery);
 
   app.post("/api/v1/coc7/scenarios/:id/recovery", async (req) => {
-    const s = await access.loadScenario((req.params as { id: string }).id);
+    const s = await access.loadScenario((req.params as { id: string }).id, req);
     if (s.keeperId !== req.user.id)
       throw new ApiError(403, "COC_KEEPER", "仅本桌守密人可裁定伤势。");
     const b = schema.parse(req.body);
@@ -154,7 +154,7 @@ export async function registerRecovery(
       { $set: { _recovery: pending }, $inc: { _recoveryEpoch: 1 } },
     );
     if (!acquired.matchedCount) {
-      const latest = await access.loadScenario(s._id);
+      const latest = await access.loadScenario(s._id, req);
       if (latest._recovery?.fingerprint === fingerprint) await finish(latest._recovery);
       const current = await load();
       if (current && replay(current, b.operationId, fingerprint)) return success;

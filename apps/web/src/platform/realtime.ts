@@ -43,6 +43,24 @@ const sheetListeners = new Map<string, Set<SheetListener>>();
 const liveWatchers = new Set<() => void>();
 const noticeListeners = new Map<string, Set<NoticeListener>>();
 const scenarioListeners = new Set<(tableId: string) => void>();
+const socialListeners = new Set<() => void>();
+export function subscribeSocial(refresh: () => void) {
+  socialListeners.add(refresh);
+  ensureSocket();
+  const visible = () => {
+    if (!document.hidden) refresh();
+  };
+  document.addEventListener("visibilitychange", visible);
+  window.addEventListener("focus", visible);
+  const timer = window.setInterval(visible, 60_000);
+  return () => {
+    socialListeners.delete(refresh);
+    document.removeEventListener("visibilitychange", visible);
+    window.removeEventListener("focus", visible);
+    window.clearInterval(timer);
+    releaseSocketIfUnused();
+  };
+}
 let capabilities: string[] | undefined;
 
 let hasTablePush: boolean | null = null;
@@ -108,6 +126,7 @@ function hasAnyListeners() {
     tableListeners.size > 0 ||
     noticeListeners.size > 0 ||
     scenarioListeners.size > 0 ||
+    socialListeners.size > 0 ||
     listListeners.size > 0 ||
     sheetListeners.size > 0
   );
@@ -134,6 +153,7 @@ function ensureSocket() {
       joinTableChannel(tableId);
     listListeners.forEach((fn) => fn({}));
     scenarioListeners.forEach((fn) => fn(""));
+    socialListeners.forEach((fn) => fn());
     for (const [sheetId, set] of sheetListeners.entries()) {
       set.forEach((fn) => fn({ sheetId }));
     }
@@ -166,6 +186,9 @@ function ensureSocket() {
   });
   next.on("coc7:scenarios", (event: { tableId?: string }) => {
     if (next === socket) scenarioListeners.forEach((fn) => fn(event?.tableId ?? ""));
+  });
+  next.on("social:changed", () => {
+    if (next === socket) socialListeners.forEach((fn) => fn());
   });
   for (const name of noticeEvents)
     next.on(name, (payload: { tableId?: string } | undefined) => {

@@ -149,6 +149,8 @@ export type Scenario = {
   scheduledAt: string;
   startMode?: "scheduled" | "when_full" | "unscheduled" | "legacy";
   scheduledFor?: string | null;
+  /** Older investigations are listed publicly, even when password protected. */
+  visibility?: "public" | "unlisted";
   /** Joining asks for the keeper's room password. */
   private?: boolean;
   /** The server has verified both the binding and this viewer's right to read it. */

@@ -17,6 +17,8 @@ export type TableStatus = (typeof tableStatuses)[number];
 export type TableProjection = {
   /** Isolated or sealed tables allow only seats, including for platform administrators. */
   privateSeats?: boolean;
+  /** Unlisted even before and after sealing. Set once at creation. */
+  unlisted?: true;
   id: string;
   module: string;
   kind: string;
@@ -160,6 +162,7 @@ export async function createTableService(
       {
         $set: {
           ...(t.privateSeats ? { privateSeats: true } : {}),
+          ...(t.unlisted ? { unlisted: true } : {}),
           module: state("module", t.module),
           kind: state("kind", t.kind),
           title: state("title", t.title),

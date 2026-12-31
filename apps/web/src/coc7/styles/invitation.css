@@ -1,0 +1,47 @@
+.soc-panel .coc-invitation {
+  margin-top: 12px;
+}
+.soc-panel .coc-invitation :is(.abyss-card-options, .abyss-join-mode) {
+  max-height: none;
+  margin: 0;
+}
+.soc-panel .coc-invitation :is(.abyss-card-options, .abyss-join-mode) label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  margin-top: 6px;
+  border: 1px solid var(--soc-line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.soc-panel .coc-invitation label:has(:checked) {
+  border-color: var(--soc-accent);
+  background: var(--soc-tint);
+}
+.soc-panel .coc-invitation input[type="radio"] {
+  flex: none;
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--soc-accent);
+}
+.soc-panel .coc-invitation small {
+  display: block;
+  color: var(--soc-muted);
+}
+.soc-panel .coc-invitation :is(.abyss-search, .abyss-history-pages) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--soc-muted);
+}
+.soc-panel .coc-invitation .abyss-history-pages {
+  flex-wrap: wrap;
+}
+.soc-panel .coc-invitation .abyss-history-filters {
+  margin: 0;
+}

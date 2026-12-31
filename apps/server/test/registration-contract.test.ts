@@ -6,7 +6,7 @@ import { protocolInfo } from "../src/protocol.js";
 import { requestSchemas } from "../src/request-schemas.js";
 
 test("registration policy and code are public; policy changes and statistics require a session", () => {
-  assert.equal(openapi.info.version, "1.61.0");
+  assert.equal(openapi.info.version, "1.62.0");
   assert.ok(protocolInfo.capabilities.includes("auth.registration-email-v1"));
   const ajv = contractAjv();
   const closer = contractCloser(openapi.components);
