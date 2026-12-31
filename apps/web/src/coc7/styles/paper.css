@@ -173,29 +173,6 @@
   background: #ebe2cbe6;
   box-shadow: none;
 }
-.abyss-rules h3 {
-  margin: 22px 0 8px;
-  color: var(--blood-ink);
-}
-.abyss-rules p {
-  line-height: 1.95;
-}
-@media (min-width: 760px) {
-  .abyss-rules {
-    columns: 2;
-    column-gap: 34px;
-    column-rule: 1px solid var(--rule);
-  }
-  .abyss-rules h3 {
-    break-after: avoid;
-  }
-  .abyss-rules h3:first-child {
-    margin-top: 0;
-  }
-  .abyss-rules p {
-    break-inside: avoid;
-  }
-}
 @media (max-width: 850px) {
   .abyss-main > main,
   .abyss-modal {

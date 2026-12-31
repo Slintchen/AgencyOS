@@ -73,6 +73,13 @@ The default panel is 调查背景音乐 when available. On a [server with table 
 - **Everyone, including the keeper:** 本桌播放中 describes the table, not your speakers. Choose 加入聆听 and check 本机. If the browser blocks playback, choose 点击恢复播放. Volume and 退出聆听 affect only this device. Each listener needs permission; NetEase group playback is unverified.
 - **Account owner:** in 个人资料 → 音乐账号, confirm removal to revoke that account's links across all tables, even if you no longer host. A legacy login can only be cleared here. This panel does not connect new accounts.
 
+## Quick reference
+
+Open **速查表** from the module sidebar, the room's **规则与裁定** tools or the mobile dossier. Lookups are local: they never roll dice, send messages or change a sheet.
+
+- **疯狂速查表**: select a rolled 1D10 result to compare immediate and summary bouts side by side (stacked on phones). Select **全部** for all ten rows. The keeper records decisions separately in **理智与疯狂**.
+- **信誉速查表**: choose 1920s or modern dollars and enter Credit Rating (CR, 0–99) to see cash, other assets and spending level. Use the sheet's custom table for other eras or currencies.
+
 ## Clear display
 
 Turn on **夜间模式** (night mode) in the sidebar for dark paper and warm, light text in rooms, whispers, dialogs and the detached map. It defaults to off and is remembered in this browser, independently of the hall theme and weathering switch.

@@ -882,7 +882,7 @@ function InvestigationRoom() {
             <div className="field-page" id="field-rulings">
               <button className="abyss-rules-button" onClick={() => setRules(true)}>
                 <BookOpen size={18} />
-                规则备忘
+                速查表
               </button>
               <p className="abyss-muted">理智损失、伤害与疯狂由守密人裁定并记录。</p>
               {access &&

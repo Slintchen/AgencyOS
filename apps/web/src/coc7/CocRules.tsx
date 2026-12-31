@@ -1,35 +1,175 @@
+import { useState } from "react";
 import { CocModal } from "./shared";
+import { bouts, creditAt, money, tiers, type Era } from "./quickReference";
+import "./quickReference.css";
 
 export function CocRules({ close }: { close: () => void }) {
+  const [madness, setMadness] = useState(true);
+  const [die, setDie] = useState(0);
+  const [era, setEra] = useState<Era>("1920s");
+  const [input, setInput] = useState("");
+  const match = creditAt(input, era);
   return (
-    <CocModal title="调查员规则备忘" close={close} wide>
-      <div className="abyss-rules">
-        <h3>百分骰检定</h3>
-        <p>
-          掷 1D100，将结果与人物卡数值比较。通常成功 ≤ 原值，困难成功 ≤ 一半值，极难成功 ≤
-          五分之一值，向下取整。01 为大成功；100 为大失败，检定值低于 50 时 96～100 均为大失败。
-        </p>
-        <h3>奖励与惩罚骰</h3>
-        <p>
-          共用一枚个位骰，额外掷十位骰。奖励取较小的组合，惩罚取较大的组合。00 与 0 组成
-          100。界面支持至多两枚净奖励或净惩罚骰。
-        </p>
-        <h3>理智、幸运与伤害</h3>
-        <p>
-          理智与幸运直接使用当前值。理智损失、伤害、疯狂、孤注一掷及对抗的后果由守密人裁定；守密人可在人物档案中更新
-          HP、MP、理智和幸运。记录检定并不自动扣除理智或 HP。
-        </p>
-        <h3>本平台建卡约定</h3>
-        <p>
-          每次生成五组：力量、体质、敏捷、外貌、意志用 3D6×5（15～90）；体型、智力、教育用
-          (2D6+6)×5（40～90）。选择一组保存。购点计入八项属性之和，幸运按 3D6×5 单独生成。
-        </p>
-        <p>
-          职业点按职业公式计算，兴趣点为智力×2。录入最终属性；年龄调整、职业任选项和导入卡成长由守密人核对。表格导入的随机来源为玩家声明。
-        </p>
-        <a href="https://www.chaosium.com/cthulhu-quickstart/" target="_blank" rel="noreferrer">
-          查阅 Chaosium 官方免费快速规则 ↗
-        </a>
+    <CocModal title="速查表" close={close} wide>
+      <div className="coc-reference">
+        <div className="ref-switch" role="group" aria-label="选择速查表">
+          <button type="button" aria-pressed={madness} onClick={() => setMadness(true)}>
+            疯狂速查表
+          </button>
+          <button type="button" aria-pressed={!madness} onClick={() => setMadness(false)}>
+            信誉速查表
+          </button>
+        </div>
+        {madness ? (
+          <>
+            <div className="ref-die" role="group" aria-label="按 1D10 点数筛选症状">
+              <button type="button" aria-pressed={!die} onClick={() => setDie(0)}>
+                全部
+              </button>
+              {bouts.map((_, i) => (
+                <button
+                  type="button"
+                  key={i}
+                  aria-pressed={die === i + 1}
+                  onClick={() => setDie(i + 1)}
+                >
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+            <table className="ref-bouts" aria-label="疯狂发作症状对照">
+              <thead>
+                <tr>
+                  <th scope="col">1D10</th>
+                  <th scope="col">
+                    即时症状 <span>战斗中 · 1D10 轮</span>
+                  </th>
+                  <th scope="col">
+                    总结症状 <span>独处或跳过时段 · 1D10 小时</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {bouts.map(
+                  ({ immediate, summary }, i) =>
+                    (!die || die === i + 1) && (
+                      <tr key={i}>
+                        <th scope="row">{i + 1}</th>
+                        <td>
+                          <small>即时 · 1D10 轮</small>
+                          <strong>{immediate[0]}</strong>
+                          {immediate[1]}
+                        </td>
+                        <td>
+                          <small>总结 · 1D10 小时</small>
+                          <strong>{summary[0]}</strong>
+                          {summary[1]}
+                        </td>
+                      </tr>
+                    ),
+                )}
+              </tbody>
+            </table>
+            <div className="ref-notes">
+              <p>
+                <b>何时发作</b>：清醒时单次损失 ≥ 5 SAN，INT
+                检定成功可判临时疯狂；一天内累计损失达到日初 SAN 的 1/5（向下取整，至少 1
+                点），可判不定性疯狂。SAN 归零时优先复核永久性疯狂。
+              </p>
+              <p>
+                <b>发作 → 潜在疯狂 → 恢复与治疗</b>
+                ：战斗中按轮查即时症状，独处或跳过一段时间查总结症状。潜伏期再损 SAN
+                可能复发。临时疯狂总计 1D10 小时，含总结发作，复发不重掷总时长。不定性疯狂由 KP
+                根据治疗与恢复情况裁定。
+              </p>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="ref-credit-tools">
+              <div className="ref-switch" role="group" aria-label="美元年代">
+                <button
+                  type="button"
+                  aria-pressed={era === "1920s"}
+                  onClick={() => setEra("1920s")}
+                >
+                  1920 年代
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={era === "modern"}
+                  onClick={() => setEra("modern")}
+                >
+                  现代
+                </button>
+              </div>
+              <label>
+                信用评级 CR
+                <input
+                  inputMode="numeric"
+                  placeholder="0–99"
+                  value={input}
+                  aria-invalid={!!input && !match}
+                  onChange={(e) => setInput(e.target.value)}
+                />
+              </label>
+            </div>
+            <div role="status" className="ref-result">
+              {match ? (
+                <>
+                  <strong>{match.tier.label}</strong>
+                  <span>现金 {money(match.cash)}</span>
+                  <span>其他资产 {money(match.assets)}</span>
+                  <span>消费水平 {money(match.spending)}</span>
+                  <span>{match.tier.travel}</span>
+                </>
+              ) : input ? (
+                "请输入 0 至 99 的整数。"
+              ) : (
+                "输入信用评级，查看对应的美元金额、住所和出行方式。"
+              )}
+            </div>
+            <table className="ref-credit" aria-label="信用评级与美元资产">
+              <thead>
+                <tr>
+                  <th scope="col">CR</th>
+                  <th scope="col">生活水平</th>
+                  <th scope="col">现金</th>
+                  <th scope="col">其他资产</th>
+                  <th scope="col">消费水平</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tiers.map((tier, i) => {
+                  const max = (tiers[i + 1]?.min ?? 100) - 1;
+                  return (
+                    <tr key={tier.min} aria-current={match?.tier === tier ? "true" : undefined}>
+                      <th scope="row">{max === tier.min ? tier.min : `${tier.min}–${max}`}</th>
+                      <td>
+                        <strong>{tier.label}</strong>
+                      </td>
+                      {tier[era].map((amount, k) => (
+                        <td key={k}>
+                          <small>{["现金", "其他资产", "消费水平"][k]}</small>
+                          {money(amount)}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <div className="ref-notes">
+              <p>
+                <b>消费水平</b>
+                ：日常小额开销的参考线，不是每天追加的现金。房产、投资等其他资产不能直接当现金使用。
+              </p>
+              <p>
+                金额均为美元。使用其他年代或货币时，以人物卡「资产与生活」中的自定义资产表为准。
+              </p>
+            </div>
+          </>
+        )}
       </div>
     </CocModal>
   );

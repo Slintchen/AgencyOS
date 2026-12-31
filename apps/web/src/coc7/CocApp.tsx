@@ -4,7 +4,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   BookOpen,
-  CircleHelp,
+  TableProperties,
   FileText,
   Layers,
   LayoutDashboard,
@@ -68,8 +68,8 @@ export function CocShell() {
             <span>III</span>
           </NavLink>
           <button onClick={() => setRules(true)}>
-            <CircleHelp size={18} />
-            规则备忘<span>IV</span>
+            <TableProperties size={18} />
+            速查表<span aria-hidden="true">IV</span>
           </button>
         </nav>
         <button

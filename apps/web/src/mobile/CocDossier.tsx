@@ -80,7 +80,7 @@ export function CocDossier({
         {active && (
           <button type="button" onClick={() => action(rules)}>
             <BookOpen size={16} />
-            规则
+            速查表
           </button>
         )}
       </div>
