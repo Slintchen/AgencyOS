@@ -1,0 +1,376 @@
+/* Keep the journal and the open folder in one viewport. The footer remains below it. */
+.abyss-main > main:has(.field-desk) {
+  flex: none;
+  height: calc(100vh - 4px);
+  height: calc(100dvh - 4px);
+  border-width: 24px 30px 14px;
+  border-image-width: 150px 160px 85px 38px;
+  padding: 4px 10px 6px;
+}
+.field-desk {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+@supports not selector(:has(*)) {
+  .field-desk {
+    height: calc(100vh - 120px);
+  }
+}
+.field-desk .abyss-field-header {
+  padding-bottom: 6px;
+  gap: 14px;
+}
+.field-desk .abyss-field-header h1 {
+  margin: 0;
+  font-size: 23px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.field-desk .abyss-field-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+  gap: 8px;
+}
+.field-desk .abyss-chat {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  overflow: auto;
+}
+.field-desk .abyss-messages {
+  min-height: 84px;
+}
+.field-desk .abyss-composer {
+  padding: 8px 12px;
+}
+.field-desk .abyss-composer-tools {
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.field-desk .abyss-presentation-picker select {
+  max-width: 12em;
+}
+.field-desk .abyss-composer textarea {
+  min-height: 44px;
+  height: 54px;
+}
+.field-host,
+.field-anchor {
+  display: contents;
+}
+.field-window .field-drawer[data-page] {
+  height: 100vh;
+  height: 100dvh;
+  animation: none;
+}
+.field-window .abyss-handbook-index {
+  max-height: calc(100dvh - 90px);
+}
+.field-remote,
+.field-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.field-notice {
+  color: var(--blood-ink);
+}
+.field-drawer {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
+  border: 1px solid var(--char);
+  background: var(--paper) var(--parchment) 0 0 / 520px;
+  box-shadow: 0 -3px 8px #17120e26;
+}
+.field-drawer[data-page] {
+  height: 47%;
+}
+.field-expanded .field-drawer {
+  height: 100%;
+}
+.field-expanded .abyss-chat {
+  display: none;
+}
+.field-tools,
+.field-shortcuts {
+  display: flex;
+  align-items: stretch;
+}
+.field-tools {
+  flex: none;
+  padding: 3px 4px;
+  border-block: 1px solid var(--brass);
+  background: linear-gradient(180deg, #372f24, #211d18);
+}
+.field-shortcuts {
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--brass) transparent;
+}
+.abyss-app .field-tools button {
+  flex: none;
+  min-height: 42px;
+  padding: 6px clamp(8px, 1vw, 18px);
+  background: none;
+  box-shadow: none;
+  border: 0;
+  color: #f3e8cc;
+  white-space: nowrap;
+  gap: 7px;
+  outline-offset: -3px;
+}
+.abyss-app .field-tools button:focus-visible {
+  outline-color: #e6c17d;
+}
+.abyss-app .field-tools .field-grip,
+.abyss-app .field-tools .field-size,
+.abyss-app .field-tools .field-pop,
+.abyss-app .field-tools .field-return {
+  color: #e5c78e;
+  border-inline: 1px solid #907c55;
+}
+.field-tools .field-grip {
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+.abyss-app .field-tools button:hover:not(:disabled) {
+  color: #fff2ce;
+  background: #594a34;
+}
+.abyss-app .field-shortcuts button[aria-expanded="true"] {
+  color: #fff8e8;
+  background: var(--blood);
+  box-shadow: inset 0 -3px #e1b977;
+}
+.field-drawer > .field-page {
+  display: none;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--rule-strong) transparent;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  gap: 12px;
+  align-content: start;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+}
+.field-drawer[data-page="story"] > #field-story,
+.field-drawer[data-page="crew"] > #field-crew,
+.field-drawer[data-page="rulings"] > #field-rulings,
+.field-drawer[data-page="encounters"] > #field-encounters,
+.field-drawer[data-page="sound"] > #field-sound,
+.field-drawer[data-page="session"] > #field-session {
+  display: grid;
+}
+.field-drawer .field-page > .abyss-panel,
+.abyss-app .field-drawer .field-page > .abyss-rules-button {
+  margin: 0;
+}
+.field-drawer #field-rulings > .abyss-muted {
+  order: 1;
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.field-drawer #field-rulings > .abyss-mind {
+  order: 1;
+}
+.field-page > :is(.abyss-mind, .abyss-combat-panel, .abyss-studio-chapter, .abyss-suggestions) {
+  grid-column: 1 / -1;
+}
+.field-drawer #field-story {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 8px;
+  gap: 6px;
+}
+.field-drawer .abyss-suggestions {
+  padding: 0 8px;
+  border: none;
+  background: none;
+}
+.field-drawer .abyss-suggestions > details > summary {
+  display: list-item;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--brass-ink);
+}
+.field-drawer .abyss-studio-chapter {
+  padding: 8px 14px 16px;
+}
+.field-drawer .abyss-studio-chapter[open] > summary {
+  display: none;
+}
+.field-drawer :is(.abyss-handbook, .abyss-studio-reading) {
+  max-height: none;
+  overflow: visible;
+  border: none;
+}
+.field-drawer :is(.abyss-handbook-page, .abyss-studio-reading) {
+  font-size: 17px;
+  line-height: 1.95;
+  max-width: 54em;
+  margin: 0 auto;
+  border: none;
+  padding: 0;
+}
+.field-drawer .abyss-handbook-private {
+  border: 0;
+  border-left: 3px solid var(--blood);
+  background: var(--paper-light);
+  padding: 10px 16px;
+}
+.field-drawer .abyss-handbook-index {
+  min-width: 0;
+  padding: 6px 12px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+}
+.field-drawer .abyss-handbook-index header {
+  display: grid;
+  padding: 0;
+  margin-bottom: 4px;
+}
+.abyss-app .field-drawer .abyss-handbook-index :is(label, select) {
+  min-width: 0;
+  margin-bottom: 4px;
+  gap: 2px;
+}
+.abyss-app .field-drawer .abyss-handbook-index select {
+  padding: 5px 6px;
+}
+.field-drawer .abyss-handbook-links {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--rule);
+  margin-top: 6px;
+  padding-top: 2px;
+}
+.abyss-app .field-drawer .abyss-handbook-links button {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 4px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (min-width: 1000px), (min-width: 730px) and (max-width: 850px) {
+  .field-drawer .abyss-handbook {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    align-items: start;
+    gap: 24px;
+  }
+  .field-drawer .abyss-handbook-index {
+    position: sticky;
+    top: 0;
+    max-height: calc(47dvh - 124px);
+    overflow: auto;
+  }
+  .field-expanded .abyss-handbook-index {
+    max-height: calc(100dvh - 220px);
+  }
+}
+@media (max-width: 729px), (min-width: 851px) and (max-width: 999px) {
+  .field-drawer .abyss-handbook-index {
+    margin-bottom: 10px;
+    padding: 6px;
+  }
+  .field-drawer .abyss-handbook-index :is(header, nav, .abyss-handbook-links) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .field-drawer .abyss-handbook-index nav label {
+    flex: 1 1 156px;
+  }
+  .field-drawer .abyss-handbook-index .abyss-handbook-row {
+    flex: auto;
+  }
+  .field-drawer .abyss-handbook-index .abyss-handbook-links {
+    margin: 0;
+    justify-content: space-around;
+  }
+}
+@media (max-width: 1360px) {
+  .abyss-app .field-tools button {
+    padding: 6px 8px;
+  }
+  .field-tools > button span {
+    display: none;
+  }
+}
+@media (max-width: 1130px) {
+  .field-shortcuts svg {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  /* Keep the original fixed board and map tabs clear of chat and drawer controls. */
+  .field-desk .abyss-field-layout {
+    margin-right: 24px;
+  }
+  .abyss-main > main:has(.field-desk) {
+    height: calc(100dvh - 60px);
+    border-width: 10px;
+    padding: 4px;
+  }
+  .field-desk .abyss-field-header :is(small, .abyss-tag) {
+    display: none;
+  }
+}
+@media (max-width: 600px), (max-height: 680px) {
+  .field-desk .abyss-chat > header {
+    padding: 4px 8px;
+  }
+  .field-desk .abyss-messages {
+    min-height: 42px;
+  }
+  .field-desk .abyss-composer {
+    padding: 4px 6px;
+  }
+  .field-desk .abyss-chat > header,
+  .field-desk .abyss-composer-tools {
+    flex-wrap: nowrap;
+    overflow: auto;
+  }
+  .field-desk .abyss-chat > header > *,
+  .field-desk .abyss-composer-tools > * {
+    flex: none;
+    white-space: nowrap;
+  }
+  .field-desk .abyss-chat > header .abyss-actions,
+  .field-desk .abyss-composer-tools .abyss-presentation-picker {
+    flex-wrap: nowrap;
+    flex-basis: auto;
+  }
+  .field-drawer .abyss-studio-chapter {
+    border-width: 0;
+    padding: 6px;
+  }
+  .field-drawer .abyss-handbook-private {
+    padding: 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .field-drawer[data-page] {
+    animation: field-open 160ms ease-out;
+  }
+  @keyframes field-open {
+    from {
+      height: 52px;
+    }
+  }
+}

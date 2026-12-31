@@ -78,6 +78,7 @@ test("当前章、任意预览、确认、封存与过期选择相互隔离，�
     );
   }
   const live = render();
+  assert.match(live, /正文<\/button>.*主持笔记<\/button>.*本章操作<\/button>/s);
   assert.match(
     live,
     /r1 · 当前章节：牢房醒来.*下一章.*看守在说谎。.*预览分支：去灯塔.*当前操作区/s,
@@ -85,7 +86,7 @@ test("当前章、任意预览、确认、封存与过期选择相互隔离，�
   assert.doesNotMatch(live, /塔里无人|切换到此章|确认切章/);
   const peek = render({ ...target, confirming: false });
   assert.match(peek, /仅预览：灯塔来信.*灯塔平面图.*切换到此章.*塔里无人。.*铜钥匙/s);
-  assert.doesNotMatch(peek, /当前操作区|看守|确认切章/);
+  assert.doesNotMatch(peek, /本章操作|当前操作区|看守|确认切章/);
   const confirm = render({ ...target, confirming: true });
   assert.match(
     confirm,
@@ -94,7 +95,7 @@ test("当前章、任意预览、确认、封存与过期选择相互隔离，�
   assert.doesNotMatch(confirm, /当前操作区/);
   const closed = render({ ...target, confirming: true }, false);
   assert.match(closed, /调查已封存 · 只读/);
-  assert.doesNotMatch(closed, /确认切章|切换到此章|当前操作区/);
+  assert.doesNotMatch(closed, /本章操作|确认切章|切换到此章|当前操作区/);
   const stale = render({ ...target, version: 2, confirming: true });
   assert.match(stale, /进度已变化.*当前操作区/s);
   assert.doesNotMatch(stale, /确认切章|塔里无人/);
@@ -115,6 +116,8 @@ test("新能力只替换 KP 入口，玩家、旧服、无绑定、未开场及�
       }),
     );
   assert.match(render({}), /<summary>主持手册<\/summary>/);
+  assert.match(render({ expanded: true }), /<details[^>]* open=""><summary>主持手册/);
+  assert.equal(render({ expanded: true, keeper: false }), "");
   assert.match(render({ keeper: false, participant: true }), /<summary>本章见闻<\/summary>/);
   assert.match(render({ handbook: false }), /<summary>当前章节<\/summary>/);
   assert.equal(render({ keeper: false }), "");
@@ -159,7 +162,7 @@ function fixture(
     active: true,
     handbook: true,
   };
-  async function open(changes: Partial<typeof reader> = {}) {
+  async function open(changes: Partial<Parameters<typeof createStudioChapterPoll>[0]> = {}) {
     const states: State[] = [];
     const stop = createStudioChapterPoll({ ...reader, ...changes })((state) => states.push(state));
     readers.push(stop);
@@ -170,8 +173,49 @@ function fixture(
     t.mock.timers.tick(ms);
     await setImmediate();
   }
-  return { open, methods, tick, browser };
+  return { open, methods, tick, browser, page };
 }
+
+test("关窗时手册已回到主页面，旧窗口迟到的隐藏事件不清空预览", async (t) => {
+  const { open, methods, page } = fixture(t, () => result());
+  const child = Object.assign(new EventTarget(), { hidden: false });
+  let owner = child;
+  const { stop, latest } = await open({ owner: () => owner });
+  const before = latest();
+  assert.ok(before);
+  // pagehide moves the DOM before React's effect can transfer the listener.
+  owner = page;
+  child.hidden = true;
+  child.dispatchEvent(new Event("visibilitychange"));
+  stop.followWindow();
+  assert.ok(latest());
+  assert.equal(latest(), before);
+  assert.deepEqual(methods, ["GET"]);
+});
+
+test("弹出手册只跟随所在窗口；最小化后收回会重新读取，不重放操作", async (t) => {
+  const { open, methods, tick, page } = fixture(t, () => result());
+  const child = Object.assign(new EventTarget(), { hidden: false });
+  let owner = page;
+  const { stop, latest } = await open({ owner: () => owner });
+  owner = child;
+  stop.followWindow();
+  page.hidden = true;
+  page.dispatchEvent(new Event("visibilitychange"));
+  assert.ok(latest());
+  child.hidden = true;
+  child.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(latest(), undefined);
+  await stop.change(target);
+  page.hidden = false;
+  owner = page;
+  stop.followWindow();
+  await tick(0);
+  assert.ok(latest());
+  child.dispatchEvent(new Event("visibilitychange"));
+  assert.ok(latest());
+  assert.deepEqual(methods, ["GET", "GET"]);
+});
 
 test("玩家即使收到带 release 的响应也只留公开投影；旧页面、玩家和已封存桌不能切章", async (t) => {
   const { open, methods } = fixture(t, () => result());

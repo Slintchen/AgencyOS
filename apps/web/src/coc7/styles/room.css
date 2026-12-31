@@ -1,4 +1,4 @@
-/* The investigation: a journal on the left, files on the right. */
+/* The investigation journal. Desktop tools open below it; focus mode has its own rail. */
 .abyss-field-header {
   display: flex;
   align-items: center;
@@ -31,8 +31,7 @@
 }
 .abyss-field-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
   margin-top: 20px;
 }
 .abyss-chat {
@@ -330,7 +329,7 @@
   border-top: 1px solid #17120e;
   text-align: center;
 }
-/* The files beside the journal. */
+/* Shared tool surfaces in the drawer and the mobile panel. */
 .abyss-field-sidebar .abyss-panel {
   margin-bottom: 12px;
   padding: 10px 12px 12px;
@@ -412,24 +411,7 @@
   width: 100%;
   margin: 0 0 12px;
 }
-@media (min-width: 851px) {
-  .abyss-field-sidebar {
-    max-height: max(560px, calc(100dvh - 215px));
-    padding-right: 8px;
-    overflow-y: auto;
-    scrollbar-color: #8a7a5c transparent;
-  }
-}
-@media (max-width: 1150px) {
-  .abyss-field-layout {
-    grid-template-columns: minmax(0, 1fr) 236px;
-    gap: 16px;
-  }
-}
 @media (max-width: 850px) {
-  .abyss-field-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .abyss-field-header {
     gap: 12px;
   }

@@ -3,6 +3,7 @@ import { api, ApiError, isCurrentSession, onSessionChange } from "../api";
 import { chapterView, type ChapterView } from "../platform/chapter-resources";
 import { ChapterMaps } from "./ChapterMaps";
 import { HostHandbook } from "./HostHandbook";
+import { FieldWindow } from "./fieldWindow";
 import {
   canChangeChapter,
   handbookView,
@@ -19,6 +20,7 @@ type Reading = Pick<ChapterView, "title" | "text" | "resources"> & {
 };
 
 type Reader = {
+  owner?: () => Pick<Document, "hidden" | "addEventListener" | "removeEventListener"> | undefined;
   tableId: string;
   keeper: boolean;
   session: number;
@@ -110,6 +112,8 @@ function pollStudioChapter(
   let request: AbortController | undefined;
   let timer: number | undefined;
   let disposed = false;
+  let owner = reader.owner?.() ?? document;
+  let suspended = owner.hidden;
   let book: Handbook | undefined;
   let notice = "";
   function stop() {
@@ -131,7 +135,7 @@ function pollStudioChapter(
     void run();
   }
   async function run(target?: ChapterChange) {
-    if (disposed || document.hidden || !isCurrentSession(reader.session)) return;
+    if (disposed || owner.hidden || !isCurrentSession(reader.session)) return;
     if (target) {
       if (
         !reader.keeper ||
@@ -187,27 +191,45 @@ function pollStudioChapter(
     else schedule(pollMs);
   }
   const visible = () => {
-    if (document.hidden) return clear();
+    // Closing a pop-out fires pagehide (which docks the book) before the old
+    // document's visibilitychange, sometimes before React transfers the listener.
+    if (owner !== (reader.owner?.() ?? document)) return followWindow();
+    suspended = owner.hidden;
+    if (suspended) return clear();
     if (isCurrentSession(reader.session) && limit.retryAt > Date.now()) {
       publish({ error: "读章请求过于频繁。" });
     }
     void load();
   };
+  // A minimized pop-out may be docked without a visibilitychange on the main page.
+  function followWindow() {
+    const next = reader.owner?.() ?? document;
+    if (disposed || owner === next) return;
+    owner.removeEventListener("visibilitychange", visible);
+    owner = next;
+    owner.addEventListener("visibilitychange", visible);
+    if (suspended !== owner.hidden) visible();
+  }
   const unsubscribe = onSessionChange(clear);
-  document.addEventListener("visibilitychange", visible);
+  owner.addEventListener("visibilitychange", visible);
   window.addEventListener("online", load);
   visible();
   function dispose() {
     disposed = true;
     stop();
     unsubscribe();
-    document.removeEventListener("visibilitychange", visible);
+    owner.removeEventListener("visibilitychange", visible);
     window.removeEventListener("online", load);
   }
-  return Object.assign(dispose, { refresh: load, change: (target: ChapterChange) => run(target) });
+  return Object.assign(dispose, {
+    followWindow,
+    refresh: load,
+    change: (target: ChapterChange) => run(target),
+  });
 }
 
 type PanelProps = Reader & {
+  expanded?: boolean;
   chapterMaps?: boolean;
   participants?: HandbookActionsProps["participants"];
   renderResources?: (actions?: HandbookActionsProps) => React.ReactNode;
@@ -229,6 +251,7 @@ function OpenChapter({
 }: PanelProps & { poll: Poll }) {
   const [state, setState] = React.useState<ChapterState>();
   const controller = React.useRef<ReturnType<Poll> | undefined>(undefined);
+  const tools = React.useContext(FieldWindow);
   React.useEffect(() => {
     const stop = poll(setState);
     controller.current = stop;
@@ -237,6 +260,9 @@ function OpenChapter({
       stop();
     };
   }, [poll]);
+  React.useEffect(() => {
+    controller.current?.followWindow();
+  }, [tools, poll]);
 
   if (!state) return <p role="status">正在读取当前章…</p>;
   if ("error" in state)
@@ -301,14 +327,25 @@ function OpenChapter({
 
 function ChapterPanel(props: PanelProps) {
   const { tableId, keeper, session, handbook, active } = props;
+  const panel = React.useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = React.useState(false);
   const poll = React.useMemo(
-    () => createStudioChapterPoll({ tableId, keeper, session, handbook, active }),
+    () =>
+      createStudioChapterPoll({
+        tableId,
+        keeper,
+        session,
+        handbook,
+        active,
+        owner: () => panel.current?.ownerDocument,
+      }),
     [tableId, keeper, session, handbook, active],
   );
   return (
     <details
+      ref={panel}
       className="abyss-panel abyss-studio-chapter"
+      open={props.expanded || open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>{keeper ? (handbook ? "主持手册" : "当前章节") : "本章见闻"}</summary>

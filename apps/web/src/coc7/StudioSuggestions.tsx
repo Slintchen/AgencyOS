@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { FieldWindow } from "./fieldWindow";
 import { api, ApiError, isCurrentSession } from "../api";
 import { retryOriginal } from "./formalOpposedRules";
 import { conditionNames } from "./Recovery";
@@ -81,6 +82,7 @@ function Reader({
   const invites = keeper ? [] : (data?.invitations ?? []);
   const count = keeper ? rows.filter(actionable).length : invites.length;
   const watch = !keeper || open;
+  const tools = useContext(FieldWindow);
   useLayoutEffect(() => {
     active.current = true;
     return () => {
@@ -96,7 +98,7 @@ function Reader({
     watch ? tableId : undefined,
     keeper ? ["room", "scenario", "whispers"] : ["room", "scenario"],
     () => {
-      if (watch && !document.hidden && !sending.current) void refresh();
+      if (watch && !(tools?.ownerDocument ?? document).hidden && !sending.current) void refresh();
     },
     20000,
   );

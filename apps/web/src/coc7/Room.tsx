@@ -1,4 +1,8 @@
 import { InvestigationTools } from "./InvestigationTools";
+import { FieldTools, useFieldDrawer } from "./FieldDrawer";
+import { FieldDock } from "./FieldDock";
+import { FieldWindow } from "./fieldWindow";
+import "./field-drawer.css";
 import { FocusChat, RoomBar } from "../mobile/RoomBar";
 import { CocDossier, useDossier } from "../mobile/CocDossier";
 import "../mobile/field-tools.css";
@@ -168,6 +172,7 @@ function InvestigationRoom() {
     setError,
   );
   const mapMessages = useMapMessages(base, access && `${access}:${channels.scope}`, feed);
+  const drawer = useFieldDrawer(access, mobile, scroller);
   const linkScope =
     keeperScope &&
     current?.status === "active" &&
@@ -314,6 +319,7 @@ function InvestigationRoom() {
     ? s.hasScenario
     : !!(room.studioRecap?.clues.length || room.studioRecap?.outcomes.length);
   const pane = dossier && tools;
+  const handbook = moduleById("coc7")?.capabilities.includes("coc7.studio-handbook-v1");
   const sanity = moduleById("coc7")?.capabilities.includes("coc7.sanity-v1");
   const music = musicMode(moduleById("coc7"), hasCapability, own || participant, s.status);
   const dice = canInteract && bridge && (
@@ -341,8 +347,8 @@ function InvestigationRoom() {
     send: async (text, to) => ({ line: mapLine(await say({ content: text, ...to }), me) }),
     listen: mapMessages.listen,
   };
-  return (
-    <div className="abyss-field">
+  const table = (
+    <div className={mobile ? "abyss-field" : "abyss-field field-desk"}>
       {user && id && s.id === id && !refused && (
         <InvestigationTools
           key={`${id}:${user.id}:${sessionGen}:${own}:${participant}`}
@@ -371,7 +377,9 @@ function InvestigationRoom() {
         className={
           dossier && dock.wide && (dock.open || pane)
             ? "abyss-field-layout m3-split"
-            : "abyss-field-layout"
+            : !mobile && drawer.large && !drawer.popup
+              ? "abyss-field-layout field-expanded"
+              : "abyss-field-layout"
         }
       >
         <section
@@ -440,7 +448,6 @@ function InvestigationRoom() {
                 )}
             </div>
           </header>
-          {!dossier && dice}
           <ChannelTabs channels={channels} />
           <div className="abyss-messages" data-m2-feed="" ref={scroller}>
             {hasMore && (
@@ -750,357 +757,389 @@ function InvestigationRoom() {
             rules={() => setRules(true)}
           />
         )}
-        <aside
-          className={pane ? "abyss-field-sidebar m35-pane" : "abyss-field-sidebar"}
-          data-page={pane || undefined}
-        >
-          {dossier && (
-            <div className="m35-head">
-              <div className="m35-tabs">
-                <button
-                  type="button"
-                  aria-pressed={tools === "encounters"}
-                  onClick={() => setTools("encounters")}
-                >
-                  <Swords size={16} />
-                  战斗与追逐
-                </button>
-                {story && (
+        <FieldDock key={`tools:${access}`} drawer={drawer} title={s.title}>
+          <aside
+            className={`abyss-field-sidebar${pane ? " m35-pane" : mobile ? "" : " field-drawer"}`}
+            data-page={(mobile ? pane : drawer.page) || undefined}
+            aria-label="调查工具箱"
+          >
+            {!mobile && (
+              <FieldTools
+                drawer={drawer}
+                active={active}
+                manage={own && active}
+                story={
+                  story && (own || participant)
+                    ? !active
+                      ? "结团复盘"
+                      : own
+                        ? handbook
+                          ? "主持手册"
+                          : "当前章节"
+                        : "本章见闻"
+                    : undefined
+                }
+                sound={music && dice ? "配乐与骰娘" : music ? "配乐" : dice ? "骰娘" : undefined}
+              />
+            )}
+            {dossier && (
+              <div className="m35-head">
+                <div className="m35-tabs">
                   <button
                     type="button"
-                    aria-pressed={tools === "story"}
-                    onClick={() => setTools("story")}
+                    aria-pressed={tools === "encounters"}
+                    onClick={() => setTools("encounters")}
                   >
-                    <BookOpen size={16} />
-                    {!active ? "结团复盘" : own ? "手册与线索" : "见闻与线索"}
+                    <Swords size={16} />
+                    战斗与追逐
                   </button>
-                )}
-                {(music || dice) && (
-                  <button
-                    type="button"
-                    aria-pressed={tools === "sound"}
-                    onClick={() => setTools("sound")}
-                  >
-                    {music && dice ? "配乐与骰娘" : music ? "配乐" : "骰娘"}
+                  {story && (
+                    <button
+                      type="button"
+                      aria-pressed={tools === "story"}
+                      onClick={() => setTools("story")}
+                    >
+                      <BookOpen size={16} />
+                      {!active ? "结团复盘" : own ? "手册与线索" : "见闻与线索"}
+                    </button>
+                  )}
+                  {(music || dice) && (
+                    <button
+                      type="button"
+                      aria-pressed={tools === "sound"}
+                      onClick={() => setTools("sound")}
+                    >
+                      {music && dice ? "配乐与骰娘" : music ? "配乐" : "骰娘"}
+                    </button>
+                  )}
+                  <button type="button" aria-label="关闭桌内工具" onClick={() => setTools(null)}>
+                    <X size={20} />
                   </button>
-                )}
-                <button type="button" aria-label="关闭桌内工具" onClick={() => setTools(null)}>
-                  <X size={20} />
-                </button>
+                </div>
+                <div className="m35-drawers" ref={setDrawerTarget} />
               </div>
-              <div className="m35-drawers" ref={setDrawerTarget} />
-            </div>
-          )}
-          <div className="m35-story">
-            {!active && (own || participant) && <StudioRecap recap={room.studioRecap} />}
-            {canInteract &&
-              s.hasScenario &&
-              moduleById("coc7")?.capabilities.includes("coc7.studio-suggestions-v1") && (
-                <StudioSuggestions
-                  key={`suggestions:${access}`}
-                  tableId={s.id}
+            )}
+            <div className="m35-story field-page" id="field-story">
+              {!active && (own || participant) && (
+                <StudioRecap
+                  recap={room.studioRecap}
+                  expanded={!mobile && drawer.page === "story"}
+                />
+              )}
+              {canInteract &&
+                s.hasScenario &&
+                moduleById("coc7")?.capabilities.includes("coc7.studio-suggestions-v1") && (
+                  <StudioSuggestions
+                    key={`suggestions:${access}`}
+                    tableId={s.id}
+                    keeper={own}
+                    session={sessionGen}
+                    changed={() => {
+                      whispersNow.current();
+                      void refresh();
+                    }}
+                  />
+                )}
+              {canInteract && s.hasScenario && (
+                <StudioChapter
+                  key={`chapter:${access}`}
+                  scenario={s}
                   keeper={own}
+                  participant={participant}
                   session={sessionGen}
+                  available={studioLaunch(moduleById("coc7"), hasCapability) === "module"}
+                  handbook={handbook}
+                  expanded={!mobile && drawer.page === "story"}
+                  chapterMaps={
+                    hasCapability("tables.chapter-maps-v1") &&
+                    moduleById("coc7")?.capabilities.includes("coc7.chapter-maps-v1")
+                  }
                   changed={() => {
+                    setNpcRevision((revision) => revision + 1);
+                    void refresh();
+                  }}
+                  renderResources={(actions) => {
+                    const reader = { tableId: s.id, session: sessionGen, keeper: own, active };
+                    return (
+                      <HandbookResources
+                        {...reader}
+                        actions={actions}
+                        board={
+                          features.board &&
+                          moduleById("coc7")?.tables.features?.board === true &&
+                          hasCapability("tables.board-v1") &&
+                          hasCapability("tables.board-put-once-v1")
+                        }
+                      >
+                        {actions && <HandbookActions {...actions} />}
+                        <HandbookClues {...reader} />
+                      </HandbookResources>
+                    );
+                  }}
+                />
+              )}
+            </div>
+            <div className="field-page" id="field-rulings">
+              <button className="abyss-rules-button" onClick={() => setRules(true)}>
+                <BookOpen size={18} />
+                规则备忘
+              </button>
+              <p className="abyss-muted">理智损失、伤害与疯狂由守密人裁定并记录。</p>
+              {access &&
+                (own || participant) &&
+                moduleById("coc7")?.capabilities.includes("coc7.mythos-v1") && (
+                  <MythosPanel
+                    key={`mythos:${access}`}
+                    scenario={s}
+                    me={me}
+                    changed={() => {
+                      pollNow.current();
+                      void refresh();
+                    }}
+                  />
+                )}
+              {access && (own || participant) && sanity && (
+                <SanityPanel
+                  key={`sanity:${access}`}
+                  dialog={
+                    mobile && active && mindCard !== null
+                      ? {
+                          id: mindCard,
+                          select: setMindCard,
+                          close: () => setMindCard(null),
+                        }
+                      : undefined
+                  }
+                  scenario={s}
+                  me={me}
+                  cards={room.characters}
+                  channels={channels}
+                  changed={() => {
+                    pollNow.current();
                     whispersNow.current();
                     void refresh();
                   }}
                 />
               )}
-            {canInteract && s.hasScenario && (
-              <StudioChapter
-                key={`chapter:${access}`}
-                scenario={s}
-                keeper={own}
-                participant={participant}
-                session={sessionGen}
-                available={studioLaunch(moduleById("coc7"), hasCapability) === "module"}
-                handbook={moduleById("coc7")?.capabilities.includes("coc7.studio-handbook-v1")}
-                chapterMaps={
-                  hasCapability("tables.chapter-maps-v1") &&
-                  moduleById("coc7")?.capabilities.includes("coc7.chapter-maps-v1")
-                }
-                changed={() => {
-                  setNpcRevision((revision) => revision + 1);
-                  void refresh();
-                }}
-                renderResources={(actions) => {
-                  const reader = { tableId: s.id, session: sessionGen, keeper: own, active };
-                  return (
-                    <HandbookResources
-                      {...reader}
-                      actions={actions}
-                      board={
-                        features.board &&
-                        moduleById("coc7")?.tables.features?.board === true &&
-                        hasCapability("tables.board-v1") &&
-                        hasCapability("tables.board-put-once-v1")
-                      }
-                    >
-                      {actions && <HandbookActions {...actions} />}
-                      <HandbookClues {...reader} />
-                    </HandbookResources>
-                  );
-                }}
-              />
-            )}
-          </div>
-          {access &&
-            (own || participant) &&
-            moduleById("coc7")?.capabilities.includes("coc7.mythos-v1") && (
-              <MythosPanel
-                key={`mythos:${access}`}
-                scenario={s}
-                me={me}
-                changed={() => {
-                  pollNow.current();
-                  void refresh();
-                }}
-              />
-            )}
-          {access && (own || participant) && sanity && (
-            <SanityPanel
-              key={`sanity:${access}`}
-              dialog={
-                mobile && active && mindCard !== null
-                  ? {
-                      id: mindCard,
-                      select: setMindCard,
-                      close: () => setMindCard(null),
-                    }
-                  : undefined
-              }
-              scenario={s}
-              me={me}
-              cards={room.characters}
-              channels={channels}
-              changed={() => {
-                pollNow.current();
-                whispersNow.current();
-                void refresh();
-              }}
-            />
-          )}
-          {access &&
-            (own || participant) &&
-            moduleById("coc7")?.capabilities.includes("coc7.experience-v1") && (
-              <ExperiencePanel
-                key={`experience:${access}`}
-                scenario={s}
-                me={me}
-                cards={room.characters}
-                catalog={catalog}
-                changed={() => {
-                  pollNow.current();
-                  whispersNow.current();
-                  void refresh();
-                }}
-              />
-            )}
-          {access &&
-            canInteract &&
-            moduleById("coc7")?.capabilities.includes("coc7.opposed-rolls-v1") && (
-              <FormalOpposed
-                key={`${access}:${channels.generation}`}
-                scenario={s}
-                me={me}
-                cards={room.characters}
-                catalog={catalog}
+              {access &&
+                (own || participant) &&
+                moduleById("coc7")?.capabilities.includes("coc7.experience-v1") && (
+                  <ExperiencePanel
+                    key={`experience:${access}`}
+                    scenario={s}
+                    me={me}
+                    cards={room.characters}
+                    catalog={catalog}
+                    changed={() => {
+                      pollNow.current();
+                      whispersNow.current();
+                      void refresh();
+                    }}
+                  />
+                )}
+              {access &&
+                canInteract &&
+                moduleById("coc7")?.capabilities.includes("coc7.opposed-rolls-v1") && (
+                  <FormalOpposed
+                    key={`${access}:${channels.generation}`}
+                    scenario={s}
+                    me={me}
+                    cards={room.characters}
+                    catalog={catalog}
+                    channels={channels}
+                    changed={() => {
+                      pollNow.current();
+                      void refresh();
+                    }}
+                  />
+                )}
+            </div>
+            <div className="m35-encounters field-page" id="field-encounters">
+              {access &&
+                (own || participant) &&
+                moduleById("coc7")?.capabilities.includes("coc7.chase-v1") && (
+                  <ChasePanel
+                    key={`chase:${access}`}
+                    scenario={s}
+                    me={me}
+                    changed={() => {
+                      setNpcRevision((n) => n + 1);
+                      void refresh();
+                    }}
+                    deploy={() => setDeployRequest({ scope: access, request: crypto.randomUUID() })}
+                  />
+                )}
+              <CombatPanel
+                deployRequest={deployRequest?.scope === access ? deployRequest.request : undefined}
+                autoCombat={features.autoCombat}
+                advanced={moduleById("coc7")?.capabilities.includes("coc7.advanced-combat-v1")}
+                treatment={moduleById("coc7")?.capabilities.includes("coc7.combat-treatment-v1")}
+                consoleEnabled={moduleById("coc7")?.capabilities.includes("coc7.combat-console-v1")}
                 channels={channels}
+                onLuckAvailable={setCombatLuckIds}
+                scenarioId={id!}
+                keeper={own}
+                userId={user?.id ?? ""}
+                active={active}
                 changed={() => {
                   pollNow.current();
                   void refresh();
                 }}
               />
-            )}
-          <div className="m35-encounters">
-            {access &&
-              (own || participant) &&
-              moduleById("coc7")?.capabilities.includes("coc7.chase-v1") && (
-                <ChasePanel
-                  key={`chase:${access}`}
-                  scenario={s}
-                  me={me}
-                  changed={() => {
-                    setNpcRevision((n) => n + 1);
-                    void refresh();
-                  }}
-                  deploy={() => setDeployRequest({ scope: access, request: crypto.randomUUID() })}
-                />
-              )}
-            <CombatPanel
-              deployRequest={deployRequest?.scope === access ? deployRequest.request : undefined}
-              autoCombat={features.autoCombat}
-              advanced={moduleById("coc7")?.capabilities.includes("coc7.advanced-combat-v1")}
-              treatment={moduleById("coc7")?.capabilities.includes("coc7.combat-treatment-v1")}
-              consoleEnabled={moduleById("coc7")?.capabilities.includes("coc7.combat-console-v1")}
-              channels={channels}
-              onLuckAvailable={setCombatLuckIds}
-              scenarioId={id!}
-              keeper={own}
-              userId={user?.id ?? ""}
-              active={active}
-              changed={() => {
-                pollNow.current();
-                void refresh();
-              }}
-            />
-            {keeperScope &&
-              active &&
-              moduleById("coc7")?.capabilities.includes("coc7.recovery-v1") && (
-                <Recovery
-                  key={keeperScope}
-                  scenarioId={s.id}
-                  characters={room.characters}
-                  refresh={refresh}
-                  saved={(npc) => {
-                    pollNow.current();
-                    void refresh();
-                    if (npc) setNpcRevision((revision) => revision + 1);
-                  }}
-                />
-              )}
-          </div>
-          <div className="abyss-panel">
-            <small>FIELD COMPANIONS</small>
-            <h2>{active ? "同行者" : "结团名单"}</h2>
-            {participant && (
-              <div className="abyss-actions">
-                守密人 {s.keeperName} <AddFriend tableId={s.id} userId={s.keeperId} />
+              {keeperScope &&
+                active &&
+                moduleById("coc7")?.capabilities.includes("coc7.recovery-v1") && (
+                  <Recovery
+                    key={keeperScope}
+                    scenarioId={s.id}
+                    characters={room.characters}
+                    refresh={refresh}
+                    saved={(npc) => {
+                      pollNow.current();
+                      void refresh();
+                      if (npc) setNpcRevision((revision) => revision + 1);
+                    }}
+                  />
+                )}
+            </div>
+            <div className="field-page" id="field-crew">
+              <div className="abyss-panel">
+                <small>FIELD COMPANIONS</small>
+                <h2>{active ? "同行者" : "结团名单"}</h2>
+                {participant && (
+                  <div className="abyss-actions">
+                    守密人 {s.keeperName} <AddFriend tableId={s.id} userId={s.keeperId} />
+                  </div>
+                )}
+                {!active && (
+                  <p className="abyss-muted">
+                    {s.snapshotStatus === "frozen"
+                      ? "调查员快照 · 仅显示结团时的资料，不随人物卡更新。"
+                      : s.snapshotStatus === "unavailable"
+                        ? "这次调查未保存人物卡快照，仅保留报名名单。"
+                        : "服务器未提供结团快照，名单可能不是结团时的姓名。"}
+                  </p>
+                )}
+                {s.participants.map((p) => (
+                  <div className="abyss-roster" key={p.userId}>
+                    <span>{p.characterName.slice(0, 1)}</span>
+                    <div>
+                      <b>{p.characterName}</b>
+                      <small>{p.displayName}</small>
+                      {(own || participant) && p.userId !== me && (
+                        <AddFriend tableId={s.id} userId={p.userId} />
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
-            )}
-            {!active && (
-              <p className="abyss-muted">
-                {s.snapshotStatus === "frozen"
-                  ? "调查员快照 · 仅显示结团时的资料，不随人物卡更新。"
-                  : s.snapshotStatus === "unavailable"
-                    ? "这次调查未保存人物卡快照，仅保留报名名单。"
-                    : "服务器未提供结团快照，名单可能不是结团时的姓名。"}
-              </p>
-            )}
-            {s.participants.map((p) => (
-              <div className="abyss-roster" key={p.userId}>
-                <span>{p.characterName.slice(0, 1)}</span>
-                <div>
-                  <b>{p.characterName}</b>
-                  <small>{p.displayName}</small>
-                  {(own || participant) && p.userId !== me && (
-                    <AddFriend tableId={s.id} userId={p.userId} />
+              {(active || s.snapshotStatus === "frozen" ? room.characters : []).map((c) => (
+                <div className="abyss-panel" key={c.id}>
+                  <h3>{c.profile.name}</h3>
+                  {occupationLabel(c, catalog) && (
+                    <small className="abyss-occupation">{occupationLabel(c, catalog)}</small>
+                  )}
+                  <div className="abyss-mini-resources">
+                    <span>
+                      HP{" "}
+                      <b>
+                        {c.resources.hp}/{c.derived.hpMax}
+                      </b>
+                    </span>
+                    <span>
+                      SAN <b>{c.resources.san}</b>
+                    </span>
+                    <span>
+                      MP{" "}
+                      <b>
+                        {c.resources.mp}/{c.derived.mpMax}
+                      </b>
+                    </span>
+                    <span>
+                      幸运 <b>{c.resources.luck}</b>
+                    </span>
+                    {c.combatStatus && (
+                      <span className="abyss-injury">
+                        意识 <b>{conditionNames[c.combatStatus.condition]}</b>
+                        {c.combatStatus.major && <strong>重伤</strong>}
+                      </span>
+                    )}
+                  </div>
+                  {active ? (
+                    <>
+                      <Link to={"/coc/characters/" + c.id}>查看人物卡 ↗</Link>
+                      <button onClick={() => setBackpackId(c.id)}>
+                        <Backpack size={16} />
+                        背包
+                      </button>
+                    </>
+                  ) : (
+                    <Snapshot key={`${s.id}:${me}:${sessionGen}`} card={c} catalog={catalog} />
+                  )}
+                  {own && active && (
+                    <div className="abyss-actions">
+                      <button onClick={() => setResource(c)}>更新状态</button>
+                      <button onClick={() => setGrowth(c)}>添加成长</button>
+                    </div>
                   )}
                 </div>
-              </div>
-            ))}
-          </div>
-          {(active || s.snapshotStatus === "frozen" ? room.characters : []).map((c) => (
-            <div className="abyss-panel" key={c.id}>
-              <h3>{c.profile.name}</h3>
-              {occupationLabel(c, catalog) && (
-                <small className="abyss-occupation">{occupationLabel(c, catalog)}</small>
-              )}
-              <div className="abyss-mini-resources">
-                <span>
-                  HP{" "}
-                  <b>
-                    {c.resources.hp}/{c.derived.hpMax}
-                  </b>
-                </span>
-                <span>
-                  SAN <b>{c.resources.san}</b>
-                </span>
-                <span>
-                  MP{" "}
-                  <b>
-                    {c.resources.mp}/{c.derived.mpMax}
-                  </b>
-                </span>
-                <span>
-                  幸运 <b>{c.resources.luck}</b>
-                </span>
-                {c.combatStatus && (
-                  <span className="abyss-injury">
-                    意识 <b>{conditionNames[c.combatStatus.condition]}</b>
-                    {c.combatStatus.major && <strong>重伤</strong>}
-                  </span>
-                )}
-              </div>
-              {active ? (
-                <>
-                  <Link to={"/coc/characters/" + c.id}>查看人物卡 ↗</Link>
-                  <button onClick={() => setBackpackId(c.id)}>
-                    <Backpack size={16} />
-                    背包
-                  </button>
-                </>
-              ) : (
-                <Snapshot key={`${s.id}:${me}:${sessionGen}`} card={c} catalog={catalog} />
-              )}
-              {own && active && (
-                <div className="abyss-actions">
-                  <button onClick={() => setResource(c)}>更新状态</button>
-                  <button onClick={() => setGrowth(c)}>添加成长</button>
-                </div>
+              ))}
+              {active && keeperScope && (
+                <NpcPanel
+                  key={`${keeperScope}:${npcRevision}`}
+                  scenarioId={id!}
+                  active={active}
+                  compact
+                  channels={channels}
+                  onRolled={(m) => {
+                    show(m);
+                    setNewRoll(m.id);
+                  }}
+                />
               )}
             </div>
-          ))}
-          {active && keeperScope && (
-            <NpcPanel
-              key={`${keeperScope}:${npcRevision}`}
-              scenarioId={id!}
-              active={active}
-              compact
-              channels={channels}
-              onRolled={(m) => {
-                show(m);
-                setNewRoll(m.id);
-              }}
-            />
-          )}
-          <div className="m35-sound">
-            {dossier && dice}
-            {music === "platform" ? (
-              <div className="abyss-panel abyss-table-music">
-                <small>ATMOSPHERE</small>
-                <MusicPanel
-                  tableId={s.id}
-                  tableName={s.title}
-                  module="coc7"
+            <div className="m35-sound field-page" id="field-sound">
+              {dice}
+              {music === "platform" ? (
+                <div className="abyss-panel abyss-table-music">
+                  <small>ATMOSPHERE</small>
+                  <MusicPanel
+                    tableId={s.id}
+                    tableName={s.title}
+                    module="coc7"
+                    userId={me}
+                    sessionGen={sessionGen}
+                    host={own}
+                    active={active}
+                    channel={watchRoomMusic}
+                    library={hasCapability("tables.music-library-v1")}
+                    netease={hasCapability("tables.music-netease-v1")}
+                  />
+                </div>
+              ) : music === "legacy" ? (
+                <BgmPanel key={access} scenarioId={s.id} keeper={own} active={active} />
+              ) : null}
+            </div>
+            {own && active && (
+              <div className="field-page" id="field-session">
+                <SessionBreak
+                  kind="coc7"
+                  id={s.id}
+                  title={s.title}
                   userId={me}
                   sessionGen={sessionGen}
-                  host={own}
-                  active={active}
-                  channel={watchRoomMusic}
-                  library={hasCapability("tables.music-library-v1")}
-                  netease={hasCapability("tables.music-netease-v1")}
+                  className="abyss-rules-button"
+                  busy={busy}
+                  unsent={!!content.trim()}
                 />
+                <button className="abyss-danger" disabled={busy} onClick={() => setEnd(true)}>
+                  <Square size={16} />
+                  结束调查
+                </button>
               </div>
-            ) : music === "legacy" ? (
-              <BgmPanel key={access} scenarioId={s.id} keeper={own} active={active} />
-            ) : null}
-          </div>
-          <button className="abyss-rules-button" onClick={() => setRules(true)}>
-            <BookOpen size={18} />
-            规则备忘
-          </button>
-          {own && active && (
-            <>
-              <SessionBreak
-                kind="coc7"
-                id={s.id}
-                title={s.title}
-                userId={me}
-                sessionGen={sessionGen}
-                className="abyss-rules-button"
-                busy={busy}
-                unsent={!!content.trim()}
-              />
-              <button className="abyss-danger" disabled={busy} onClick={() => setEnd(true)}>
-                <Square size={16} />
-                结束调查
-              </button>
-            </>
-          )}
-          <p className="abyss-muted">理智损失、伤害与疯狂由守密人裁定并记录。</p>
-        </aside>
+            )}
+          </aside>
+        </FieldDock>
       </div>
       {customDiceOpen && (
         <CustomDiceDialog
@@ -1239,6 +1278,9 @@ function InvestigationRoom() {
         />
       )}
     </div>
+  );
+  return (
+    <FieldWindow.Provider value={drawer.popup ? drawer.host : null}>{table}</FieldWindow.Provider>
   );
 }
 function ProtectedImage({ path }: { path: string }) {

@@ -6,16 +6,23 @@
   padding: 0 4px 6px;
   border-top: 1px solid var(--rule);
 }
-.abyss-handbook > header {
+.abyss-handbook-index,
+.abyss-handbook-content {
+  min-width: 0;
+}
+.abyss-handbook-links {
+  display: none;
+}
+.abyss-handbook-index > header {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   padding-block: 8px;
   color: var(--brass-ink);
 }
-.abyss-handbook > header > strong {
+.abyss-handbook-index > header > strong {
   color: var(--ink);
 }
-.abyss-handbook > nav > label {
+.abyss-handbook-index > nav > label {
   margin-bottom: 6px;
 }
 .abyss-handbook-row {

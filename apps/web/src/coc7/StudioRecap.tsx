@@ -9,7 +9,7 @@ export type StudioRecapData = {
 
 // The sealed room already contains this reader's projection. Never reopen the live handbook,
 // cards or map to fill in names, recipients, missing records or other details.
-export function StudioRecap({ recap }: { recap?: StudioRecapData }) {
+export function StudioRecap({ recap, expanded }: { recap?: StudioRecapData; expanded?: boolean }) {
   if (!recap) return null;
   const clues = Array.isArray(recap.clues)
     ? recap.clues.filter(
@@ -31,7 +31,7 @@ export function StudioRecap({ recap }: { recap?: StudioRecapData }) {
     : [];
   if (!clues.length && !outcomes.length) return null;
   return (
-    <details className="abyss-panel abyss-studio-chapter">
+    <details className="abyss-panel abyss-studio-chapter" open={expanded}>
       <summary>结团复盘 · 只读</summary>
       <p className="abyss-muted">
         仅列出你在本桌有权回看的记录。未裁定的建议已失效，不会补发物品或补扣理智。

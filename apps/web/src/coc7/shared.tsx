@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { FieldWindow } from "./fieldWindow";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { api, ApiError, isCurrentSession, sessionGeneration } from "../api";
@@ -141,41 +143,45 @@ export function CocModal({
   wide?: boolean;
 }) {
   const closeRef = useRef(close);
+  const tools = useContext(FieldWindow);
+  const [target] = useState(() => (tools?.ownerDocument.hasFocus() ? tools : null));
+  const modal = useRef<HTMLElement>(null);
   closeRef.current = close;
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
+    const dialog = modal.current!;
+    const owner = dialog.ownerDocument;
+    const before = owner.activeElement as HTMLElement | null;
     const fn = (e: KeyboardEvent) => {
+      const dialogs = owner.querySelectorAll(".abyss-modal");
+      if (dialogs[dialogs.length - 1] !== dialog) return;
       if (e.key === "Escape") closeRef.current();
       if (e.key === "Tab") {
-        const dialog = document.querySelector(".abyss-modal")!;
         const nodes = Array.from(
           dialog.querySelectorAll<HTMLElement>("button,input,select,textarea,a[href]"),
         ).filter((n) => !n.hasAttribute("disabled"));
         const first = nodes[0],
           last = nodes[nodes.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
+        if (e.shiftKey && owner.activeElement === first) {
           e.preventDefault();
           last?.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
+        } else if (!e.shiftKey && owner.activeElement === last) {
           e.preventDefault();
           first?.focus();
         }
       }
     };
-    document.addEventListener("keydown", fn);
-    const t = setTimeout(
-      () => document.querySelector<HTMLElement>(".abyss-modal button")?.focus(),
-      0,
-    );
+    owner.addEventListener("keydown", fn);
+    const t = setTimeout(() => dialog.querySelector<HTMLElement>("button")?.focus(), 0);
     return () => {
       clearTimeout(t);
-      document.removeEventListener("keydown", fn);
-      before?.focus();
+      owner.removeEventListener("keydown", fn);
+      if (before?.ownerDocument === owner) before.focus({ preventScroll: true });
     };
-  }, []);
-  return (
+  }, [tools]);
+  const overlay = (
     <div className="abyss-overlay" {...useBackdropClose(close)}>
       <section
+        ref={modal}
         className={`abyss-modal ${wide ? "wide" : ""}`}
         role="dialog"
         aria-modal="true"
@@ -193,6 +199,7 @@ export function CocModal({
       </section>
     </div>
   );
+  return target ? createPortal(overlay, target) : overlay;
 }
 /** Occupation <option>s: the core list first, then one group per supplement. */
 export function OccupationOptions({ catalog }: { catalog: Catalog }) {

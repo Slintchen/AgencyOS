@@ -61,6 +61,7 @@ function valid(view: Preview) {
 
 // HostHandbook unmounts this action on chapter preview or progress change. Its poll never loads maps.
 export function ChapterMaps({ tableId, session, progress, changed }: Props) {
+  const panel = React.useRef<HTMLElement>(null);
   const [state, setState] = React.useState<State>();
   const request = React.useRef<AbortController | undefined>(undefined);
   const livePreview = React.useRef<Preview | undefined>(undefined);
@@ -73,7 +74,12 @@ export function ChapterMaps({ tableId, session, progress, changed }: Props) {
   );
 
   async function load(target?: Switch) {
-    if (request.current || document.hidden || !isCurrentSession(session)) return;
+    if (
+      request.current ||
+      (panel.current?.ownerDocument ?? document).hidden ||
+      !isCurrentSession(session)
+    )
+      return;
     if (target && (!state || !("preview" in state) || state.preview !== livePreview.current))
       return;
     livePreview.current = undefined;
@@ -110,7 +116,7 @@ export function ChapterMaps({ tableId, session, progress, changed }: Props) {
   }
 
   return (
-    <section className="abyss-handbook-action" aria-label="章节地图">
+    <section ref={panel} className="abyss-handbook-action" aria-label="章节地图">
       <button
         type="button"
         aria-expanded={!!state}
