@@ -115,7 +115,13 @@ function table(t: TestContext) {
   function seat(n: number, active = true, withdrawn = false) {
     const host = n === 0;
     const audio = new FakeAudio();
+    const tab: Pick<BroadcastChannel, "onmessage" | "postMessage" | "close"> = {
+      onmessage: null,
+      postMessage: (message) => calls.broadcasts.push(message),
+      close() {},
+    };
     const calls = {
+      broadcasts: [] as string[],
       unsubscribed: 0,
       checks: 0,
       queue: 0,
@@ -184,12 +190,13 @@ function table(t: TestContext) {
       },
       media: {
         audio: () => audio,
-        channel: () => ({ onmessage: null, postMessage() {}, close() {} }),
+        channel: () => tab,
       },
     });
     t.after(session.dispose);
     return {
       session,
+      tab,
       calls,
       audio,
       api,
@@ -279,6 +286,99 @@ test("music room: six isolated seats, opt-in and late join, single push switch w
   assert.equal(listener.calls.sources.length, 3);
   assert.equal(host.calls.sources.length, 3);
   assert.equal(host.audio.paused, false);
+});
+
+test("companion silences only this seat, follows verified reconnect and preserves mute without taking over", async (t) => {
+  const h = table(t);
+  const host = h.seat(0);
+  const other = h.seat(1);
+  const player = host.session.player!;
+  await h.tick();
+  await Promise.all([host.session.join(), other.session.join()]);
+  host.audio.ready();
+  other.audio.ready();
+  await settle();
+  player.volume(0.72);
+  player.companion(true);
+  player.companion(true);
+  assert.ok(host.audio.paused && !host.audio.src && host.view.player.joined);
+  assert.equal(host.view.player.volume, 0.72);
+  assert.match(host.html(), /本机：副屏静音/);
+  assert.doesNotMatch(host.html(), /正在聆听|加入聆听|本机音量/);
+  assert.equal(other.audio.paused, false);
+  assert.equal(h.state.playing, true);
+  player.companion(false);
+  await settle();
+  host.audio.ready();
+  await settle();
+  assert.equal(host.audio.volume, 0.72);
+  assert.equal(host.audio.paused, false);
+  player.toggleMute();
+  player.companion(true);
+  host.session.network(false);
+  const pending = Promise.withResolvers<MusicSummary | null>();
+  host.api.summary = () => pending.promise;
+  host.session.network(true);
+  await h.tick(300);
+  h.publish({ currentId: id(2), title: "第二首" });
+  await settle();
+  other.audio.ready();
+  player.companion(false);
+  assert.deepEqual(host.calls.sources, [id(1), id(1)]);
+  assert.equal(other.audio.paused, false);
+  pending.resolve(null);
+  await settle();
+  host.audio.ready();
+  await settle();
+  assert.deepEqual(host.calls.sources, [id(1), id(1), id(2)]);
+  assert.equal(host.audio.volume, 0);
+  player.toggleMute();
+  assert.equal(host.audio.volume, 0.72);
+  player.companion(true);
+  host.tab.onmessage?.call(
+    host.tab as BroadcastChannel,
+    new MessageEvent("message", { data: "join" }),
+  );
+  player.companion(false);
+  assert.ok(!host.view.player.joined && host.audio.paused);
+  assert.deepEqual(host.calls.broadcasts, ["join"]);
+  assert.deepEqual(host.calls.commands, []);
+});
+
+test("companion blocks opt-in, cancels late sources and stays silent across foreground verification", async (t) => {
+  const h = table(t);
+  const seat = h.seat(1);
+  const player = seat.session.player!;
+  await h.tick();
+  player.companion(true);
+  await seat.session.join();
+  player.companion(false);
+  assert.ok(!seat.view.player.joined);
+  assert.deepEqual(seat.calls.broadcasts, []);
+  const late = Promise.withResolvers<MusicSource>();
+  const source = seat.api.source;
+  let signal: AbortSignal | undefined;
+  seat.api.source = (_, abort) => {
+    signal = abort;
+    return late.promise;
+  };
+  await seat.session.join();
+  player.companion(true);
+  assert.ok(signal?.aborted);
+  late.resolve({ url: "https://fixture.invalid/late", sourceRevision: id(0) });
+  seat.api.source = source;
+  seat.session.foreground();
+  await settle();
+  h.publish({ currentId: id(2), title: "第二首" });
+  await settle();
+  seat.audio.ready();
+  assert.ok(!seat.audio.src && !seat.audio.plays);
+  assert.deepEqual(seat.calls.sources, []);
+  h.publish({ playing: false, startedAt: null });
+  player.companion(false);
+  assert.deepEqual(seat.calls.sources, []);
+  h.publish({ playing: true, startedAt: new Date().toISOString() });
+  assert.deepEqual(seat.calls.sources, [id(2)]);
 });
 
 test("music room: withdrawal during subscription or playback unsubscribes once and prevents further requests", async (t) => {

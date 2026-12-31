@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Music2, Volume2, VolumeX } from "lucide-react";
+import { useCompanionActive } from "../../mobile/companion/activity";
 import { MusicHost } from "./MusicHost";
 import { initialMusic, startMusicSession, type MusicSeat, type MusicView } from "./session";
 
@@ -30,6 +31,10 @@ function SeatPanel({
 }: Props) {
   const [view, setView] = useState(initialMusic);
   const [session, setSession] = useState<Session | null>(null);
+  const companion = useCompanionActive();
+  useLayoutEffect(() => {
+    session?.player?.companion(companion);
+  }, [session, companion]);
   useEffect(() => {
     const room = startMusicSession({
       tableId,
@@ -147,9 +152,10 @@ export function MusicControls({
             <div className="music-current" aria-live="polite">
               {summary.currentId && <strong>{summary.title || "未命名曲目"}</strong>}
               <span>{tableStatus(view, active)}</span>
-              {active && <span>本机：{localState}</span>}
+              {active && <span>本机：{player.companion ? "副屏静音" : localState}</span>}
             </div>
             {active &&
+              !player.companion &&
               (player.joined ? (
                 <button type="button" onClick={() => session?.player?.leave()}>
                   退出聆听
@@ -163,7 +169,7 @@ export function MusicControls({
                   {joining ? "正在核对…" : "加入聆听"}
                 </button>
               ))}
-            {active && player.joined && (
+            {active && !player.companion && player.joined && (
               <div className="music-volume">
                 <button
                   type="button"
@@ -190,7 +196,7 @@ export function MusicControls({
               </div>
             )}
           </div>
-          {active && (
+          {active && !player.companion && (
             <div className="music-local">
               {player.message && (
                 <p role={player.status === "error" ? "alert" : "status"}>本机：{player.message}</p>

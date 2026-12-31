@@ -1,4 +1,13 @@
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   FormEvent,
   MouseEvent as ReactMouseEvent,
@@ -100,6 +109,7 @@ type Gesture =
       at: [number, number];
       /** The object under the pointer when it went down (later events go to the canvas). */
       target: string | null;
+      reading?: boolean;
     };
 
 const INK = ["#1f2937", "#dc2626", "#2563eb", "#16a34a", "#d97706", "#7c3aed"];
@@ -194,6 +204,8 @@ export default function ClueBoard({
   names,
   active,
   mobile = false,
+  readOnly = false,
+  reader,
   openMap,
   onClose,
 }: {
@@ -206,8 +218,14 @@ export default function ClueBoard({
   /** The drawer is out: keys act on the board, and without a channel it looks for changes. */
   active: boolean;
   mobile?: boolean;
+  /** A local viewing lock, independent of the host's shared board lock. */
+  readOnly?: boolean;
+  reader?: {
+    open: (id: string) => void;
+    toolbar: (cards: readonly (BoardObject & CardData)[]) => ReactNode;
+  };
   openMap?: () => void;
-  onClose: () => void;
+  onClose?: () => void;
 }) {
   const [board, setBoard] = useState<BoardState>(emptyBoard);
   const boardRef = useRef(board);
@@ -251,7 +269,22 @@ export default function ClueBoard({
   const undoStack = useRef<BoardOp[][]>([]);
   const [undoCount, setUndoCount] = useState(0);
 
-  const canDraw = (host || member) && !ended && (!board.locked || host);
+  const canDraw = !readOnly && (host || member) && !ended && (!board.locked || host);
+  const viewing = readOnly || (!!reader && !canDraw);
+  useLayoutEffect(() => {
+    if (!viewing) return;
+    // Relocking mid-gesture must not commit on pointerup or revive a draft on unlock.
+    gestureRef.current = null;
+    trail.current = [];
+    touches.current.clear();
+    pinch.current = null;
+    ringRef.current?.removeAttribute("data-on");
+    setGesture(null);
+    setTool("pan");
+    setDialog(null);
+    setSelected(null);
+    setLinkFrom(null);
+  }, [viewing]);
   const canEdit = useCallback(
     (o: { createdBy: string }) => canDraw && mayEdit(o, me, host),
     [canDraw, me, host],
@@ -397,7 +430,7 @@ export default function ClueBoard({
   /** Shows `local` at once and sends `ops`. */
   const send = useCallback(
     (ops: BoardOp[], local: [string, DraftObject | null][]) => {
-      if (!ops.length) return;
+      if (readOnly || !ops.length) return;
       // Numbered here, not in the updater: React may run an updater later, or twice.
       const sent = new Map<string, number>();
       for (const [id] of local) sent.set(id, ++tokens.current);
@@ -409,7 +442,7 @@ export default function ClueBoard({
       queue.current.push(...requests(ops, sent));
       void flush();
     },
-    [flush],
+    [flush, readOnly],
   );
 
   // ----- What is shown: the board with local changes over it -----
@@ -483,7 +516,8 @@ export default function ClueBoard({
   }, [canDraw, objects, send]);
 
   // ----- Geometry -----
-  const latestCard = useMemo(() => visible.filter((o) => o.kind === "card").at(-1), [visible]);
+  const cards = useMemo(() => visible.filter((o) => o.kind === "card"), [visible]);
+  const latestCard = cards.at(-1);
   const locateCard = useCallback(() => {
     const svg = svgRef.current;
     if (!latestCard || !svg?.clientWidth || !svg.clientHeight) return;
@@ -662,6 +696,19 @@ export default function ClueBoard({
       (e.pointerType === "touch" && penRef.current) ||
       (!canDraw && tool !== "select");
     if (panning) {
+      const target = reader && e.button === 0 ? targetId(e.target) : null;
+      if (target && objects.get(target)?.kind === "card") {
+        setG({
+          kind: "tap",
+          id: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          at,
+          target,
+          reading: true,
+        });
+        return;
+      }
       setG({ kind: "pan", id: e.pointerId, x: e.clientX, y: e.clientY, ...viewRef.current });
       return;
     }
@@ -851,7 +898,14 @@ export default function ClueBoard({
         finishErase(g);
         return;
       case "tap":
-        tap(g.at, g.target);
+        if (g.reading) {
+          if (
+            g.target &&
+            Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 6 &&
+            objects.get(g.target)?.kind === "card"
+          )
+            reader?.open(g.target);
+        } else tap(g.at, g.target);
         return;
     }
   };
@@ -953,7 +1007,7 @@ export default function ClueBoard({
         if (selected || linkFrom) {
           setSelected(null);
           setLinkFrom(null);
-        } else onClose();
+        } else onClose?.();
       }
     };
     document.addEventListener("keydown", onKey);
@@ -1089,49 +1143,52 @@ export default function ClueBoard({
         : null;
 
   return (
-    <div className="cb-board">
-      <header className="cb-head">
-        <h2>
-          <Pin size={16} /> 线索板
-          {board.locked && (
-            <span className="cb-badge" title="只有主持人可以修改">
-              <Lock size={12} /> 已锁定
-            </span>
-          )}
-        </h2>
-        <div className="cb-head-actions">
-          {host && !ended && (
+    <div className="cb-board" data-loaded={loaded}>
+      {onClose && (
+        <header className="cb-head">
+          <h2>
+            <Pin size={16} /> 线索板
+            {board.locked && (
+              <span className="cb-badge" title="只有主持人可以修改">
+                <Lock size={12} /> 已锁定
+              </span>
+            )}
+          </h2>
+          <div className="cb-head-actions">
+            {host && !readOnly && !ended && (
+              <button
+                type="button"
+                className="p-btn ghost small"
+                onClick={() => void toggleLock()}
+                title={board.locked ? "解除锁定" : "锁定：只有主持人可以修改"}
+              >
+                {board.locked ? <LockOpen size={15} /> : <Lock size={15} />}
+                {board.locked ? "解锁" : "锁定"}
+              </button>
+            )}
+            {host && !readOnly && (
+              <button
+                type="button"
+                className="p-btn ghost small cb-danger"
+                onClick={() => void clearAll()}
+              >
+                <Trash2 size={15} /> 清空
+              </button>
+            )}
             <button
               type="button"
               className="p-btn ghost small"
-              onClick={() => void toggleLock()}
-              title={board.locked ? "解除锁定" : "锁定：只有主持人可以修改"}
+              aria-label="收起线索板"
+              onClick={onClose}
             >
-              {board.locked ? <LockOpen size={15} /> : <Lock size={15} />}
-              {board.locked ? "解锁" : "锁定"}
+              <X size={16} />
             </button>
-          )}
-          {host && (
-            <button
-              type="button"
-              className="p-btn ghost small cb-danger"
-              onClick={() => void clearAll()}
-            >
-              <Trash2 size={15} /> 清空
-            </button>
-          )}
-          <button
-            type="button"
-            className="p-btn ghost small"
-            aria-label="收起线索板"
-            onClick={onClose}
-          >
-            <X size={16} />
-          </button>
-        </div>
-      </header>
+          </div>
+        </header>
+      )}
 
       <div className="cb-toolbar" role="toolbar" aria-label="线索板工具">
+        {reader?.toolbar(cards)}
         {mobile && latestCard && (
           <button
             type="button"
@@ -1155,7 +1212,7 @@ export default function ClueBoard({
           </button>
         )}
         {tools
-          .filter((t) => canDraw || !t.draws)
+          .filter((t) => canDraw || (!reader && !t.draws))
           .map((t) => (
             <button
               key={t.id}

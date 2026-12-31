@@ -54,6 +54,9 @@ import { useRememberRoom } from "./useRememberRoom";
 import { FocusChat, RoomBar } from "../mobile/RoomBar";
 import { useChatActions } from "../mobile/ChatActions";
 import { QuickDice } from "../mobile/QuickDice";
+import Companion from "../mobile/companion/Companion";
+import DiceScreen from "../mobile/companion/DiceScreen";
+import { GenericCombatScreen, GenericSheetScreen } from "../mobile/companion/GenericCompanion";
 import { diceBookKey, diceExpression, reportRoll } from "../mobile/DiceBook";
 import { useMobileRoom } from "../mobile/roomMode";
 import { SessionBreak } from "./SessionBreak";
@@ -114,6 +117,8 @@ import type {
 
 // The rulebook tab (its reader, pdf.js and Markdown rendering) loads only when it is opened.
 const TableRulebooks = lazy(() => import("./rulebooks/TableRulebooks"));
+const MapScreen = lazy(() => import("../mobile/companion/MapScreen"));
+const ClueScreen = lazy(() => import("../mobile/companion/ClueScreen"));
 
 type RoomTab = "chat" | "rolls" | "sheets" | "template" | "rules";
 // Native bundles provide presentation only; the Web room owns access, tabs and drawer state.
@@ -995,10 +1000,10 @@ function SessionTable({ tableId }: { tableId?: string }) {
     }
   }
 
-  async function handleFreeRoll(e: FormEvent) {
+  async function handleFreeRoll(e: FormEvent, locked: boolean) {
     e.preventDefault();
     const targetId = displayedTable?.id;
-    if (!targetId || rolling) return;
+    if (!targetId || locked || rolling || !canFreeRoll) return;
     const expression = diceExpr.trim();
     if (!expression) return;
     const gen = sessionGeneration();
@@ -1122,6 +1127,143 @@ function SessionTable({ tableId }: { tableId?: string }) {
     !!module?.dice.freeRolls &&
     activeTable.status === "active" &&
     (activeTable.access.host || activeTable.access.member);
+  const hasEncounter =
+    activeTable.status === "active" &&
+    (activeTable.access.host || activeTable.access.member) &&
+    module?.state === "running" &&
+    module.capabilities.includes(`${activeTable.module}.encounter-v1`);
+  const rollForm = (locked: boolean, quick: boolean) => (
+    <form className="p-card" onSubmit={(e) => void handleFreeRoll(e, locked)}>
+      <div className="p-card-head">
+        <h3>自由骰</h3>
+        <span className="p-badge">平台只返回骰面与总和</span>
+      </div>
+      {quick && (
+        <QuickDice
+          scope={diceBook}
+          value={diceExpr}
+          onChange={setDiceExpr}
+          disabled={locked || rolling}
+        />
+      )}
+      <div
+        className="m2-expression"
+        style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 10 }}
+      >
+        <input
+          className="p-input"
+          aria-label="骰式"
+          value={diceExpr}
+          onChange={(e) => setDiceExpr(e.target.value)}
+          placeholder="如 1d20、2d20kh1+3"
+          maxLength={200}
+          required
+        />
+        <input
+          className="p-input"
+          value={dicePurpose}
+          onChange={(e) => setDicePurpose(e.target.value)}
+          placeholder="用途（选填）"
+          maxLength={500}
+        />
+        <select
+          className="p-select"
+          aria-label="骰子可见范围"
+          value={diceVis}
+          onChange={(e) => setDiceVis(e.target.value as DiceVisibility)}
+        >
+          <option value="table">{channels.choosing ? "频道内可见" : "全桌可见"}</option>
+          <option value="hosts">仅主持人可见</option>
+          <option value="private">仅本人可见</option>
+        </select>
+      </div>
+      <div className="p-actions" style={{ justifyContent: "flex-end" }}>
+        <ChannelTarget channels={channels} />
+        <button type="submit" className="p-btn primary small" disabled={locked || rolling}>
+          <Dices size={14} />
+          {rolling ? "掷骰中…" : "掷骰"}
+        </button>
+      </div>
+    </form>
+  );
+  const rollCards = () =>
+    rolls.map((r) => (
+      <DiceRollCard
+        key={r.id}
+        roll={r}
+        actorLabel={nameById.get(r.actorId) ?? r.actorId.slice(0, 8)}
+      />
+    ));
+  const olderRolls = hasChat && moreRolls && (
+    <button
+      type="button"
+      className="p-btn small"
+      disabled={loadingOlderRolls}
+      onClick={() => void handleLoadOlderRolls()}
+    >
+      {loadingOlderRolls ? "正在加载…" : "加载更早骰记录"}
+    </button>
+  );
+  const sheetTemplate = !isCustomTroupe && supportsSheets && module?.sheets;
+  const seatedIds = new Set([
+    ...activeTable.players.map((player) => player.sheetId).filter(Boolean),
+    ...(activeTable.npcs ?? []).map((npc) => npc.sheetId),
+  ]);
+  const companion = user &&
+    module?.state === "running" &&
+    activeTable.status === "active" &&
+    activeTable.access.viewer &&
+    (activeTable.access.host || activeTable.access.member) && (
+      <Companion
+        key={`${mapScope}:${activeTable.access.secrets}`}
+        me={user.id}
+        tableId={activeTable.id}
+        mobile={mobile}
+        screens={{
+          map: hasTactics
+            ? (locked) => <MapScreen table={activeTable} me={user.id} locked={locked} />
+            : undefined,
+          clues: hasBoard
+            ? (locked) => (
+                <ClueScreen
+                  tableId={activeTable.id}
+                  me={user.id}
+                  host={activeTable.access.host}
+                  member={activeTable.access.member}
+                  ended={false}
+                  names={nameById}
+                  locked={locked}
+                />
+              )
+            : undefined,
+          dice: canFreeRoll
+            ? (locked) => (
+                <DiceScreen locked={locked} busy={rolling} results={rollCards()} more={olderRolls}>
+                  {actionError && (
+                    <div className="p-alert error" role="alert">
+                      {actionError}
+                    </div>
+                  )}
+                  {rollForm(locked, true)}
+                </DiceScreen>
+              )
+            : undefined,
+          sheet:
+            sheetTemplate && seatedIds.size
+              ? () => (
+                  <GenericSheetScreen
+                    sheets={tableSheets.filter(
+                      (sheet) => seatedIds.has(sheet.id) && !sheet.snapshot,
+                    )}
+                    template={sheetTemplate}
+                    me={user.id}
+                  />
+                )
+              : undefined,
+          combat: hasEncounter ? () => <GenericCombatScreen table={activeTable} /> : undefined,
+        }}
+      />
+    );
   const isObserver =
     activeTable.access.viewer && !activeTable.access.host && !activeTable.access.member;
   const readOnly = canPost
@@ -1262,6 +1404,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
             刷新
           </button>
           {!focused && musicButton}
+          {!focused && companion}
           {!focused && inviteButton}
           {canLeave && (
             <button
@@ -1354,19 +1497,16 @@ function SessionTable({ tableId }: { tableId?: string }) {
           />
         </dialog>
       )}
-      {table.status === "active" &&
-        (table.access.host || table.access.member) &&
-        module?.state === "running" &&
-        module.capabilities.includes(`${table.module}.encounter-v1`) && (
-          <Encounter
-            key={`${sessionGen}:${table.id}:${table.access.host}`}
-            tableId={table.id}
-            moduleId={table.module}
-            capabilities={module.capabilities}
-            host={table.access.host}
-            edition={table.ruleSet ?? ""}
-          />
-        )}
+      {hasEncounter && (
+        <Encounter
+          key={`${sessionGen}:${table.id}:${table.access.host}`}
+          tableId={table.id}
+          moduleId={table.module}
+          capabilities={module.capabilities}
+          host={table.access.host}
+          edition={table.ruleSet ?? ""}
+        />
+      )}
       {module && seats.error && (canJoin || (table.access.host && table.status !== "ended")) && (
         <div className="p-alert warn" role="alert">
           {seats.error}
@@ -1431,6 +1571,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
               >
                 {inviteButton}
                 {musicButton}
+                {companion}
                 {hasChat && (
                   <button type="button" onClick={() => setTab(tab === "chat" ? "rolls" : "chat")}>
                     {tab === "chat" ? "骰子" : "聊天"}
@@ -1717,62 +1858,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
                   className="m2-rolls"
                   style={{ display: "flex", flexDirection: "column", gap: 12 }}
                 >
-                  {canFreeRoll && (
-                    <form className="p-card" onSubmit={handleFreeRoll}>
-                      <div className="p-card-head">
-                        <h3>自由骰</h3>
-                        <span className="p-badge">平台只返回骰面与总和</span>
-                      </div>
-                      {focused && (
-                        <QuickDice
-                          scope={diceBook}
-                          value={diceExpr}
-                          onChange={setDiceExpr}
-                          disabled={rolling}
-                        />
-                      )}
-                      <div
-                        className="m2-expression"
-                        style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 10 }}
-                      >
-                        <input
-                          className="p-input"
-                          aria-label="骰式"
-                          value={diceExpr}
-                          onChange={(e) => setDiceExpr(e.target.value)}
-                          placeholder="如 1d20、2d20kh1+3"
-                          maxLength={200}
-                          required
-                        />
-                        <input
-                          className="p-input"
-                          value={dicePurpose}
-                          onChange={(e) => setDicePurpose(e.target.value)}
-                          placeholder="用途（选填）"
-                          maxLength={500}
-                        />
-                        <select
-                          className="p-select"
-                          aria-label="骰子可见范围"
-                          value={diceVis}
-                          onChange={(e) => setDiceVis(e.target.value as DiceVisibility)}
-                        >
-                          <option value="table">
-                            {channels.choosing ? "频道内可见" : "全桌可见"}
-                          </option>
-                          <option value="hosts">仅主持人可见</option>
-                          <option value="private">仅本人可见</option>
-                        </select>
-                      </div>
-                      <div className="p-actions" style={{ justifyContent: "flex-end" }}>
-                        <ChannelTarget channels={channels} />
-                        <button type="submit" className="p-btn primary small" disabled={rolling}>
-                          <Dices size={14} />
-                          {rolling ? "掷骰中…" : "掷骰"}
-                        </button>
-                      </div>
-                    </form>
-                  )}
+                  {canFreeRoll && rollForm(false, focused)}
                   {!rolls.length ? (
                     <div className="p-empty">
                       {hasChat
@@ -1780,24 +1866,9 @@ function SessionTable({ tableId }: { tableId?: string }) {
                         : "未启用桌内记录，仅显示本次打开页面后的骰点。"}
                     </div>
                   ) : (
-                    rolls.map((r) => (
-                      <DiceRollCard
-                        key={r.id}
-                        roll={r}
-                        actorLabel={nameById.get(r.actorId) ?? r.actorId.slice(0, 8)}
-                      />
-                    ))
+                    rollCards()
                   )}
-                  {hasChat && moreRolls && (
-                    <button
-                      type="button"
-                      className="p-btn small"
-                      disabled={loadingOlderRolls}
-                      onClick={() => void handleLoadOlderRolls()}
-                    >
-                      {loadingOlderRolls ? "正在加载…" : "加载更早骰记录"}
-                    </button>
-                  )}
+                  {olderRolls}
                 </div>
               )}
 

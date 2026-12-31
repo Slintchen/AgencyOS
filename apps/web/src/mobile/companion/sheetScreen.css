@@ -1,0 +1,138 @@
+.companion-sheet {
+  --cs-pad: clamp(10px, 2vw, 24px);
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  background: var(--cp-bg);
+  color: var(--cp-ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+.companion-sheet[role="status"] {
+  display: grid;
+  grid-template-columns: 1fr;
+  place-items: center;
+}
+.companion-sheet > section {
+  min-width: 0;
+  padding: 0 var(--cs-pad) var(--cs-pad);
+}
+.companion-sheet .cs-head,
+.companion-sheet .cs-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  color: var(--cp-accent);
+}
+.companion-sheet .cs-head {
+  padding: var(--cs-pad) 0 8px;
+  border-bottom: 3px double var(--cp-line);
+}
+.companion-sheet .cs-head select {
+  flex: 1 1 9em;
+  min-width: 0;
+  max-width: 100%;
+}
+.companion-sheet .cs-head select,
+.companion-sheet .cs-search input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--cp-line);
+  border-radius: 8px;
+  color: var(--cp-ink);
+  background: var(--cp-panel);
+  font: inherit;
+  font-size: 16px;
+}
+.companion-sheet input::placeholder {
+  color: var(--cp-muted);
+}
+.companion-sheet :focus-visible {
+  outline: 2px solid var(--cp-accent);
+  outline-offset: -2px;
+}
+.companion-sheet h2,
+.companion-sheet h3 {
+  margin: 12px 0 4px;
+  line-height: 1.3;
+}
+.companion-sheet .cs-values {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 10px 0;
+  background: var(--cp-line);
+  border: 1px solid var(--cp-line);
+  text-align: center;
+}
+.companion-sheet .cs-values > div {
+  padding: 6px 2px;
+  background: var(--cp-panel);
+}
+.companion-sheet .cs-values dt,
+.companion-sheet .cs-row small {
+  color: var(--cp-muted);
+  font-size: 0.88em;
+}
+.companion-sheet .cs-values dd {
+  margin: 0;
+  font-size: 1.15em;
+  font-weight: 700;
+}
+.companion-sheet .cs-status [data-hurt="true"] {
+  color: #ffabb3;
+}
+.companion-sheet .cs-row b {
+  color: var(--cp-accent);
+}
+.companion-sheet summary {
+  padding: 10px 0;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.companion-sheet .cs-search {
+  position: sticky;
+  top: 0;
+  padding-top: var(--cs-pad);
+  background: var(--cp-bg);
+  border-bottom: 2px solid var(--cp-line);
+}
+.companion-sheet .cs-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, max(2.6em, 14%));
+  padding-block: 8px;
+  align-items: center;
+  text-align: center;
+  border-bottom: 1px solid var(--cp-line);
+}
+.companion-sheet .cs-row > :first-child {
+  text-align: left;
+}
+@media (min-width: 420px) and (max-width: 759px), (min-width: 860px) {
+  .companion-sheet .cs-values {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (min-width: 760px) {
+  .companion-sheet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .companion-sheet > section {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .companion-sheet > section + section {
+    border-left: 1px solid var(--cp-line);
+  }
+}

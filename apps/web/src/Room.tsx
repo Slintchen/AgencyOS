@@ -25,6 +25,8 @@ import {
   upload,
 } from "./api";
 import { AgencyIcon } from "./agency/AgencyIcon";
+import Companion from "./mobile/companion/Companion";
+import { taScreens } from "./mobile/companion/TaCompanion";
 import { FocusChat, RoomBar } from "./mobile/RoomBar";
 import { useChatActions } from "./mobile/ChatActions";
 import { useMobileRoom } from "./mobile/roomMode";
@@ -252,6 +254,36 @@ function SessionField() {
       setError((e as Error).message);
     }
   }
+  const companion = user &&
+    id &&
+    mission?.id === id &&
+    !room.error &&
+    !room.loading &&
+    (isHost || isParticipant || isObserver) && (
+      <Companion
+        me={user.id}
+        tableId={id}
+        mobile={mobile}
+        screens={taScreens({
+          me: user.id,
+          role: isHost ? "host" : isParticipant ? "player" : "observer",
+          room: room.data,
+          messages,
+          connected,
+          onRolled: append,
+          more: cursor && (
+            <button
+              type="button"
+              className="history-button"
+              disabled={historyBusy}
+              onClick={() => history(cursor)}
+            >
+              {historyBusy ? "正在调取…" : "加载更早的记录"}
+            </button>
+          ),
+        })}
+      />
+    );
   return (
     <FieldArrival
       key={id}
@@ -278,6 +310,7 @@ function SessionField() {
             <i className="status-light" />
             {connected ? "实时连接已建立" : "连接中…"}
           </div>
+          {!mobile && companion}
           {active && isHost && user && id && mission.id === id && (
             <SessionBreak
               kind="ta"
@@ -312,7 +345,9 @@ function SessionField() {
                   title={mission?.name ?? "外勤通讯"}
                   detail={`三角机构 · ${!canInteract ? "只读" : connected ? "已连接" : "连接中…"}`}
                   close={toggle}
-                />
+                >
+                  {companion}
+                </RoomBar>
               )}
               <div className="chat-toolbar">
                 {!mobile && <FocusChat open={toggle} />}

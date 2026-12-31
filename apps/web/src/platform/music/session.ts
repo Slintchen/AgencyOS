@@ -118,7 +118,15 @@ export function startMusicSession(options: Options) {
     dispose,
     check,
     async join() {
-      if (closed || !player || !view.online || view.verifying || view.joining || view.player.joined)
+      if (
+        closed ||
+        !player ||
+        !view.online ||
+        view.verifying ||
+        view.joining ||
+        view.player.joined ||
+        view.player.companion
+      )
         return;
       show({ joining: true });
       if ((await check()) && !closed && view.online && !view.verifying && view.summary?.currentId)

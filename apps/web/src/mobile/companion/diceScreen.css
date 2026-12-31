@@ -1,0 +1,186 @@
+.companion-dice {
+  /* The body portal sits outside both .platform-app and .abyss-app. */
+  --p-surface: var(--cp-bg);
+  --p-surface-alt: var(--cp-panel);
+  --p-ink: var(--cp-ink);
+  --p-muted: var(--cp-muted);
+  --p-subtle: var(--cp-muted);
+  --p-line: var(--cp-line);
+  --p-line-strong: var(--cp-line);
+  --p-accent: var(--cp-accent);
+  --p-accent-dark: var(--cp-accent);
+  --p-accent-btn: #216451;
+  --p-accent-btn-hover: #296f5a;
+  --p-accent-tint: var(--cp-tint);
+  --p-accent-line: var(--cp-line);
+  --p-radius-s: 8px;
+  --p-radius-m: 10px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  gap: 10px;
+  padding: 10px;
+  color: var(--cp-ink);
+  overflow-wrap: anywhere;
+}
+
+.companion-dice-panel,
+.companion-dice-results {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--cp-line);
+  border-radius: 14px;
+  background: var(--cp-panel);
+}
+
+.companion-dice-panel {
+  flex: none;
+  max-height: 56%;
+}
+
+.companion-dice-results {
+  flex: 1;
+}
+
+.companion-dice-heading,
+.companion-dice-heading > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.companion-dice-heading {
+  color: var(--cp-accent);
+  margin-bottom: 10px;
+  font-size: 16px;
+}
+
+.companion-dice-heading > span {
+  margin-left: auto;
+  font-size: 13px;
+}
+
+.companion-dice .companion-dice-note {
+  margin: 0 0 10px;
+  color: var(--cp-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.companion-dice-controls,
+.companion-dice-log {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.companion-dice :is(button, input, select) {
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  touch-action: manipulation;
+}
+
+.companion-dice-controls:disabled {
+  opacity: 0.65;
+}
+
+.companion-dice-controls > button {
+  padding: 9px 12px;
+  background: var(--cp-tint);
+  color: var(--cp-accent);
+  border: 1px solid var(--cp-line);
+  border-radius: 10px;
+}
+
+.companion-dice-controls .m2-expression {
+  /* The desktop free-roll form sets three columns inline. */
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+.companion-dice-controls .p-card {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.companion-dice :is(.p-actions, .p-card-head, .p-msg-head, .p-dice-faces > span) {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.companion-dice .p-badge {
+  white-space: normal;
+}
+
+.companion-dice-log > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.companion-dice-log .abyss-roll {
+  --ink: var(--cp-ink);
+  --ink-soft: var(--cp-muted);
+  --moss-ink: var(--cp-accent);
+  --blood-ink: #ffabb3;
+  --rule: var(--cp-line);
+  --rule-strong: var(--cp-line);
+  padding: 10px;
+  margin-top: 5px;
+  border: 1px solid var(--cp-line);
+  border-radius: 10px;
+  background: var(--cp-bg);
+  color: var(--cp-ink);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.companion-dice-log .abyss-roll > p {
+  margin: 3px 0;
+}
+
+.companion-dice-log .abyss-custom-dice li {
+  background: var(--cp-tint);
+}
+
+.companion-dice-log .abyss-roll-display {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.companion-dice-log .abyss-roll-display > strong {
+  font-size: 36px;
+}
+
+.companion-dice-log .abyss-roll .abyss-roll-display > b {
+  padding: 2px 7px;
+  white-space: normal;
+  font-size: 16px;
+  transform: none;
+  animation: none;
+}
+
+@media (min-width: 760px), (min-width: 560px) and (orientation: landscape) {
+  .companion-dice {
+    flex-direction: row;
+  }
+
+  .companion-dice-panel {
+    flex: 0 0 42%;
+    max-height: none;
+  }
+}

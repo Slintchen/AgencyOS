@@ -28,6 +28,7 @@ import type { RulesModule } from "../platform/types";
 import bell from "./art/bell.svg";
 import agency from "./art/agency.svg";
 import spire from "./art/spire.svg";
+import { ReceivePair } from "./companion/ReceivePair";
 import { HomeCharacters } from "./HomeCharacters";
 import { preferMobileRoom } from "./roomMode";
 import "./mobile.css";
@@ -198,6 +199,7 @@ function Directory({ all }: { all: boolean }) {
     <main className={all ? "mob-directory" : "mob-directory mob-home"}>
       <div className="mob-heading">
         <h2>{all ? "规则模块" : `你好，${user.displayName}`}</h2>
+        {!all && <ReceivePair />}
         <button
           type="button"
           aria-label="刷新列表"

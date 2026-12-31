@@ -4,6 +4,7 @@ import type { MusicSource, MusicSummary } from "./protocol";
 
 export type PlayerView = {
   joined: boolean;
+  companion: boolean;
   volume: number;
   status: "idle" | "waiting" | "loading" | "playing" | "blocked" | "error" | "ended";
   message: string;
@@ -11,6 +12,7 @@ export type PlayerView = {
 };
 export const initialPlayerView: PlayerView = {
   joined: false,
+  companion: false,
   volume: 0.35,
   status: "idle",
   message: "",
@@ -121,7 +123,7 @@ export function createMusicPlayer(options: Options) {
   }
 
   function join() {
-    if (disposed || view.joined) return;
+    if (disposed || view.joined || view.companion) return;
     const name =
       "agencyos.music:" + JSON.stringify([options.module, options.tableId, options.userId]);
     try {
@@ -337,7 +339,7 @@ export function createMusicPlayer(options: Options) {
   }
 
   function sync(calibrate = false) {
-    if (!view.joined || disposed) return;
+    if (!view.joined || disposed || view.companion) return;
     if (!summary?.playing || !summary.currentId) {
       cancel();
       audio?.pause();
@@ -409,9 +411,20 @@ export function createMusicPlayer(options: Options) {
     update,
     join,
     leave: () => leave(),
+    companion(active: boolean) {
+      if (disposed || active === view.companion) return;
+      // Suspend only this element. Keep the opt-in and channel: joining again would
+      // take playback away from a tab that took over while this screen was quiet.
+      if (active) release();
+      if (view.status === "playing" || view.status === "loading") {
+        show("waiting", "", { companion: active });
+      } else show(view.status, view.message, { companion: active });
+      if (!active) sync();
+    },
     retry() {
       if (
         disposed ||
+        view.companion ||
         !view.joined ||
         !summary?.playing ||
         (view.status !== "error" && view.status !== "blocked")

@@ -1,0 +1,58 @@
+.generic-screen {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.generic-screen .p-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  background: var(--cp-panel);
+  color: var(--cp-ink);
+  border: 1px solid var(--cp-line);
+  border-radius: 8px;
+  margin-block: 12px;
+  font-size: 16px;
+}
+.generic-screen summary {
+  cursor: pointer;
+  padding-block: 10px;
+  font-weight: 600;
+}
+.generic-screen dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 134px), 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.generic-screen :is(dl > div, li) {
+  border: 1px solid var(--cp-line);
+  background: var(--cp-panel);
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+.generic-screen dt {
+  color: var(--cp-muted);
+  font-size: 0.875em;
+}
+.generic-screen dd {
+  margin: 0;
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+.generic-screen ol {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.generic-screen li[aria-current] {
+  background: var(--cp-tint);
+  color: var(--cp-accent);
+  border-color: currentColor;
+  box-shadow: inset 4px 0 currentColor;
+}

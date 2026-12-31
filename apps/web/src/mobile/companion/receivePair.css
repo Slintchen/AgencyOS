@@ -1,0 +1,105 @@
+.mob-home .mob-heading .companion-receive-open {
+  margin-left: auto;
+  padding-inline: 10px;
+  border-radius: 13px;
+  background: var(--tint);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+dialog.companion-receive {
+  --panel: #fff;
+  --ink: #152d29;
+  --quiet: #506863;
+  --line: #b7cdc2;
+  --accent: #096553;
+  --on-accent: white;
+  --tint: #e1eee8;
+  --danger: #a72034;
+  color-scheme: light;
+  box-sizing: border-box;
+  width: min(420px, 92vw);
+  max-height: 90vh;
+  max-height: 90dvh;
+  margin: auto;
+  padding: 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+  color: var(--ink);
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+}
+.companion-receive[data-mode="dark"] {
+  --panel: #192525;
+  --ink: #eff4ed;
+  --quiet: #abc0ba;
+  --line: #526963;
+  --accent: #a1e2cd;
+  --on-accent: #10201e;
+  --tint: #213633;
+  --danger: #ffabb3;
+  color-scheme: dark;
+}
+.companion-receive::backdrop {
+  background: #041011a6;
+}
+.companion-receive h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+.companion-receive p {
+  margin: 12px 0;
+  color: var(--quiet);
+  font-size: 14px;
+}
+.companion-receive [role="alert"] {
+  color: var(--danger);
+}
+.companion-receive strong,
+.companion-receive bdi {
+  display: block;
+  color: var(--ink);
+}
+.companion-receive textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 8px 0;
+  padding: 10px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: inherit;
+  font: 16px/1.4 monospace;
+}
+.companion-receive-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 10px;
+}
+.companion-receive button {
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.companion-receive-actions button:last-child {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.companion-receive button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
