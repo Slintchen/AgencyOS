@@ -1088,6 +1088,10 @@ test(
         headers: { "x-dice-bridge-token": bridgeToken, "x-dice-bridge-sheets": "1" },
       }),
     );
+    // Exercise populated social profiles and a real relationship, not just an empty inbox.
+    const { code } = data(await req("GET", "/social", b.token));
+    data(await req("POST", "/friends", a.token, { action: "request", code }));
+    data(await req("POST", "/friends", b.token, { action: "accept", userId: a.user.id }));
     // Every stored document, and the nested parts views project, gain a field no view lists.
     const collections = (await db.listCollections({}, { nameOnly: true }).toArray()).map(
       (c) => c.name,
@@ -1293,6 +1297,7 @@ test(
       ["/ta/dashboard", "/ta/dashboard"],
       ["/ta/documents", "/ta/documents"],
       ["/ta/documents/A1", "/ta/documents/{code}"],
+      ["/social", "/social"],
       ["/ta/archives", "/ta/archives"],
       ["/ta/archives/search?q=任务", "/ta/archives/search"],
       [`/ta/archives/${archive.id}`, "/ta/archives/{id}"],
@@ -1361,6 +1366,11 @@ test(
             ] as [string, string][])),
       ]) {
         const response = await req("GET", url, reader.token);
+        if (url === "/social" && reader === a) {
+          assert.deepEqual(data(response).friends, [
+            { id: b.user.id, displayName: b.user.displayName },
+          ]);
+        }
         assert.ok(response.statusCode < 500, `${url}: ${response.statusCode} ${response.body}`);
         assert.ok(
           !response.body.includes(TOKEN),
