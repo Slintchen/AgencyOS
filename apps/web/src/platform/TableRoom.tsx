@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { FormEvent } from "react";
+import type { ComponentType, FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -49,8 +49,12 @@ import {
   startTable,
 } from "./api";
 import { canResumeGenericTable } from "./recent-room";
+import { useChatDraft } from "../mobile/useChatDraft";
 import { useRememberRoom } from "./useRememberRoom";
 import { FocusChat, RoomBar } from "../mobile/RoomBar";
+import { useChatActions } from "../mobile/ChatActions";
+import { QuickDice } from "../mobile/QuickDice";
+import { diceBookKey, diceExpression, reportRoll } from "../mobile/DiceBook";
 import { useMobileRoom } from "../mobile/roomMode";
 import { SessionBreak } from "./SessionBreak";
 import { tableClosing } from "./tableClosing";
@@ -111,6 +115,17 @@ import type {
 // The rulebook tab (its reader, pdf.js and Markdown rendering) loads only when it is opened.
 const TableRulebooks = lazy(() => import("./rulebooks/TableRulebooks"));
 
+type RoomTab = "chat" | "rolls" | "sheets" | "template" | "rules";
+// Native bundles provide presentation only; the Web room owns access, tabs and drawer state.
+const roomExtensions: {
+  Tools?: ComponentType<{
+    tab: RoomTab;
+    tabs: Record<RoomTab, boolean>;
+    setTab: (tab: RoomTab) => void;
+    dock: (node: HTMLDivElement | null) => void;
+  }>;
+} = {/* mobile:generic-tools */};
+
 export function TableRoom() {
   const { tableId } = useParams();
   const { user, sessionGen } = useAuth();
@@ -133,9 +148,8 @@ function SessionTable({ tableId }: { tableId?: string }) {
   const [actionError, setActionError] = useState("");
   const [busyAction, setBusyAction] = useState("");
 
-  const [selectedTab, setTab] = useState<"chat" | "rolls" | "sheets" | "template" | "rules">(
-    "chat",
-  );
+  const [selectedTab, setTab] = useState<RoomTab>("chat");
+  const [toolDock, setToolDock] = useState<HTMLDivElement | null>(null);
   const [messages, setMessages] = useState<TableMessage[]>([]);
   const [moreMessages, setMoreMessages] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -158,7 +172,6 @@ function SessionTable({ tableId }: { tableId?: string }) {
   userIdRef.current = user?.id;
 
   // Chat compose with stable operationId per logical send.
-  const [chatText, setChatText] = useState("");
   const [sendingChat, setSendingChat] = useState(false);
   const chatOpRef = useRef<{ key: string; id: string } | null>(null);
   const streamRef = useRef<HTMLDivElement | null>(null);
@@ -170,6 +183,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
   const [dicePurpose, setDicePurpose] = useState("");
   const [diceVis, setDiceVis] = useState<DiceVisibility>("table");
   const [rolling, setRolling] = useState(false);
+  const diceBook = diceBookKey(user?.id, tableId, "free");
 
   // Custom troupe (dice-chat) per-table default die & slash command UI state.
   const [defaultDie, setDefaultDie] = useState<number>(100);
@@ -195,13 +209,8 @@ function SessionTable({ tableId }: { tableId?: string }) {
     }
   }, [inviteOnCreate, displayedTable, location, navigate]);
   useReportGenericModule(displayedTable?.module);
-  useRememberRoom(
-    user?.id,
-    sessionGen,
-    "generic",
-    displayedTable?.id,
-    canResumeGenericTable(displayedTable),
-  );
+  const resumable = canResumeGenericTable(displayedTable);
+  useRememberRoom(user?.id, sessionGen, "generic", displayedTable?.id, resumable);
   const module = moduleById(displayedTable?.module);
   const isCustomTroupe = isCustomTroupeModule(module);
   const hasTactics = !!module?.tables.features?.tacticalMap && module.state === "running";
@@ -224,6 +233,15 @@ function SessionTable({ tableId }: { tableId?: string }) {
     },
   );
   const { admit, note, query, speakIn, generation } = channels;
+  const [chatText, setChatText, discardChatDraft] = useChatDraft({
+    userId: user?.id,
+    sessionGen,
+    kind: "generic",
+    id: displayedTable?.id,
+    mobile,
+    allowed: hasChat && resumable,
+    target: channels.ready ? channels.target : null,
+  });
   const [feed] = useState(createFeed);
   const channelEpoch = useRef(0);
   const supportsSheets = !!module && hasSupportedSheets(module);
@@ -238,6 +256,17 @@ function SessionTable({ tableId }: { tableId?: string }) {
     ? selectedTab
     : (Object.keys(tabs) as (keyof typeof tabs)[]).find((key) => tabs[key]);
   const wideTab = tab === "template" || tab === "rules";
+  const chatView = `${mapScope}:${generation}:${tab}:${channels.view}`;
+  const canPost =
+    !!displayedTable &&
+    displayedTable.status !== "ended" &&
+    (displayedTable.access.host || displayedTable.access.member);
+  const chat = useChatActions(
+    mobile && tab === "chat" && !!displayedTable?.access.viewer,
+    messages,
+    chatView,
+    canPost && !isBotWhisper(chatText) ? channels.target : null,
+  );
   // The initial refresh may finish before a render with the new table. Read the current
   // module by its actual id instead of relying on the previous room's render closure.
   const chatModule = useRef<string | undefined>(undefined);
@@ -560,7 +589,6 @@ function SessionTable({ tableId }: { tableId?: string }) {
     setMoreRolls(false);
     setTableSheets([]);
     setSelectedSheetId("");
-    setChatText("");
     setDefaultDie(100);
     setEditingDie(false);
     setDieDraft("100");
@@ -599,8 +627,8 @@ function SessionTable({ tableId }: { tableId?: string }) {
 
   useLayoutEffect(() => {
     const el = streamRef.current;
-    if (el && atNewest.current) el.scrollTop = el.scrollHeight;
-  }, [messages, tab]);
+    if (!mobile && el && atNewest.current) el.scrollTop = el.scrollHeight;
+  }, [messages, tab, mobile]);
 
   // A direct link can load table details before /modules has returned.
   useEffect(() => {
@@ -718,7 +746,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
       setMessages((prev) => mergeTableMessages(prev, page.items));
       setMoreMessages(page.more);
       requestAnimationFrame(() => {
-        if (activeTableIdRef.current === targetId && el) {
+        if (activeTableIdRef.current === targetId && el && !el.closest(".m2-room")) {
           el.scrollTop = prevTop + (el.scrollHeight - prevHeight);
         }
       });
@@ -812,6 +840,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
             : await endTable(targetId);
       if (!isCurrentTable(gen, targetId, tEpoch)) return;
       epochsRef.current.req++;
+      if (kind === "leave" || kind === "end") discardChatDraft();
       if (kind === "leave" && targetTable.visibility === "unlisted") {
         setTable(null);
         navigate(`/workspace/modules/${encodeURIComponent(targetTable.module)}/tables?scope=mine`, {
@@ -938,14 +967,15 @@ function SessionTable({ tableId }: { tableId?: string }) {
   async function handleSendChat(e: FormEvent) {
     e.preventDefault();
     const targetId = displayedTable?.id;
-    const text = chatText.trimEnd();
-    if (!targetId || sendingChat || !text) return;
+    const draft = chatText.trimEnd();
+    if (!targetId || sendingChat || !draft) return;
     const gen = sessionGeneration();
     const tEpoch = epochsRef.current.table;
     setSendingChat(true);
     setActionError("");
     try {
-      const to = isBotWhisper(text) ? {} : speakIn();
+      const to = isBotWhisper(draft) ? {} : speakIn();
+      const text = chat.compose(draft, 2000, to);
       const key = JSON.stringify([targetId, text, to]);
       if (chatOpRef.current?.key !== key) chatOpRef.current = { key, id: createOperationId() };
       // Whoever speaks is back at the newest message.
@@ -953,6 +983,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
       const sent = await sendLine(targetId, text, to, chatOpRef.current.id);
       if (!sent) return;
       chatOpRef.current = null;
+      chat.sent();
       setChatText("");
       setCmdReply(sent.reply ?? "");
     } catch (err) {
@@ -977,6 +1008,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
     setActionError("");
     try {
       const to = speakIn();
+      const recent = mobile && diceVis === "table" && !to.scene && !to.faction ? diceBook : "";
       const hasD1Term = /(?:^|[+\-*/(\s])(?:\d*)d1(?![0-9])/i.test(expression);
       if (isCustomTroupe && hasD1Term) {
         const purposeText = dicePurpose.trim();
@@ -988,6 +1020,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
           ...to,
         });
         if (!isCurrentTable(gen, targetId, tEpoch)) return;
+        reportRoll(res.rolls?.length ? "success" : "failure", recent, diceExpression(expression));
         setDicePurpose("");
         if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
           if (res.rolls?.length) {
@@ -1013,6 +1046,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
         ...to,
       });
       if (!isCurrentTable(gen, targetId, tEpoch)) return;
+      reportRoll("success", recent, diceExpression(expression));
       setDicePurpose("");
       if (isCurrentHistory(gen, targetId, tEpoch, hEpoch)) {
         const shown = admit([rolled], true);
@@ -1026,6 +1060,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
       }
     } catch (err) {
       if (isCurrentTable(gen, targetId, tEpoch)) {
+        reportRoll("failure");
         setActionError((err as Error).message);
       }
     } finally {
@@ -1050,7 +1085,12 @@ function SessionTable({ tableId }: { tableId?: string }) {
   }
 
   const activeTable = table;
-  const focused = mobile && table.access.viewer && (tab === "chat" || tab === "rolls");
+  const Tools =
+    mobile && table.access.viewer && tab && (tabs.chat || tabs.rolls)
+      ? roomExtensions.Tools
+      : undefined;
+  const focused = mobile && table.access.viewer && (!!Tools || tab === "chat" || tab === "rolls");
+  const toolPanel = !!Tools && tab !== "chat" && tab !== "rolls";
   const music = genericMusicSeat(table, module, user?.id, hasCapability);
   const musicButton = music && (
     <button
@@ -1078,8 +1118,6 @@ function SessionTable({ tableId }: { tableId?: string }) {
     user &&
     userId !== user.id && <AddFriend tableId={activeTable.id} userId={userId} />;
   const canEnd = canHostEndGenericTable(activeTable);
-  const canPost =
-    activeTable.status !== "ended" && (activeTable.access.host || activeTable.access.member);
   const canFreeRoll =
     !!module?.dice.freeRolls &&
     activeTable.status === "active" &&
@@ -1379,10 +1417,14 @@ function SessionTable({ tableId }: { tableId?: string }) {
         className="p-table-layout"
         style={wideTab ? { gridTemplateColumns: "minmax(0, 1fr)" } : undefined}
       >
-        <div className={focused ? "m2-room m2-generic" : undefined}>
+        <div
+          className={focused ? "m2-room m2-generic" : undefined}
+          data-android-panel={toolPanel || undefined}
+        >
           {focused && (
             <>
               <RoomBar
+                view={chatView}
                 title={table.title}
                 detail={`${module?.name ?? "通用桌"} · ${isObserver ? "旁观只读" : table.status === "ended" ? "已结束" : table.status === "recruiting" ? "招募中" : "进行中"}`}
                 close={toggle}
@@ -1395,6 +1437,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
                   </button>
                 )}
               </RoomBar>
+              {Tools && tab && <Tools tab={tab} tabs={tabs} setTab={setTab} dock={setToolDock} />}
               {(actionError || error) && (
                 <div role="alert" className="p-alert error">
                   {actionError || error}
@@ -1550,12 +1593,15 @@ function SessionTable({ tableId }: { tableId?: string }) {
                               {!m.botPrivate && <ChannelLabel of={m} />}
                               <span style={{ marginLeft: "auto" }}>{dateTime(m.createdAt)}</span>
                             </div>
-                            <div className="p-msg-body">{m.text}</div>
+                            <div className="p-msg-body" {...chat.bind(m)}>
+                              {m.text}
+                            </div>
                           </div>
                         );
                       })
                     )}
                   </div>
+                  {chat.controls}
                   {isCustomTroupe && cmdReply && (
                     <div className="px-cmd-reply">
                       <pre>{cmdReply}</pre>
@@ -1678,19 +1724,12 @@ function SessionTable({ tableId }: { tableId?: string }) {
                         <span className="p-badge">平台只返回骰面与总和</span>
                       </div>
                       {focused && (
-                        <div className="m2-faces" aria-label="快捷骰式">
-                          {[4, 6, 8, 10, 12, 20, 100].map((n) => (
-                            <button
-                              type="button"
-                              key={n}
-                              className="p-btn small"
-                              aria-pressed={diceExpr === `1d${n}`}
-                              onClick={() => setDiceExpr(`1d${n}`)}
-                            >
-                              D{n}
-                            </button>
-                          ))}
-                        </div>
+                        <QuickDice
+                          scope={diceBook}
+                          value={diceExpr}
+                          onChange={setDiceExpr}
+                          disabled={rolling}
+                        />
                       )}
                       <div
                         className="m2-expression"
@@ -2086,6 +2125,7 @@ function SessionTable({ tableId }: { tableId?: string }) {
       {/* Those who may read the table: its hosts, players and spectating platform GMs. */}
       {(hasBoard || hasTactics) && user && activeTable.access.viewer && (
         <BoardDrawer
+          drawerTarget={Tools ? toolDock : null}
           board={hasBoard}
           tactics={hasTactics && (activeTable.access.host || activeTable.access.member)}
           request={mapRequest?.scope === mapScope ? mapRequest : undefined}

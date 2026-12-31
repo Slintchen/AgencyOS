@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, BookOpen, PencilLine, Play } from "lucide-react";
 import type { Sheet, SheetAction, SheetField } from "../../types";
 import { pickLabel } from "../helpers";
@@ -86,12 +86,31 @@ function ReadField({ field, card }: { field: SheetField; card: PaperProps }) {
   );
 }
 
+const shortcuts = [
+  ["readiness", "先攻"],
+  ["turn", "回合"],
+  ["arsenal", "武器"],
+  ["spellbook", "法术书"],
+  ["spellSlots", "法术位"],
+] as const;
+
 export function PaperCard(card: PaperProps) {
   const { name, edition, groups, language, editing, dirty, errors, renderField } = card;
   const pages = paperPages(groups, errors);
-  const [selected, setSelected] = useState("主要");
-  const page = pages.find((p) => p.title === selected) ?? pages[0];
+  const [selected, setSelected] = useState<{ title: string; group?: string }>({ title: "主要" });
+  const page = pages.find((p) => p.title === selected.title) ?? pages[0];
   const book = useRef<HTMLDivElement>(null);
+  // Jump only after React has mounted the target page. Never invoke an action on navigation.
+  useLayoutEffect(() => {
+    if (!selected.group) return;
+    const heading = document.getElementById(`${card.topId}-section-${selected.group}`);
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
+  }, [selected, card.topId]);
+  const links = shortcuts.flatMap(([group, label]) => {
+    const target = pages.find((p) => p.groups.some((g) => g.id === group));
+    return target ? [{ group, label, title: target.title }] : [];
+  });
   const main = page.title === "主要";
   const front = main && !editing;
   const model = paperModel(groups, card.values, language);
@@ -109,7 +128,7 @@ export function PaperCard(card: PaperProps) {
             key={title}
             aria-current={page.title === title ? "page" : undefined}
             onClick={() => {
-              setSelected(title);
+              setSelected({ title });
               if (book.current && book.current.getBoundingClientRect().top < 64) {
                 book.current.scrollIntoView({ block: "start" });
               }
@@ -129,6 +148,15 @@ export function PaperCard(card: PaperProps) {
           <ArrowUp size={15} aria-hidden="true" />
         </button>
       </nav>
+      {links.length > 0 && (
+        <nav className="pc-jumps" aria-label="战斗与法术定位">
+          {links.map(({ group, label, title }) => (
+            <button type="button" key={group} onClick={() => setSelected({ title, group })}>
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
       <div className="pc-leaf">
         <article
           className="pc-page"
@@ -152,7 +180,15 @@ export function PaperCard(card: PaperProps) {
           {front && page.groups.length > 0 && <div className="pc-rule">状态与动作</div>}
           <div className="pc-sections">
             {page.groups.map(({ id, label, hint, visibleFields, groupActions }) => (
-              <Panel key={id} title={<h3>{label}</h3>} className="pc-group">
+              <Panel
+                key={id}
+                title={
+                  <h3 id={`${card.topId}-section-${id}`} tabIndex={-1}>
+                    {label}
+                  </h3>
+                }
+                className="pc-group"
+              >
                 <Buttons actions={groupActions} card={card} />
                 {editing && hint && <p className="pc-hint">{hint}</p>}
                 {editing ? (

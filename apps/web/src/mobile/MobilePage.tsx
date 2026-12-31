@@ -28,14 +28,39 @@ import type { RulesModule } from "../platform/types";
 import bell from "./art/bell.svg";
 import agency from "./art/agency.svg";
 import spire from "./art/spire.svg";
+import { HomeCharacters } from "./HomeCharacters";
 import { preferMobileRoom } from "./roomMode";
 import "./mobile.css";
+import "./home30.css";
 
 const AuthPage = lazy(() => import("../AuthPage").then((m) => ({ default: m.AuthPage })));
 type Page = "" | "gm" | "register" | "modules" | "me";
 
 function cover(id?: string | null) {
   return id === "ta" ? agency : id === "coc7" ? bell : spire;
+}
+
+function recentModules(userId: string) {
+  try {
+    const ids: unknown = JSON.parse(
+      localStorage.getItem(`agencyos.mobile.modules.v1.${userId}`) ?? "[]",
+    );
+    if (Array.isArray(ids))
+      return ids.filter((id): id is string => typeof id === "string").slice(0, 3);
+  } catch {
+    // Module history is optional, including for restricted WebViews.
+  }
+  return [];
+}
+
+function rememberModule(userId: string, id: string | null) {
+  if (!id) return;
+  try {
+    const ids = [id, ...recentModules(userId).filter((item) => item !== id)];
+    localStorage.setItem(`agencyos.mobile.modules.v1.${userId}`, JSON.stringify(ids.slice(0, 3)));
+  } catch {
+    // Navigation must work even when storage is disabled.
+  }
 }
 
 function MobileHeader() {
@@ -87,12 +112,14 @@ function Hero({
   moduleId,
   to,
   action,
+  onClick,
 }: {
   title: string;
   label: string;
   moduleId?: string | null;
   to: string;
   action: string;
+  onClick?: () => void;
 }) {
   return (
     <section
@@ -103,7 +130,7 @@ function Hero({
     >
       <span>{label}</span>
       <h1>{title}</h1>
-      <Link to={to} aria-label={`${action}：${title}`}>
+      <Link to={to} aria-label={`${action}：${title}`} onClick={onClick}>
         {action} <ArrowRight size={18} />
       </Link>
     </section>
@@ -132,6 +159,7 @@ function Welcome({
         moduleId={mod.id}
         to={target.to}
         action="继续跑团"
+        onClick={() => rememberModule(userId, target.moduleId)}
       />
     );
   if (!first) return null;
@@ -151,25 +179,23 @@ function Directory({ all }: { all: boolean }) {
   const { modules, moduleList, error, loading, refreshModules } = usePlatform();
   const [revision, setRevision] = useState(0);
   const [query, setQuery] = useState("");
+  const [recent] = useState(() => (user ? recentModules(user.id) : []));
   if (!user) return null;
   const cards = modules.map((mod) => ({ mod, entry: resolveModuleEntry(mod, user.role) }));
   const available = cards.filter((c) => c.entry?.to);
+  const priority = [...recent, "coc7"];
+  const rank = (mod: RulesModule) => {
+    const index = priority.indexOf(mod.id ?? "");
+    return index < 0 ? priority.length : index;
+  };
+  if (!all) available.sort((a, b) => rank(a.mod) - rank(b.mod));
   const visible = all
     ? cards.filter(({ mod }) =>
         `${mod.name ?? ""} ${mod.id ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()),
       )
     : available.slice(0, 3);
-  const first = available.find((c) => c.mod.id === "coc7") ?? available[0];
   return (
-    <main className="mob-directory">
-      {!all && meLoaded && !error && (
-        <Welcome
-          userId={user.id}
-          sessionGen={sessionGen}
-          refreshVersion={revision}
-          first={first?.mod}
-        />
-      )}
+    <main className={all ? "mob-directory" : "mob-directory mob-home"}>
       <div className="mob-heading">
         <h2>{all ? "规则模块" : `你好，${user.displayName}`}</h2>
         <button
@@ -185,14 +211,41 @@ function Directory({ all }: { all: boolean }) {
           <RefreshCw size={18} />
         </button>
       </div>
-      <SocialEntry key={sessionGen} mobile />
-      {!all && (
-        <div className="mob-summary">
-          {available.length} 个可用模块
-          <Link to="/mobile/modules">
-            查看全部 <ChevronRight size={15} />
-          </Link>
-        </div>
+      {all ? (
+        <SocialEntry key={sessionGen} mobile />
+      ) : (
+        <>
+          {meLoaded && !error && (
+            <Welcome
+              userId={user.id}
+              sessionGen={sessionGen}
+              refreshVersion={revision}
+              first={available[0]?.mod}
+            />
+          )}
+          <div className="mob-home-actions">
+            <SocialEntry key={sessionGen} mobile />
+            <Link className="mob-link" to="/workspace/store">
+              <BookOpen size={19} />
+              剧本商店
+              <ChevronRight size={18} />
+            </Link>
+          </div>
+          {meLoaded && !error && (
+            <HomeCharacters
+              key={revision}
+              cards={available}
+              onVisit={(id) => rememberModule(user.id, id)}
+            />
+          )}
+          <div className="mob-summary">
+            <h2>常用模组</h2>
+            <span>{available.length} 个可用模块</span>
+            <Link to="/mobile/modules">
+              查看全部 <ChevronRight size={15} />
+            </Link>
+          </div>
+        </>
       )}
       {all && (
         <label className="mob-search">
@@ -231,7 +284,12 @@ function Directory({ all }: { all: boolean }) {
         );
         const key = mod.id ?? `unknown:${index}`;
         return entry?.to ? (
-          <Link className="mob-row" key={key} to={entry.to}>
+          <Link
+            className="mob-row"
+            key={key}
+            to={entry.to}
+            onClick={() => rememberModule(user.id, mod.id)}
+          >
             {body}
             <ChevronRight size={18} />
           </Link>
@@ -241,13 +299,6 @@ function Directory({ all }: { all: boolean }) {
           </div>
         );
       })}
-      {!all && (
-        <Link className="mob-link" to="/workspace/store">
-          <BookOpen size={19} />
-          剧本商店
-          <ChevronRight size={18} />
-        </Link>
-      )}
     </main>
   );
 }
@@ -266,6 +317,7 @@ function Account() {
         个人资料
         <ChevronRight />
       </Link>
+      {/* mobile:account-actions */}
       <Link className="mob-link" to="/workspace" onClick={() => preferMobileRoom(false)}>
         <Monitor />
         切换到完整版

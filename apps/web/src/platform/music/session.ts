@@ -18,6 +18,7 @@ export type MusicView = {
   player: PlayerView;
   desk: DeskView;
   joining: boolean;
+  verifying: boolean;
   online: boolean;
   problem: string;
   revoked: boolean;
@@ -26,6 +27,7 @@ export const initialMusic: MusicView = {
   player: initialPlayerView,
   desk: emptyDesk,
   joining: false,
+  verifying: false,
   online: true,
   problem: "",
   revoked: false,
@@ -41,9 +43,8 @@ type Options = MusicSeat & {
 export function startMusicSession(options: Options) {
   const { tableId, module, userId, host, active, channel, online } = options;
   const api = options.api ?? musicApi(tableId, module);
-  let view = { ...initialMusic, online };
+  let view = { ...initialMusic, online, verifying: !online };
   let closed = false;
-  let verifying = !online;
   // A room may withdraw the capability synchronously, before its subscription returns.
   let feed: ReturnType<typeof createMusicFeed> | undefined;
   function show(patch: Partial<MusicView>) {
@@ -103,10 +104,9 @@ export function startMusicSession(options: Options) {
     revoked,
     problem: (problem) => show({ problem }),
     apply(summary, verified) {
-      if (verifying && !verified) return;
-      verifying = false;
+      if (view.verifying && !verified) return;
       player?.online(true);
-      show({ summary });
+      show({ summary, verifying: false });
       desk?.update(summary);
       player?.update(summary);
     },
@@ -118,21 +118,22 @@ export function startMusicSession(options: Options) {
     dispose,
     check,
     async join() {
-      if (closed || !player || !view.online || view.joining || view.player.joined) return;
+      if (closed || !player || !view.online || view.verifying || view.joining || view.player.joined)
+        return;
       show({ joining: true });
-      if ((await check()) && !closed && view.online) player.join();
+      if ((await check()) && !closed && view.online && !view.verifying && view.summary?.currentId)
+        player.join();
       show({ joining: false });
     },
     network(value: boolean) {
       if (closed || view.online === value) return;
-      verifying = true;
       if (!value) player?.online(false);
-      show({ online: value });
+      show({ online: value, verifying: true });
       feed?.online(value);
     },
     foreground() {
       if (closed || !active || !view.online) return;
-      verifying = true;
+      show({ verifying: true });
       player?.online(false);
       void check();
     },

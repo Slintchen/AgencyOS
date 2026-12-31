@@ -1,5 +1,9 @@
 import { useState, useSyncExternalStore } from "react";
 import type { Dispatch, SetStateAction } from "react";
+import { watchChatDrafts } from "./mobile/chatDrafts";
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function")
+  watchChatDrafts();
 
 /*
  * Unsent dialog contents, kept in memory only: closing a dialog keeps them, while a page

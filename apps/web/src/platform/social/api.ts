@@ -1,6 +1,7 @@
-import { api, post } from "../../api";
+import { post } from "../../api";
 import { usePlatform } from "../PlatformProvider";
 export { subscribeSocial } from "../realtime";
+export { socialState } from "./badge";
 
 export type Person = { id: string; displayName: string };
 export type Room = {
@@ -45,7 +46,6 @@ export type Preview = {
 export function useSocialEnabled() {
   return usePlatform().hasCapability("social.invitations-v1");
 }
-export const socialState = () => api<SocialState>("/social", { cache: "no-store" });
 export const socialAction = (body: FriendAction) => post<void>("/friends", body);
 export const invite = (tableId: string, userId: string) =>
   post<void>(`/tables/${encodeURIComponent(tableId)}/invitations`, { userId });

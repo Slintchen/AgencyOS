@@ -1,0 +1,89 @@
+.m2-room [data-m2-feed] {
+  overflow-anchor: none;
+}
+.m2-room [data-m2-feed] > .p-msg {
+  flex: none;
+}
+.m2-room [data-m2-feed] [aria-haspopup="dialog"][role="button"],
+.m2-room .system-message[role="button"] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: pan-y pinch-zoom;
+}
+.m2-room .chat30-latest {
+  position: relative;
+}
+.m2-room .chat30-latest span {
+  position: absolute;
+  right: 0;
+  top: 0;
+  padding: 2px 5px;
+  color: var(--bar);
+  background: var(--highlight);
+  border-radius: 20px;
+  font: 700 11px/1.2 system-ui;
+}
+body.m2-active .m2-room [data-m2-feed] > [data-chat-unread] {
+  position: relative;
+  margin-top: 36px;
+}
+body.m2-active .m2-room [data-m2-feed] > [data-chat-unread]::before {
+  content: "以下为新消息";
+  position: absolute;
+  inset: -31px 0 auto;
+  margin: 0 auto;
+  width: max-content;
+  border-radius: 16px;
+  padding: 4px 12px;
+  color: var(--highlight);
+  background: var(--bar);
+  font: 600 12px/1.3 system-ui;
+}
+.m2-room .chat30-preview {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  gap: 8px;
+  flex: none;
+  color: white;
+  background: var(--bar);
+  font: 14px/1.4 system-ui;
+}
+.chat30-preview span {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.m2-active .m2-room .chat30-preview button,
+body.m2-active .m2-room .chat30-menu button {
+  background: transparent;
+  color: var(--highlight);
+  border: none;
+  padding: 8px;
+  font: 600 15px/1.3 system-ui;
+}
+body.m2-active .m2-room dialog.chat30-menu {
+  width: min(340px, 92vw);
+  max-height: 80dvh;
+  padding: 14px;
+  margin: auto;
+  background: var(--bar);
+  border: 1px solid var(--highlight);
+  border-radius: 16px;
+  color: white;
+  text-align: center;
+}
+.chat30-menu::backdrop {
+  background: #0008;
+}
+.chat30-menu p {
+  text-align: left;
+  max-height: 32dvh;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  user-select: text;
+  margin: 0 0 8px;
+}

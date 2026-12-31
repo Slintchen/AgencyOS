@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { io } from "socket.io-client";
@@ -26,6 +26,7 @@ import {
 } from "./api";
 import { AgencyIcon } from "./agency/AgencyIcon";
 import { FocusChat, RoomBar } from "./mobile/RoomBar";
+import { useChatActions } from "./mobile/ChatActions";
 import { useMobileRoom } from "./mobile/roomMode";
 import { TableTools } from "./platform/TableTools";
 import { useEmployee } from "./Company";
@@ -36,6 +37,7 @@ import {
   isPlatformGm,
 } from "./platform/permissions";
 import { canResumeMission } from "./platform/recent-room";
+import { useChatDraft } from "./mobile/useChatDraft";
 import { useRememberRoom } from "./platform/useRememberRoom";
 import { SessionBreak } from "./platform/SessionBreak";
 import { clearDraft, useDraftBusy, useDraftScope, useDraftState } from "./drafts";
@@ -100,7 +102,6 @@ function SessionField() {
   const room = useResource<any>(`/ta/rooms/${id}`);
   const [messages, setMessages] = useState<any[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [connected, setConnected] = useState(false);
@@ -117,18 +118,23 @@ function SessionField() {
   currentRoom.current = id;
   const historyStarted = useRef(false);
   const mission = room.data?.mission;
-  useRememberRoom(
-    user?.id,
+  const resumable = mission?.id === id && canResumeMission(mission, user?.id);
+  useRememberRoom(user?.id, sessionGen, "ta", id, resumable);
+  const [text, setText] = useChatDraft({
+    userId: user?.id,
     sessionGen,
-    "ta",
+    kind: "ta",
     id,
-    mission?.id === id && canResumeMission(mission, user?.id),
-  );
+    mobile,
+    allowed: resumable && !room.error,
+    target: "table",
+  });
   const active = mission?.status === "active";
   const isHost = isMissionHost(mission, user?.id);
   const isParticipant = isMissionParticipant(mission, user?.id);
   const isObserver = isMissionObserver(mission, user);
   const canInteract = active && (isHost || isParticipant);
+  const chat = useChatActions(mobile, messages, tab, canInteract ? "table" : null);
   const base = isPlatformGm(user) ? "/gm" : "/app";
   const append = (message: any) => {
     const liveAt = performance.now();
@@ -152,19 +158,21 @@ function SessionField() {
       setHistoryBusy(false);
     }
   }
+  const syncHistory = useEffectEvent(() => void history());
+  const syncRoom = useEffectEvent(() => void room.reload());
   useEffect(() => {
     setMessages([]);
     setCursor(null);
     historyStarted.current = false;
-    void history();
+    syncHistory();
     const socket = io({ auth: { token: getToken(), taBranchId: null } });
     socket.on("connect", () => {
       socket.emit("room:join", { roomId: id }, (result: any) => {
         setConnected(result.ok);
         setConnectionError(result.ok ? "" : "未能加入此房间，请刷新。");
         if (result.ok) {
-          void history();
-          void room.reload();
+          syncHistory();
+          syncRoom();
         }
       });
     });
@@ -176,7 +184,7 @@ function SessionField() {
     socket.on("message:created", append);
     socket.on("message:updated", append);
     socket.on("mission:updated", (m: any) => {
-      if (m.id === id) void room.reload();
+      if (m.id === id) syncRoom();
     });
     return () => {
       socket.disconnect();
@@ -184,18 +192,29 @@ function SessionField() {
   }, [id]);
   const latestMessage = messages.at(-1);
   useEffect(() => {
+    if (mobile) return;
     const introAt = latestMessage?.rollAnimation?.introAt;
     const scanning = introAt !== undefined && performance.now() < introAt + cubeRollDuration;
     end.current?.scrollIntoView({ behavior: scanning ? "instant" : "smooth" });
-  }, [latestMessage?.id, latestMessage?.roll?.adjustments?.length, tab]);
+  }, [
+    latestMessage?.id,
+    latestMessage?.roll?.adjustments?.length,
+    latestMessage?.rollAnimation?.introAt,
+    tab,
+    mobile,
+  ]);
   async function send(e: FormEvent) {
     e.preventDefault();
     if (sending || !text.trim()) return;
     setSending(true);
     setError("");
     try {
-      const m = await taPost(`/rooms/${id}/messages`, { kind: "text", text: text.trim() });
+      const m = await taPost(`/rooms/${id}/messages`, {
+        kind: "text",
+        text: chat.compose(text.trim(), 5000),
+      });
       append(m);
+      chat.sent();
       setText("");
     } catch (e) {
       setError((e as Error).message);
@@ -288,6 +307,8 @@ function SessionField() {
             <section className={mobile ? "chat-main m2-room" : "chat-main"}>
               {mobile && (
                 <RoomBar
+                  view={tab}
+                  closeLabel="切换到完整外勤界面"
                   title={mission?.name ?? "外勤通讯"}
                   detail={`三角机构 · ${!canInteract ? "只读" : connected ? "已连接" : "连接中…"}`}
                   close={toggle}
@@ -354,7 +375,7 @@ function SessionField() {
                   .filter((m) => tab === "all" || m.kind === "roll")
                   .map((m) =>
                     m.kind === "system" ? (
-                      <div className="system-message" key={m.id}>
+                      <div className="system-message" key={m.id} {...chat.bind(m)}>
                         {m.text}
                       </div>
                     ) : (
@@ -393,7 +414,9 @@ function SessionField() {
                               {m.text && <p>{m.text}</p>}
                             </div>
                           ) : (
-                            <p className="message-text">{m.text}</p>
+                            <p className="message-text" {...chat.bind(m)}>
+                              {m.text}
+                            </p>
                           )}
                         </div>
                       </article>
@@ -404,6 +427,7 @@ function SessionField() {
                 )}
                 <div ref={end} />
               </div>
+              {chat.controls}
               <div className="composer-wrap">
                 {canInteract ? (
                   <>
@@ -589,8 +613,9 @@ function SessionField() {
             <QuickRules onClose={() => setRulesOpen(false)} />
           </Suspense>
         )}
-        {rollOpen && (
+        {canInteract && rollOpen && (
           <RollDialog
+            mobile={mobile}
             roomId={id!}
             gm={isHost}
             onClose={() => setRollOpen(false)}

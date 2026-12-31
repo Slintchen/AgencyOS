@@ -1,5 +1,6 @@
 import { InvestigationTools } from "./InvestigationTools";
 import { FocusChat, RoomBar } from "../mobile/RoomBar";
+import { useChatActions } from "../mobile/ChatActions";
 import { CocDossier, useDossier } from "../mobile/CocDossier";
 import "../mobile/field-tools.css";
 import { useMobileRoom } from "../mobile/roomMode";
@@ -69,6 +70,7 @@ import { MusicPanel } from "../platform/music/MusicPanel";
 import "../platform/music/music.css";
 import type { Card, Catalog, Message, Scenario } from "./types";
 import { canResumeScenario } from "../platform/recent-room";
+import { useChatDraft } from "../mobile/useChatDraft";
 import { useRememberRoom } from "../platform/useRememberRoom";
 import { SessionBreak } from "../platform/SessionBreak";
 import { useTableRefresh, watchRoomMusic } from "./tableEvents";
@@ -125,16 +127,19 @@ function InvestigationRoom() {
   );
   const { speakIn } = channels;
   const [feed] = useState(createFeed);
-  useRememberRoom(
-    user?.id,
+  const resumable = scenario?.id === id && canResumeScenario(scenario, user?.id);
+  useRememberRoom(user?.id, sessionGen, "coc7", id, resumable);
+  const [content, setContent] = useChatDraft({
+    userId: user?.id,
     sessionGen,
-    "coc7",
+    kind: "coc7",
     id,
-    scenario?.id === id && canResumeScenario(scenario, user?.id),
-  );
+    mobile,
+    allowed: resumable && !refused,
+    target: channels.ready ? channels.target : null,
+  });
   const { data: catalog } = useCoc<Catalog>("/catalog");
-  const [content, setContent] = useState(""),
-    [error, setError] = useState(""),
+  const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [rollOpen, setRollOpen] = useState<boolean | RollPreset>(false),
     [whispers, setWhispers] = useState(false),
@@ -249,20 +254,29 @@ function InvestigationRoom() {
     return m;
   }
   const direct = isBotWhisper(content);
+  const chatView = `${access}:${channels.generation}:${channels.view}`;
+  const chat = useChatActions(
+    mobile,
+    all,
+    chatView,
+    !direct && current?.status === "active" && (keeps || plays) ? channels.target : null,
+  );
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy || !content.trim()) return;
     setBusy(true);
     setError("");
     try {
+      const to = direct ? {} : speakIn();
       await say({
-        content,
+        content: chat.compose(content, 6000, to),
         presentation,
-        ...(direct ? {} : speakIn()),
+        ...to,
         ...(keeperScope && npcId ? { npcId } : {}),
       });
+      chat.sent();
       setContent((draft) => (draft === content ? "" : draft));
-      setTimeout(() => tail.current?.scrollIntoView({ block: "end" }), 50);
+      if (!mobile) setTimeout(() => tail.current?.scrollIntoView({ block: "end" }), 50);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -380,6 +394,7 @@ function InvestigationRoom() {
         >
           {mobile && (
             <RoomBar
+              view={chatView}
               title={s.title}
               detail={`CoC7 · ${!active ? "已封存" : own ? "守密人" : participant ? "调查员" : "旁观只读"}`}
               close={() => {
@@ -514,7 +529,7 @@ function InvestigationRoom() {
                 ) : m.kind === "roll" && m.roll ? (
                   <RollResult message={m} animate={newRoll === m.id} />
                 ) : (
-                  <p>
+                  <p {...chat.bind(m)}>
                     {m.kind === "system" && m.botPrivate && "【骰娘私回 · 仅自己】"}
                     {m.kind === "system" &&
                       !m.botPrivate &&
@@ -555,6 +570,7 @@ function InvestigationRoom() {
             ))}
             <div ref={tail} />
           </div>
+          {chat.controls}
           {linkScope && link?.scope === linkScope && (
             <OpposedLink
               key={link.first.id}
@@ -723,6 +739,7 @@ function InvestigationRoom() {
         {dossier && (
           <CocDossier
             key={access}
+            battle={() => setTools("encounters")}
             dock={pane ? { ...dock, open: false } : dock}
             occupied={
               !!(
@@ -929,6 +946,7 @@ function InvestigationRoom() {
                 />
               )}
             <CombatPanel
+              mobile={!!dossier}
               deployRequest={deployRequest?.scope === access ? deployRequest.request : undefined}
               autoCombat={features.autoCombat}
               advanced={moduleById("coc7")?.capabilities.includes("coc7.advanced-combat-v1")}
@@ -1102,8 +1120,9 @@ function InvestigationRoom() {
           <p className="abyss-muted">理智损失、伤害与疯狂由守密人裁定并记录。</p>
         </aside>
       </div>
-      {customDiceOpen && (
+      {canInteract && customDiceOpen && (
         <CustomDiceDialog
+          mobileUser={mobile ? me : undefined}
           scenarioId={id!}
           channels={channels}
           close={() => setCustomDiceOpen(false)}
@@ -1127,6 +1146,7 @@ function InvestigationRoom() {
       )}
       {canInteract && rollOpen && catalog && (
         <RollDialog
+          mobileUser={mobile ? me : undefined}
           preset={typeof rollOpen === "object" ? rollOpen : undefined}
           characters={room.characters}
           catalog={catalog}

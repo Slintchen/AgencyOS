@@ -125,6 +125,7 @@ export type Combat = {
   };
 };
 export function CombatPanel({
+  mobile = false,
   deployRequest,
   autoCombat,
   advanced = false,
@@ -138,6 +139,7 @@ export function CombatPanel({
   channels,
   onLuckAvailable,
 }: {
+  mobile?: boolean;
   autoCombat: boolean;
   advanced?: boolean;
   consoleEnabled?: boolean;
@@ -155,6 +157,11 @@ export function CombatPanel({
     combat: Combat | null;
   }>(`/scenarios/${scenarioId}/combat`);
   const s = data?.combat;
+  const actionStart = useRef<HTMLDivElement>(null);
+  function showAction() {
+    actionStart.current?.focus({ preventScroll: true });
+    actionStart.current?.scrollIntoView({ block: "start" });
+  }
   const [setup, setSetup] = useState(false),
     [target, setTarget] = useState(""),
     [weapon, setWeapon] = useState(0),
@@ -237,9 +244,28 @@ export function CombatPanel({
             {modeNames[s.mode]}
           </p>
           {s.autoPaused && <p className="abyss-muted">NPC 自律已暂停，等待 KP 裁定。</p>}
+          {mobile && active && (
+            <div className="coc30-turn">
+              <strong>
+                {s.pending
+                  ? `${attacker?.name ?? "攻击方"} → ${defender?.name ?? "防守方"}`
+                  : `行动 · ${current?.name ?? "待定"}`}
+              </strong>
+              {s.mode !== "narrative" && (
+                <button type="button" onClick={showAction}>
+                  {!s.pending
+                    ? "定位行动"
+                    : s.pending.phase === "response"
+                      ? "查看应对"
+                      : "查看结算"}
+                </button>
+              )}
+            </div>
+          )}
           {keeper && (
             <KeeperConsole
               key={s.combatId}
+              mobile={mobile && active}
               combat={s}
               autoCombat={autoCombat}
               enabled={consoleEnabled}
@@ -258,6 +284,26 @@ export function CombatPanel({
                     {a.condition !== "normal" ? conditions[a.condition] : ""}
                     {a.skipAttack ? " · 放弃下一次攻击" : ""}
                   </span>
+                  {mobile &&
+                    active &&
+                    controls &&
+                    !s.pending &&
+                    s.mode !== "narrative" &&
+                    a.key !== current?.key && (
+                      <button
+                        className="coc30-target"
+                        type="button"
+                        disabled={op.busy}
+                        aria-label={`选择目标：${a.name} · ${a.side}`}
+                        aria-pressed={target === a.key}
+                        onClick={() => {
+                          setTarget(a.key);
+                          showAction();
+                        }}
+                      >
+                        {target === a.key ? "已选目标" : "选为目标"}
+                      </button>
+                    )}
                 </li>
               );
             })}
@@ -269,6 +315,11 @@ export function CombatPanel({
                 {a.name} · {a.side} · HP {a.hp}/{a.hpMax}
               </p>
             ))}
+          {mobile && active && s.mode !== "narrative" && (
+            <div ref={actionStart} className="coc30-action" tabIndex={-1}>
+              第 {s.round} 轮 · {s.pending ? "待处理" : "行动区"}
+            </div>
+          )}
           {s.mode === "narrative" ? (
             <p>
               当前行动：<b>{current?.name}</b>。请在聊天中描述行动或自行掷骰，由 KP

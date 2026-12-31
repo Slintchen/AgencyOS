@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { Users } from "lucide-react";
 import { useAuth } from "../../Auth";
 import { socialState, subscribeSocial, useSocialEnabled } from "./api";
+import { badgeCount, subscribeBadge } from "./badge";
 
 const Center = lazy(() => import("./Center"));
 export function SocialEntry({ mobile = false }: { mobile?: boolean }) {
@@ -10,44 +11,24 @@ export function SocialEntry({ mobile = false }: { mobile?: boolean }) {
 }
 function SessionEntry({ mobile }: { mobile: boolean }) {
   const enabled = useSocialEnabled();
-  const [count, setCount] = useState(0);
+  const count = useSyncExternalStore(subscribeBadge, badgeCount, badgeCount);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!enabled || open) return;
-    let request = 0;
-    let timer: number | undefined;
-    const refresh = () => {
-      const current = ++request;
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        void socialState()
-          .then((s) => {
-            if (request !== current) return;
-            const update = () => {
-              const now = Date.now();
-              const valid = s.received.map((i) => Date.parse(i.expiresAt)).filter((t) => t > now);
-              setCount(s.incoming.length + valid.length);
-              if (valid.length) timer = window.setTimeout(update, Math.min(...valid) - now);
-            };
-            update();
-          })
-          .catch(() => {
-            if (request === current) setCount(0);
-          });
-      }, 100);
-    };
-    const release = subscribeSocial(refresh);
-    refresh();
-    return () => {
-      request++;
-      window.clearTimeout(timer);
-      release();
-    };
+    return subscribeSocial(() => {
+      // A failed read says nothing about pending requests. Expiry runs independently.
+      void socialState().catch(() => {});
+    });
   }, [enabled, open]);
   if (!enabled) return null;
   return (
     <>
-      <button type="button" className={mobile ? "mob-link" : "p-btn"} onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className={mobile ? "mob-link" : "p-btn"}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
         <Users size={17} aria-hidden="true" />
         好友与邀请
         {count > 0 && (

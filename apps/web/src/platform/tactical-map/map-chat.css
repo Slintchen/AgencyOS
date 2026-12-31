@@ -10,7 +10,7 @@
   --chat-clear: 116px;
 }
 /* The note about a pending click on the map keeps its place; the box moves over it. */
-.tw-stage:has(.tw-tip) {
+.tw-stage[data-tip] {
   --chat-bottom: 92px;
 }
 :is(#tw-chat, .tw-chat) {
@@ -338,7 +338,7 @@
   .tw-stage {
     --chat-right: 8px;
   }
-  .tw-stage:not(:has(.tw-tip)) {
+  .tw-stage:not([data-tip]) {
     --chat-bottom: 38px;
   }
 }

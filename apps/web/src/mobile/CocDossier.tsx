@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { BookOpen, Brain, ChevronLeft, X } from "lucide-react";
+import { BookOpen, Brain, ChevronLeft, Swords, X } from "lucide-react";
 import { CocModal } from "../coc7/shared";
 import type { Card, Catalog, Scenario } from "../coc7/types";
 import type { RollPreset } from "../coc7/Rolls";
 import { InvestigatorRoster, InvestigatorSheet } from "./InvestigatorSheet";
+import { CocQuickChecks } from "./CocQuickChecks";
 import "./dossier.css";
+import "./coc30.css";
 
 export function useDossier() {
   const [query] = useState(() => window.matchMedia("(min-width: 760px)"));
@@ -31,6 +33,7 @@ type Props = {
   grow: (card: Card) => void;
   pack: (id: string) => void;
   mind?: (id: string) => void;
+  battle: () => void;
   rules: () => void;
 };
 
@@ -48,6 +51,7 @@ export function CocDossier({
   grow,
   pack,
   mind,
+  battle,
   rules,
 }: Props) {
   const [selected, select] = useState("");
@@ -71,6 +75,12 @@ export function CocDossier({
             队伍
           </button>
         )}
+        {active && (
+          <button type="button" onClick={() => action(battle)}>
+            <Swords size={16} />
+            战斗
+          </button>
+        )}
         {active && mind && (
           <button type="button" onClick={() => action(() => mind(card?.id ?? ""))}>
             <Brain size={16} />
@@ -89,6 +99,14 @@ export function CocDossier({
           只读 · {card ? `封存版本 ${card.version}` : "仅显示结团时保存的资料"}
         </p>
       )}
+      {active && card && (
+        <CocQuickChecks
+          card={card}
+          catalog={catalog}
+          check={(preset) => action(() => check(preset))}
+          update={keeper ? () => action(() => update(card)) : undefined}
+        />
+      )}
       {card ? (
         <InvestigatorSheet
           card={card}
@@ -105,6 +123,34 @@ export function CocDossier({
           }
           backpack={active ? () => action(() => pack(card.id)) : undefined}
         />
+      ) : active && keeper && visible.length ? (
+        <div className="coc30-team">
+          {visible.map((member) => (
+            <div key={member.id}>
+              <InvestigatorRoster cards={[member]} select={select} />
+              <div className="coc30-row" role="group" aria-label={member.profile.name}>
+                <button type="button" onClick={() => action(() => update(member))}>
+                  调整 HP / SAN
+                </button>
+                {catalog && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      action(() => check({ characterId: member.id, kind: "sanity", key: "" }))
+                    }
+                  >
+                    理智检定
+                  </button>
+                )}
+                {mind && (
+                  <button type="button" onClick={() => action(() => mind(member.id))}>
+                    疯狂管理
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
       ) : keeper && visible.length ? (
         <InvestigatorRoster cards={visible} select={select} />
       ) : (

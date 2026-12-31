@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDownToLine, ChevronLeft, Monitor, Smartphone } from "lucide-react";
+import { useChatPosition } from "./ChatPosition";
 import "./room.css";
 
 export function FocusChat({ open }: { open: () => void }) {
@@ -16,11 +17,15 @@ export function FocusChat({ open }: { open: () => void }) {
 export function RoomBar({
   title,
   detail,
+  view,
+  closeLabel = "切换到完整团桌",
   close,
   children,
 }: {
   title: string;
   detail: string;
+  view: string;
+  closeLabel?: string;
   close: () => void;
   children?: ReactNode;
 }) {
@@ -31,11 +36,8 @@ export function RoomBar({
     const viewport = window.visualViewport;
     const sync = () => {
       if (!viewport || viewport.scale !== 1) return;
-      const feed = host.querySelector<HTMLElement>("[data-m2-feed]");
-      const bottom = feed && feed.scrollHeight - feed.scrollTop - feed.clientHeight < 32;
       viewportRoot.style.setProperty("--m2-height", `${viewport.height}px`);
       viewportRoot.style.setProperty("--m2-top", `${viewport.offsetTop}px`);
-      if (bottom) feed.scrollTop = feed.scrollHeight;
     };
     document.body.classList.add("m2-active");
     sync();
@@ -49,6 +51,7 @@ export function RoomBar({
       viewportRoot.style.removeProperty("--m2-top");
     };
   }, []);
+  const unread = useChatPosition(bar, view);
   function latest() {
     const feed = bar.current?.parentElement?.querySelector<HTMLElement>("[data-m2-feed]");
     if (feed) feed.scrollTop = feed.scrollHeight;
@@ -64,10 +67,16 @@ export function RoomBar({
         <small>{detail}</small>
       </div>
       {children}
-      <button type="button" aria-label="跳到最新消息" onClick={latest}>
+      <button
+        type="button"
+        className="chat30-latest"
+        aria-label={unread ? `${unread} 条新消息，跳到最新消息` : "跳到最新消息"}
+        onClick={latest}
+      >
         <ArrowDownToLine size={19} />
+        {unread > 0 && <span aria-live="polite">{unread > 99 ? "99+" : unread}</span>}
       </button>
-      <button type="button" aria-label="切换到完整团桌" onClick={close}>
+      <button type="button" aria-label={closeLabel} onClick={close}>
         <Monitor size={19} />
       </button>
     </div>

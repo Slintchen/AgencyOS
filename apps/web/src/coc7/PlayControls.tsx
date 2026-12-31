@@ -1,5 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { ApiError, post } from "../api";
+import { QuickDice } from "../mobile/QuickDice";
+import { diceBookKey, diceExpression, reportRoll } from "../mobile/DiceBook";
 import { clearDraft, useDraftBusy, useDraftScope, useDraftState } from "../drafts";
 import { ChannelNote } from "../platform/scene-chat/ChannelPicker";
 import type { Channels } from "../platform/scene-chat/useChannels";
@@ -7,7 +9,11 @@ import type { ChannelTo } from "../platform/scene-chat/channels";
 import { CocDraftNotice, CocError, CocModal } from "./shared";
 import type { Message } from "./types";
 /** Retain the exact operation after a lost receipt; a new button must not silently replace it. */
-export function usePlayOperation(saved: (result: any) => void, scope?: string) {
+export function usePlayOperation(
+  saved: (result: any) => void,
+  scope?: string,
+  failed?: () => void,
+) {
   const own = useId();
   const [busy, setBusy] = useDraftBusy(scope ?? own);
   const [error, setError] = useState(""),
@@ -26,6 +32,7 @@ export function usePlayOperation(saved: (result: any) => void, scope?: string) {
       setUncertain(false);
       saved(result);
     } catch (e) {
+      failed?.();
       setError((e as Error).message);
       if (
         e instanceof ApiError &&
@@ -75,12 +82,14 @@ export function usePlayOperation(saved: (result: any) => void, scope?: string) {
 }
 export function CustomDiceDialog({
   scenarioId,
+  mobileUser,
   endpoint,
   channels,
   close,
   saved,
 }: {
   scenarioId: string;
+  mobileUser?: string;
   endpoint?: string;
   /** The scene channels the roll may go to; none in a whisper. */
   channels?: Channels;
@@ -92,11 +101,20 @@ export function CustomDiceDialog({
   const [count, setCount] = useDraftState(scope, "count", 1),
     [sides, setSides] = useDraftState(scope, "sides", 6),
     [purpose, setPurpose] = useDraftState(scope, "purpose", "");
-  const op = usePlayOperation((m) => {
-    clearDraft(scope);
-    saved(m);
-    close();
-  }, scope);
+  const book = diceBookKey(endpoint ? undefined : mobileUser, scenarioId, "custom");
+  const op = usePlayOperation(
+    (m: Message) => {
+      // A retry can acknowledge a previous draft. Remember the receipt, never the edited fields.
+      const recent = !m.scene && !m.faction && m.visibility !== "keeper" ? book : "";
+      const dice = m.roll?.kind === "custom" ? `${m.roll.count}d${m.roll.sides}` : "";
+      reportRoll("success", recent, diceExpression(dice, true));
+      clearDraft(scope);
+      saved(m);
+      close();
+    },
+    scope,
+    () => reportRoll("failure"),
+  );
   return (
     <CocModal
       title="自定义掷骰"
@@ -149,13 +167,27 @@ export function CustomDiceDialog({
             onChange={(e) => setSides(Number(e.target.value))}
           />
         </label>
-        <div className="abyss-actions">
-          {[3, 4, 6, 8, 10, 12, 20, 100].map((n) => (
-            <button type="button" key={n} onClick={() => setSides(n)}>
-              D{n}
-            </button>
-          ))}
-        </div>
+        {book ? (
+          <QuickDice
+            scope={book}
+            custom
+            value={`${count}d${sides}`}
+            onChange={(value) => {
+              const [nextCount, nextSides] = value.split("d").map(Number);
+              setCount(nextCount);
+              setSides(nextSides);
+            }}
+            disabled={op.busy}
+          />
+        ) : (
+          <div className="abyss-actions">
+            {[3, 4, 6, 8, 10, 12, 20, 100].map((n) => (
+              <button type="button" key={n} onClick={() => setSides(n)}>
+                D{n}
+              </button>
+            ))}
+          </div>
+        )}
         <label>
           用途
           <input maxLength={500} value={purpose} onChange={(e) => setPurpose(e.target.value)} />

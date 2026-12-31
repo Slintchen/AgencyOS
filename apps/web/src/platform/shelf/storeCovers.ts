@@ -37,6 +37,8 @@ async function load(id: string, book: Book, gen: number, signal: AbortSignal) {
   } catch {
     // Storage may be disabled or unavailable outside secure contexts.
   }
+  // Prefer an existing display copy on a metered connection, never the remote image.
+  if (saveData()) return null;
   if (signal.aborted || !isCurrentSession(gen)) return null;
   const png = await readCover(book, signal);
   if (png && cache && !signal.aborted && isCurrentSession(gen)) {
@@ -48,9 +50,13 @@ async function load(id: string, book: Book, gen: number, signal: AbortSignal) {
 type Flight = { controller: AbortController; readers: number; result: Promise<string | null> };
 const flights = new Map<string, Flight>();
 
+function saveData() {
+  return typeof document !== "undefined" && document.documentElement.dataset.agencySaveData === "1";
+}
+
 export async function displayCover(user: string | undefined, book: Book, signal: AbortSignal) {
   const id = user && key(user, book);
-  if (!id) return readCover(book, signal);
+  if (!id) return saveData() ? null : readCover(book, signal);
   if (signal.aborted) return null;
   const gen = sessionGeneration();
   const request = `${gen}:${id}`;
