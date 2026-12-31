@@ -2,11 +2,11 @@
 
 [English](desktop.md) | **简体中文**
 
-自 2026-11-26 起，官方 Windows 客户端为 [Flutter 客户端](https://github.com/Slintchen/triangle-agency-client-flutter)。构建、测试、免安装打包和 CI 都在该仓库；当前使用命令、环境要求和支持的 Windows 版本见[中文 README](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.zh-CN.md)。客户端与第三方应用使用同一份[公开契约](api-compatibility.zh-CN.md)。
+**Windows 独立客户端暂不对外开放。** 旧版 Flutter 客户端的功能已明显落后于网页版。参加游戏时，请直接用浏览器打开主持人提供的服务器地址，无需安装桌面客户端。
 
 ## C# 参考客户端
 
-早先的 [WinUI 客户端](https://github.com/Slintchen/triangle-agency-client-winui)不再是官方客户端。它的 C# Core 继续用来独立验证公开契约。
+以下步骤仅供有权访问旧版 WinUI 工程的开发者使用。该工程的 C# Core 用于独立验证[公开契约](api-compatibility.zh-CN.md)，不是玩家安装指南。
 
 联调平台变更时，先在独立目录检出要验证的 WinUI 版本。启动本机测试 MongoDB，准备 .NET SDK 10.0.404，然后在平台根目录运行：
 

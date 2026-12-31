@@ -63,7 +63,7 @@
 | [CoC7「直面深渊」API 参考](../apps/server/COC7_API.md) | `coc7` 模块建卡、审卡、NPC 与调查接口说明 | — |
 | [CoC7 调查掷骰与战斗接口](coc7-play.zh-CN.md) | [主持手册](coc7-play.zh-CN.md#handbook)、掷骰、燃运、NPC 发言、法术与典籍、追逐、战斗轮、分组射击与战技 | [CoC7 play](coc7-play.md) |
 | [CoC7 Excel 人物卡支持列表](coc7-xlsx-support.md) | `.xlsx` 人物卡模板识别、字段覆盖与安全限制 | — |
-| [Windows 客户端指南](desktop.zh-CN.md) | 官方 Flutter Windows 客户端入口与联调说明 | [Desktop guide](desktop.md) |
+| [Windows 客户端现状](desktop.zh-CN.md) | 独立客户端暂不对外开放，Windows 用户请使用网页版。 | [Windows client status](desktop.md) |
 | [规则知识库索引](../knowledge-base/README.md) | 规则摘要、来源固定版本与设计决策 | — |
 | [软件、美术与第三方材料许可](../SOFTWARE_LICENSE.md) | AGPL、MIT、CC BY-SA 4.0 与第三方规则书权利边界 | — |
 

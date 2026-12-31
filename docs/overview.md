@@ -6,7 +6,7 @@
 
 AgencyOS is an independent tabletop role-playing platform with a Web app and a standalone API. It ships **Triangle Agency** and **Call of Cthulhu 7th Edition** (*Face the Abyss*) and can load third-party rules modules. Official and independent clients use the same public `/api/v1` and event protocol.
 
-The official Windows client is maintained in **[triangle-agency-client-flutter](https://github.com/Slintchen/triangle-agency-client-flutter)**, with [English](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.md) and [简体中文](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.zh-CN.md) guides. It replaces the earlier [WinUI client](https://github.com/Slintchen/triangle-agency-client-winui), which stays available as a C# reference. The separate [Qt client](https://github.com/Slintchen/triangle-agency-client-qt) has its own implementation and documentation. See the [desktop client guide](desktop.md). The Electron prototype is retired.
+**On Windows, open your server’s address in a browser to join a session.** The standalone Windows client is not currently available to the public. The older Flutter version lacks many features of the current web app.
 
 [Quick start](#quick-start) · [Deployment](#deployment) · [Documentation](#documentation)
 
@@ -106,7 +106,7 @@ npm run api:check
 npm run kb:validate
 ```
 
-Tests require MongoDB and use disposable, separately named test databases. Platform CI checks rule snapshots, the public API and the independent PowerShell client. See the [native client guide](desktop.md) for build and cross-repository verification.
+Tests require MongoDB and use disposable, separately named test databases. Platform CI checks rule snapshots, the public API and the independent PowerShell client. Developers with access to the WinUI project can also run the [C# integration check](desktop.md#c-reference-client).
 
 ## Contributors
 

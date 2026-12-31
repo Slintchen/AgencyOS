@@ -2,11 +2,11 @@
 
 **English** | [简体中文](desktop.zh-CN.md)
 
-The official Windows client is the [Flutter client](https://github.com/Slintchen/triangle-agency-client-flutter) (since 2026-11-26). Builds, tests, portable packaging and CI live in that repository; its [README](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.md) has the current commands, requirements and supported Windows versions. The app uses the same [public contract](api-compatibility.md) as third-party clients.
+**The standalone Windows client is not currently available to the public.** The older Flutter version lacks many features of the current web app. To join a session, open the server address your host shared in a browser. No desktop installation is required.
 
 ## C# reference client
 
-The earlier [WinUI client](https://github.com/Slintchen/triangle-agency-client-winui) is no longer the official client. Its C# Core remains an independent check of the public contract.
+The following steps are for developers with access to the earlier WinUI project. Its C# Core independently checks the [public contract](api-compatibility.md). These are not installation instructions for players.
 
 To test that Core against a platform change, check out the desired WinUI revision separately. With local test MongoDB running and .NET SDK 10.0.404 available, run from the platform root:
 

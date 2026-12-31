@@ -63,7 +63,7 @@ This index covers repository documentation for deployers, module and theme autho
 | [CoC7 API Reference](../apps/server/COC7_API.md) | Detailed `coc7` module endpoints and data models (Chinese) | — |
 | [CoC7 Play & Combat API](coc7-play.md) | [Keeper handbook](coc7-play.md#handbook), dice, Luck, NPC speech, spells and tomes, chases, combat turns, volleys and maneuvers | [CoC7 调查掷骰与战斗接口](coc7-play.zh-CN.md) |
 | [CoC7 Excel Sheet Support List](coc7-xlsx-support.md) | Supported `.xlsx` templates, imported fields and safety checks (Chinese) | — |
-| [Windows Client Guide](desktop.md) | Official Flutter Windows client repository and integration entry | [Windows 客户端指南](desktop.zh-CN.md) |
+| [Windows client status](desktop.md) | Use the web app on Windows. The standalone client is not currently public. | [Windows 客户端现状](desktop.zh-CN.md) |
 | [Knowledge Base Index](../knowledge-base/README.md) | Rule summaries, pinned source revisions and design decisions (Chinese) | — |
 | [Software, Art & Third-Party Licenses](../SOFTWARE_LICENSE.md) | AGPL, MIT, CC BY-SA 4.0 and third-party material boundaries (Chinese) | — |
 

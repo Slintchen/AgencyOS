@@ -41,8 +41,7 @@ AgencyOS 是一个可以自己部署的在线桌面角色扮演（TRPG）平台�
 
 | 入口 | 说明 |
 | --- | --- |
-| Web | 本仓库提供浏览器界面和独立 API。加入现有服务器，直接使用该站的网址。 |
-| [Windows](docs/desktop.zh-CN.md) | [Flutter 客户端](https://github.com/Slintchen/triangle-agency-client-flutter)独立维护。 |
+| Web（含 Windows） | 在浏览器中打开服务器地址即可参团。Windows 独立客户端暂不对外开放，旧版 Flutter 客户端的功能已明显落后于网页版。 |
 | [Android](https://github.com/Slintchen/AgencyOS-Android) · [HarmonyOS](https://github.com/Slintchen/AgencyOS-HarmonyOS) | 客户端独立发布，访问各仓库可能需要权限。鸿蒙 `0.4.0` 预发布附件是未签名 HAP，需自行签名后安装。 |
 
 ## 快速启动
