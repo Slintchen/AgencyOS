@@ -1,6 +1,6 @@
 # 开发与部署指南
 
-[English](development.md) | **简体中文** · [项目说明](../README.zh-CN.md) · [客户端教程](client-development.zh-CN.md)
+[English](development.md) | **简体中文** · [项目说明](../README.md) · [客户端教程](client-development.zh-CN.md)
 
 本文描述当前实现，不新增游戏规则。修改规则行为前，先读知识库的总览、平台设计、待核事项。
 

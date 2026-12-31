@@ -1,6 +1,6 @@
 # 在 Linux 上部署 AgencyOS
 
-[English](deployment.md) | **简体中文** · [项目说明](../README.zh-CN.md)
+[English](deployment.md) | **简体中文** · [项目说明](../README.md)
 
 下面两种方式都通过一个域名、用 HTTPS 对玩家提供服务：API 和构建后的 Web 只监听本机，由反向代理把 `/api/`、`/socket.io/` 转给 API，其余路径转给 Web。请把 `play.example.com` 换成你的域名。
 

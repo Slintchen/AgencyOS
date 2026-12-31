@@ -1,6 +1,6 @@
 # Deploying AgencyOS on Linux
 
-**English** | [简体中文](deployment.zh-CN.md) · [Project README](../README.md)
+**English** | [简体中文](deployment.zh-CN.md) · [Project README](overview.md)
 
 Both setups below serve players over HTTPS from one domain. The API and the built Web client listen only on localhost. A reverse proxy forwards `/api/` and `/socket.io/` to the API and every other path to the Web server. Replace `play.example.com` with your domain.
 

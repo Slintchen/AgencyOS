@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform release**: `v1.0.1-rc.3` · **Public API contract**: `1.60.0` · **Module SDK**: `0.3.17` · **Theme format**: `1`
+**Platform release**: `v1.0.1-rc.3` · **Public API contract**: `1.62.0` · **Module SDK**: `0.3.17` · **Theme format**: `1`
 
 This index covers repository documentation for deployers, module and theme authors, and client developers. It does not include local working notes or private deployment records.
 
@@ -13,7 +13,7 @@ This index covers repository documentation for deployers, module and theme autho
 | Document | Summary | 简体中文 |
 | --- | --- | --- |
 | [Studio and backups](studio.md) | Blocks, Markdown, local saves, cloud transfers and app installation | [中文指南](studio.zh-CN.md) |
-| [Project README](../README.md) | Platform overview, features and quick start | [项目说明](../README.zh-CN.md) |
+| [Project README](overview.md) | Platform overview, features and quick start | [项目说明](../README.md) |
 | [Development & Deployment Guide](development.md) | Local setup, environment variables, MongoDB and dev scripts | [开发与部署指南](development.zh-CN.md) |
 | [Linux Deployment](deployment.md) | New installations: small-group and full systemd/nginx setups | [Linux 部署](deployment.zh-CN.md) |
 | [Packaged Linux Updates](packaged-deployment.md) | Tarball release updates and rollback for existing systemd hosts | [打包更新与回滚](packaged-deployment.zh-CN.md) |

@@ -1,119 +1,157 @@
-# AgencyOS · TRPG Platform
+# AgencyOS · 开源跑团平台
 
-**English** | [简体中文](README.zh-CN.md)
+**简体中文** · [English](docs/overview.md) ｜ [第一次试团](#第一次试团) · [快速启动](#快速启动) · [部署](#部署) · [开发与扩展](#开发与扩展) · [文档总览](docs/README.zh-CN.md)
 
-**Platform package** `v1.0.1-rc.3` · **Public API contract** `1.60.0` · **Rules module SDK** `0.3.17` · **Theme manifest format** `1`
+**按下运行，开始跑团。**
 
-AgencyOS is an independent tabletop role-playing platform with a Web app and a standalone API. It ships **Triangle Agency** and **Call of Cthulhu 7th Edition** (*Face the Abyss*) and can load third-party rules modules. Official and independent clients use the same public `/api/v1` and event protocol.
+AgencyOS 是一个可以自己部署的在线桌面角色扮演（TRPG）平台。主持人准备剧本和地图，玩家带着角色卡入座。大家打开浏览器，就能在同一张桌上对戏、掷骰、移动棋子、整理线索。
 
-The official Windows client is maintained in **[triangle-agency-client-flutter](https://github.com/Slintchen/triangle-agency-client-flutter)**, with [English](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.md) and [简体中文](https://github.com/Slintchen/triangle-agency-client-flutter/blob/main/README.zh-CN.md) guides. It replaces the earlier [WinUI client](https://github.com/Slintchen/triangle-agency-client-winui), which stays available as a C# reference. The separate [Qt client](https://github.com/Slintchen/triangle-agency-client-qt) has its own implementation and documentation. See the [desktop client guide](docs/desktop.md). The Electron prototype is retired.
+已经有朋友在开团？请向主持人索取**服务器地址和邀请**。加入现有团桌不需要下载源码，也不用自己架服务器。
 
-[Quick start](#quick-start) · [Deployment](#deployment) · [Documentation](#documentation)
+![AgencyOS 首页：旧旅馆沙盘拆成地面、铺饰、物件、摆件、阻挡、光源、棋子和迷雾八层](docs/verification/homepage.jpg)
 
-![AgencyOS home page](docs/verification/homepage.jpg)
+## 今晚跑什么？
 
-## Features
+| 规则 | 从哪里开始 | 这桌怎么玩 |
+| --- | --- | --- |
+| [直面深渊 · CoC7](docs/coc7-play.zh-CN.md) | 内置。守密人发起调查，玩家新建调查员或[从 Excel 导入](docs/coc7-xlsx-support.md)。 | 守密人审卡、扮演 NPC、发放线索，处理暗骰、理智检定、战斗与追逐。想保留原卡时，可以[复制一份报名](docs/coc7-play.zh-CN.md#copy-enrollment)。 |
+| [三角机构](docs/ta-branches.zh-CN.md) | 内置。总经理先成立分公司，玩家在公司里建立特工档案。 | 在内部邮件和公告里铺设剧情，招募特工出外勤。任务结束后，特工分别提交报告，由总经理审核结算。 |
+| [通用团 · dice-chat](examples/modules/dice-chat/README.zh-CN.md) | 随仓库提供，按需安装。适合已有规则书、想自己设计角色卡的团。 | 复用卡面样板，绑定快捷骰和棋子，按场景分开聊天。还可以接入[外部骰娘](examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md)。 |
 
-| Area | Highlights |
+同一台服务器上的模块共用账号，角色和团务数据各自独立。**D&D 5e 等第三方规则需要另行安装**，可用模块以服务器的模块大厅为准。规则工具提供计算和提示，最终裁定留给主持人。
+
+## 第一次试团
+
+> 距拆桥还有十分钟。末班渡船空着回来，缆绳自己打了个结。水底响了三声铃。你们手中那半张蓝船票，正从断口一点点变湿。
+
+**《第四声渡铃》** 适合 1–3 名玩家，约 15 分钟。找一位主持人，在已安装通用团的服务器上试试：
+
+1. **备团。** 主持人下载[完整示例工程](examples/studio/fourth-bell.agency-studio.json)，在模块大厅打开「剧本工作室」，从「工程」导入。用玩家预览试走分支，检查哪些文字和资源会公开。完整工程含主持秘密，别直接发到玩家群里。
+2. **开桌。** 把准备好的稿子[发布为私有快照](docs/studio.zh-CN.md#发布私有快照)，发布时选择「通用团」，开桌时选定版本。之后可以继续修改草稿，不会改掉这桌正在用的剧情。
+3. **入座。** 公开桌可以从招募列表报名。只想和熟人玩时，创建非公开桌，通过好友邀请或邀请码报名。进入游戏后，主持人按进度[切换章节、展示资源](docs/scenario-resources.zh-CN.md)，玩家把证据连到线索板上。队伍分头行动时，可以在[沙盘](docs/tactical-map.zh-CN.md)开启场景独立聊天。
+4. **下次继续。** 试着在第二章停下，用「今晚先停」给自己留一句提示。它只保存在本机，不会结束团桌。下次回到原桌再决定结局。
+
+也可以口述开场，不绑定剧本。[剧本工作室](docs/studio.zh-CN.md)可以单独使用，分别导出主持稿和玩家讲义；从[剧本商店](docs/studio.zh-CN.md#剧本书架与免费商店)取得的工程也可以先放进个人书架。
+
+### 电脑上对戏，手机看沙盘
+
+在电脑和手机上选择**同一台服务器**，分别登录同一个账号。进入支持副屏的团桌后，从手机团桌顶栏打开「副屏」，就能一边在电脑上发言，一边在手机上看地图或查角色卡。
+
+副屏默认只读。沙盘、角色、骰盘、线索、战斗和主持视图按模块和席位权限显示，玩家不会因此看到主持人的私有内容。
+
+| 入口 | 说明 |
 | --- | --- |
-| Platform | Module lobby, themes, profiles, and a shortcut to the most recently visited table if it is still accessible. |
-| Triangle Agency · built in | [Private branches and company sites](docs/ta-branches.md), one agent per player per company, company mail and announcements, mission recruitment, room chat, server dice and QA, individual reports and GM settlement. |
-| Face the Abyss · built in | Multiple investigators, [Excel import](docs/coc7-xlsx-support.md), Keeper review, an optional [Keeper handbook](docs/coc7-play.md#handbook), [rule suggestions and personal recaps](docs/coc7-play.md#studio-suggestions), private chat and rolls, NPCs, [combat](docs/coc7-play.md) and optional BGM. |
-| Generic tables · optional | Platform-managed hosting, seats, start and end, with optional declarative sheets and [private scenario releases and chapter resources](docs/scenario-resources.md). |
-| Shared table components | Generic and module-managed tables can opt into chat and roll history, PDF / Markdown rulebooks, a shared clue board, [tactical maps](docs/tactical-map.md) and NPC automation independently. |
-| Generic Troupe (`dice-chat`) · optional playable module and SDK example | Reusable character-sheet templates, a built-in sample, backgrounds and widget styling, and supported Dice! commands. This module enables peer hosting by default. |
+| Web | 本仓库提供浏览器界面和独立 API。加入现有服务器，直接使用该站的网址。 |
+| [Windows](docs/desktop.zh-CN.md) | [Flutter 客户端](https://github.com/Slintchen/triangle-agency-client-flutter)独立维护。 |
+| [Android](https://github.com/Slintchen/AgencyOS-Android) · [HarmonyOS](https://github.com/Slintchen/AgencyOS-HarmonyOS) | 客户端独立发布，访问各仓库可能需要权限。鸿蒙 `0.4.0` 预发布附件是未签名 HAP，需自行签名后安装。 |
 
-Modules share accounts, **not** character resources or campaigns. Each module implements its own rules; complex or unresolved rulings stay with the GM or Keeper.
+## 快速启动
 
-### Try Generic Troupe before writing a module
+以下步骤用于**本机开发或试用**。准备 Git、Node.js 22+ 和 npm。MongoDB 可以按下面的步骤安装。已有源码的读者直接在仓库根目录运行 `npm ci`。
 
-[Generic Troupe (`dice-chat`)](examples/modules/dice-chat/README.md) is both a runnable SDK example and a full-featured generic module you can use for actual sessions. It already brings together hosting and joining tables, chat and dice, reusable custom character-sheet templates, a personal sheet bookshelf, shared rulebooks, a clue board and multi-scene tactical maps. If you do not need a dedicated rules implementation, try it first. If it is close to what you need, use it as the base for your own module instead of starting from scratch.
+```sh
+git clone https://github.com/Slintchen/AgencyOS.git
+cd AgencyOS
+npm ci
+```
 
-## Quick start
+### 1. 配置环境和数据库
 
-Requirements: Node.js **22+**, npm and MongoDB. Run from the repository root. Windows:
+首次运行时复制 `.env.example` 为 `.env`，已有配置不要覆盖。**下列方式选一种**，不要让两套数据库同时使用 `27017`。
+
+**Windows（PowerShell）**，使用项目提供的便携 MongoDB：
 
 ```powershell
-npm ci
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 npm run db:setup
 npm run db:start
+```
+
+**Linux / macOS**，使用 Docker Compose 启动 MongoDB：
+
+```sh
+test -f .env || cp .env.example .env
+docker compose up -d mongodb
+```
+
+**已有 MongoDB**：在 `.env` 设置 `MONGODB_URI`，跳过数据库安装与启动命令。
+
+### 2. 创建首位平台 GM
+
+**没有默认管理员密码。** 首次搭建时，用尚未注册的邮箱[创建平台 GM](docs/development.zh-CN.md#创建gm)。命令从环境变量 `GM_PASSWORD` 读取至少 10 位的密码，不会把已有玩家提升为 GM。
+
+<details>
+<summary>PowerShell 7</summary>
+
+```powershell
+$env:GM_PASSWORD = Read-Host '设置 GM 密码' -MaskInput
+try {
+  npm run create-gm -- --email gm@example.com --name 总经理
+} finally {
+  Remove-Item Env:GM_PASSWORD
+}
+```
+
+</details>
+
+<details>
+<summary>Bash</summary>
+
+```bash
+(
+  read -rsp '设置 GM 密码: ' GM_PASSWORD; echo
+  export GM_PASSWORD
+  npm run create-gm -- --email gm@example.com --name '总经理'
+)
+```
+
+</details>
+
+### 3. 启动 Web 和 API
+
+```sh
 npm run dev
 ```
 
-Web: **http://localhost:5173**. API: **http://127.0.0.1:3001/api/v1**. On other operating systems, provide MongoDB yourself or use `docker compose up -d mongodb`. Start only one database on port 27017.
+打开 [本地首页](http://localhost:5173)，从 GM 入口登录，在「模块大厅 → 系统设置」管理开桌权限、发信邮箱和注册验证。普通注册创建的是玩家账号。可访问 [API 健康检查](http://127.0.0.1:3001/api/v1/health) 确认服务是否启动。
 
-There is no default administrator password. Create the first platform GM with the server CLI; public registration creates players. Then open **Module hall → System settings** to manage hosting per module, create GMs, reset accounts, configure SMTP and [install declarative or executable SDK packages](docs/module-sdk.md#14-where-to-put-modules-on-a-server). See [development](docs/development.md) for instructions, configuration and required source files, and [Deployment](#deployment) below to run the platform on a server.
-
-Table music is off by default. Operators can enable [a licensed library, anonymous public NetEase access, or both](docs/music-library.md#english). Set `AGENCY_MUSIC_NETEASE=public` for NetEase search and playlist import. Neither source requires a music account or Cookie. Listeners stream directly; a search result does not guarantee playback.
-
-Legacy CoC7 music is optional. Follow [music setup](docs/coc7-music.md); `npm run dev` does not start that separate service. Keepers may optionally [sign in with their own NetEase Cookie](docs/music-cookie.md) to request tracks permitted by their account, including entitled VIP tracks. Cookie storage requires a private server encryption key; credentials are never sent to players. Unset `COC7_NETEASE_API_URL` if you do not deploy the service; the labelled public-link fallback does not guarantee every song is playable.
-
-Custom dice, Luck spending, recall, NPC speech and combat rounds are covered by the [CoC7 play guide](docs/coc7-play.md).
-
-To try the optional troupe module or theme, add the relevant setting to the server's `.env` and restart:
+想试跑上面的示例？在 `.env` 加入以下配置并重启服务。也可通过系统设置安装[通用团 SDK 包](examples/modules/dice-chat/README.zh-CN.md#安装)，同一模块只选一种安装方式。
 
 ```dotenv
 AGENCY_MODULES=./examples/modules/dice-chat/index.ts
-AGENCY_THEMES=./examples/themes/coc7-clue-board
 ```
 
-## Deployment
+## 部署
 
-- **New server:** [Linux installation](docs/deployment.md) covers a small-group setup and a full systemd/nginx setup.
-- **Existing packaged systemd installation:** use [packaged updates and rollback](docs/packaged-deployment.md). When upgrading from before Module SDK `0.3.0`, read [sheet migration and rollback](docs/sheet-migration.md) first.
-- **Third-party rules modules:** see [where to put server modules](docs/module-sdk.md#14-where-to-put-modules-on-a-server).
-
-Use HTTPS and keep MongoDB and the API listener private. Proxy `/api/` and `/socket.io/` and expose only the built Web files. Keep the pinned rules data on the server: copying just `dist/` is not sufficient.
-
-## Documentation
-
-| I want to… | Start here |
+| 使用场景 | 指南 |
 | --- | --- |
-| Develop or self-host | [Development guide](docs/development.md), [Linux deployment](docs/deployment.md) |
-| Write a server-side rules module | [Rules module SDK](docs/module-sdk.md), [Generic Troupe: use it or build on it](examples/modules/dice-chat/README.md) |
-| Design a platform theme | [Theme SDK](docs/themes.md), [clue-board example](examples/themes/coc7-clue-board/README.md) |
-| Build a Web, desktop or CLI client | [Client tutorial](docs/client-development.md), [JavaScript example](examples/client/README.md), [PowerShell example](examples/powershell/README.md) |
-| Check an API, capability or version | [Bundled OpenAPI snapshot](contracts/openapi-v1.json), [error codes](contracts/errors-v1.json), [changelog](docs/api-changelog.md), [compatibility policy](docs/api-compatibility.md) |
-| Browse rules, clients and release notes | [Documentation index](docs/README.md) |
+| 给固定小团体搭一台 Linux 服务器 | [简易部署](docs/deployment.zh-CN.md#简易部署)：构建项目、启动 MongoDB、配置首位 GM，用 Caddy 提供 HTTPS。 |
+| 长期对公网提供服务 | [完整部署](docs/deployment.zh-CN.md#完整部署)：使用 systemd 管理进程，由 nginx 反向代理。 |
+| 升级已有服务 | [打包更新与回滚](docs/packaged-deployment.zh-CN.md)；从模块 SDK `0.3.0` 之前升级，先看[角色卡迁移](docs/sheet-migration.zh-CN.md)。 |
 
-Use `GET /api/v1/protocol` for the target server's capabilities and `GET /api/v1/openapi.json` for installed-module routes, which are not all in the bundled snapshot. The client examples are not production SDKs.
+不要把开发服务器、MongoDB 或 API 监听端口直接暴露给公网。由 HTTPS 入口转发 `/api/` 和 `/socket.io/`，其余请求交给 Web。**只把前端构建产物放进公开目录**，服务端仍需保留固定版本的规则资料。密钥与 `.env` 留在服务端。
 
-## Repository and validation
+## 开发与扩展
 
-```text
-apps/server/       Fastify, MongoDB and TA Socket.IO server
-apps/web/          React / TypeScript / Vite client
-packages/module-sdk/ Rules module SDK forwarding package (@agencyos/module-sdk)
-contracts/         Reviewed OpenAPI, error-code and theme JSON Schema snapshots
-examples/modules/  Runnable sample rules module (dice-chat)
-examples/themes/   Runnable sample theme (coc7-clue-board)
-examples/powershell/ Independent non-JavaScript HTTP client
-examples/client/   Dependency-free HTTP integration example
-docs/              Development, SDK, integration, release and verification docs (docs/README.md)
-knowledge-base/    Rule summaries, references and design decisions
-sources/           Pinned server-side material; contains spoilers
-scripts/           Database, music and knowledge-base utilities
-```
+如果只是想换一张卡或加几条骰令，先试试通用团的样板和快捷骰。需要新的规则流程、界面或客户端时，再选对应的扩展入口。
 
-```powershell
-npm run build
-npm run test:web
-npm run test:contract
-npm run api:check
-npm run kb:validate
-```
+| 我想…… | 从这里开始 |
+| --- | --- |
+| 修改平台或运行测试 | [开发指南](docs/development.zh-CN.md) · [Web](apps/web/) · [服务端](apps/server/) |
+| 写规则模块 | [模块 SDK](docs/module-sdk.zh-CN.md) · [可运行的通用团示例](examples/modules/dice-chat/) · [模块安装](docs/module-sdk.zh-CN.md#14-服务器上的模块放置位置) |
+| 设计主题 | [主题 SDK](docs/themes.zh-CN.md) · [线索板示例](examples/themes/coc7-clue-board/README.md) · [平台视觉规范](docs/visual-direction.md) |
+| 接入自己的客户端 | [接入教程](docs/client-development.zh-CN.md) · [JavaScript](examples/client/README.md) · [PowerShell](examples/powershell/README.md) |
+| 查询接口和兼容性 | [OpenAPI 快照](contracts/openapi-v1.json) · [错误码](contracts/errors-v1.json) · [变更日志](docs/api-changelog.zh-CN.md) · [兼容约定](docs/api-compatibility.zh-CN.md) |
+| 配置可选服务 | [桌内配乐](docs/music-library.md) · [旧版调查配乐](docs/coc7-music.md) · [外部骰娘](examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md) |
 
-Tests require MongoDB and use disposable, separately named test databases. Platform CI checks rule snapshots, the public API and the independent PowerShell client. See the [native client guide](docs/desktop.md) for build and cross-repository verification.
+模块代码与服务端拥有相同权限，只安装可信来源的模块。开发客户端时，先查询目标服务器的 `GET /api/v1/protocol`，再看 `GET /api/v1/openapi.json`。仓库快照不包含所有选装模块的路由。
 
-## Contributors
+## 许可与署名
 
-[Doby (@doby00221-hub)](https://github.com/doby00221-hub) built the original [standalone Dice! bridge](examples/modules/dice-chat/DICE-BRIDGE-README.md) and redrew the base body and modular layers for [AgencyOS-64px](apps/server/assets/character-packs/README.md).
+- **原创程序代码**使用 [AGPL-3.0-or-later](LICENSE)，另有关于署名、来源与名称的[附加条款](apps/web/public/licenses/AGPL-ADDITIONAL-TERMS.txt)。允许使用、修改、分发和商用。分发修改版或通过网络向他人提供修改版服务时，须向这些使用者提供对应的完整源码。
+- **示例客户端和示例规则模块**使用 [MIT 许可](examples/LICENSE)。仅通过公开 API 通信的独立客户端不会因此受 AGPL 约束。
+- **平台视觉、标识与指定美术**由[亚楠观光团团长](https://space.bilibili.com/14678542)创作，采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans)。[Doby](https://github.com/doby00221-hub) 绘制了 [AgencyOS-64px 角色素材](apps/server/assets/character-packs/README.md)（CC0 1.0），并开发了首版[独立 Dice! 桥接](examples/modules/dice-chat/DICE-BRIDGE-README.zh-CN.md)。
 
-[All contributors](https://github.com/Slintchen/AgencyOS/graphs/contributors)
+规则书、译文、字体和第三方素材保留各自的权利与许可。《三角机构》归 Haunted Table 及相关作者所有，《克苏鲁的呼唤》归 Chaosium 及相关权利人所有。AgencyOS 是独立项目，与上述出版方没有官方隶属关系。
 
-## License and attribution
-
-Original program code is **AGPL-3.0-or-later** with [additional terms](apps/web/public/licenses/AGPL-ADDITIONAL-TERMS.txt) on attribution, origin and names: [LICENSE](LICENSE). Anyone may use, fork and earn money with it; whoever distributes a modified version, or lets others use one over a network, must offer those users its complete source. The [example clients](examples) stay under the [MIT License](examples/LICENSE). The site's art design, including the AgencyOS logo, is © [亚楠观光团团长](https://space.bilibili.com/14678542) under **[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)**. Official art resources come from the official Triangle Agency third-party resource library and remain © Haunted Table, LLC. Scope of each: [software, art and third-party boundaries](SOFTWARE_LICENSE.md). Fonts, rulebooks, translations and other third-party materials retain their own rights and licenses. HarmonyOS Sans attribution appears in the application's About page; [original font license](apps/web/public/fonts/harmonyos-sans/LICENSE.txt).
-
-Triangle Agency is by Haunted Table and relevant authors; Call of Cthulhu belongs to Chaosium and relevant rights holders. This project is not affiliated with either publisher. Source priority and pinned revisions are recorded in the [knowledge base](knowledge-base/README.md). Do not relicense third-party rules as software or expose server-only source material to clients.
+[完整许可与第三方声明](SOFTWARE_LICENSE.md) · [规则来源与知识库](knowledge-base/README.md) · [所有贡献者](https://github.com/Slintchen/AgencyOS/graphs/contributors)

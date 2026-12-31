@@ -1,6 +1,6 @@
 # Development and deployment
 
-**English** | [简体中文](development.zh-CN.md) · [Project](../README.md) · [Client tutorial](client-development.md)
+**English** | [简体中文](development.zh-CN.md) · [Project](overview.md) · [Client tutorial](client-development.md)
 
 This guide describes the repository implementation, not additional game rules. Read the knowledge-base overview, platform-design and open-questions documents before changing rule behavior.
 

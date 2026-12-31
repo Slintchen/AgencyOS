@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-**平台版本**：`v1.0.1-rc.3` · **公开 API 契约**：`1.60.0` · **模块 SDK**：`0.3.17` · **主题格式**：`1`
+**平台版本**：`v1.0.1-rc.3` · **公开 API 契约**：`1.62.0` · **模块 SDK**：`0.3.17` · **主题格式**：`1`
 
 本索引汇总面向开发者、部署者、模块与主题作者及客户端开发者的仓库文档，不收录本地工作笔记或私有部署记录。
 
@@ -13,7 +13,7 @@
 | 文档 | 说明 | English |
 | --- | --- | --- |
 | [剧本工作室与个人备份](studio.zh-CN.md) | 内容块、Markdown、本地保存、云同步与应用安装 | [Guide](studio.md) |
-| [项目说明](../README.zh-CN.md) | 平台概览、功能简介和快速启动 | [README](../README.md) |
+| [项目说明](../README.md) | 平台概览、功能简介和快速启动 | [README](overview.md) |
 | [开发与部署指南](development.zh-CN.md) | 本地开发环境、环境变量、MongoDB 与运行命令 | [Guide](development.md) |
 | [Linux 部署](deployment.zh-CN.md) | 首次安装：简易方案与 systemd/nginx 完整方案 | [Linux Deployment](deployment.md) |
 | [Linux 打包更新与回滚](packaged-deployment.zh-CN.md) | 现有 systemd 服务器的打包升级与一键回滚 | [Packaged deployment](packaged-deployment.md) |
