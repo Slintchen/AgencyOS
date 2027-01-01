@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-**平台版本**：`v1.0.1-rc.3` · **公开 API 契约**：`1.62.0` · **模块 SDK**：`0.3.17` · **主题格式**：`1`
+**平台版本**：`v1.1.0-beta.1` · **公开 API 契约**：`1.62.0` · **模块 SDK**：`0.3.17` · **主题格式**：`1`
 
 本索引汇总面向开发者、部署者、模块与主题作者及客户端开发者的仓库文档，不收录本地工作笔记或私有部署记录。
 
@@ -72,6 +72,7 @@
 ## 5. 发布记录、历史验收与设计备忘
 
 - **发布记录**：
+  - [2027-01-01 · `v1.1.0-beta.1`（公开测试）](releases/2027-01-01-beta.zh-CN.md)（[EN](releases/2027-01-01-beta.md)）
   - [2026-12-26 · `v1.0.1-rc.3`（剧本商店与跨夜续团）](releases/2026-12-26-scenario-store.zh-CN.md)（[EN](releases/2026-12-26-scenario-store.md)）
   - [2026-12-14 · `v1.0.1-rc.2`（棋子目录与行走动画）](releases/2026-12-14-token-catalog.zh-CN.md)（[EN](releases/2026-12-14-token-catalog.md)）
   - [2026-12-14 · `v1.0.1-rc.1`（沙盘与调查沙盘）](releases/2026-12-14-tactical-maps.zh-CN.md)（[EN](releases/2026-12-14-tactical-maps.md)）

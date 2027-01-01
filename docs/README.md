@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**Platform release**: `v1.0.1-rc.3` · **Public API contract**: `1.62.0` · **Module SDK**: `0.3.17` · **Theme format**: `1`
+**Platform release**: `v1.1.0-beta.1` · **Public API contract**: `1.62.0` · **Module SDK**: `0.3.17` · **Theme format**: `1`
 
 This index covers repository documentation for deployers, module and theme authors, and client developers. It does not include local working notes or private deployment records.
 
@@ -72,6 +72,7 @@ This index covers repository documentation for deployers, module and theme autho
 ## 5. Releases, Verification & Historical Records
 
 - **Release notes**:
+  - [2027-01-01 · `v1.1.0-beta.1` (Public Beta)](releases/2027-01-01-beta.md) ([中文](releases/2027-01-01-beta.zh-CN.md))
   - [2026-12-26 · `v1.0.1-rc.3` (Scenario Store & Session Handoffs)](releases/2026-12-26-scenario-store.md) ([中文](releases/2026-12-26-scenario-store.zh-CN.md))
   - [2026-12-14 · `v1.0.1-rc.2` (Token Catalog & Walking Tokens)](releases/2026-12-14-token-catalog.md) ([中文](releases/2026-12-14-token-catalog.zh-CN.md))
   - [2026-12-14 · `v1.0.1-rc.1` (Tactical Maps)](releases/2026-12-14-tactical-maps.md) ([中文](releases/2026-12-14-tactical-maps.zh-CN.md))

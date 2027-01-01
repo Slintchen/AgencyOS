@@ -2,7 +2,9 @@
 
 [简体中文](../README.md) | **English**
 
-**Platform package** `v1.0.1-rc.3` · **Public API contract** `1.62.0` · **Rules module SDK** `0.3.17` · **Theme manifest format** `1`
+**Platform package** `v1.1.0-beta.1` · **Public API contract** `1.62.0` · **Rules module SDK** `0.3.17` · **Theme manifest format** `1`
+
+**[Public beta](releases/2027-01-01-beta.md):** If a button is hard to find, an action takes too many steps, or something looks off, [open an issue](https://github.com/Slintchen/AgencyOS/issues/new). You don't need to diagnose a bug or propose a fix.
 
 AgencyOS is an independent tabletop role-playing platform with a Web app and a standalone API. It ships **Triangle Agency** and **Call of Cthulhu 7th Edition** (*Face the Abyss*) and can load third-party rules modules. Official and independent clients use the same public `/api/v1` and event protocol.
 
@@ -30,6 +32,10 @@ Modules share accounts, **not** character resources or campaigns. Each module im
 ### Try Generic Troupe before writing a module
 
 [Generic Troupe (`dice-chat`)](../examples/modules/dice-chat/README.md) is both a runnable SDK example and a full-featured generic module you can use for actual sessions. It already brings together hosting and joining tables, chat and dice, reusable custom character-sheet templates, a personal sheet bookshelf, shared rulebooks, a clue board and multi-scene tactical maps. If you do not need a dedicated rules implementation, try it first. If it is close to what you need, use it as the base for your own module instead of starting from scratch.
+
+## Related repositories
+
+The [main repository](https://github.com/Slintchen/AgencyOS) is enough to self-host. The [D&D 5e module](https://github.com/Slintchen/AgencyOS-DND) and [Scenario Store catalog](https://github.com/Slintchen/AgencyOS-Scenario-Store) are optional and have their own terms. To build a mobile client, combine this repository’s Web sources with [AgencyOS-Mobile](https://github.com/Slintchen/AgencyOS-Mobile) and the native [Android](https://github.com/Slintchen/AgencyOS-Android) or [HarmonyOS](https://github.com/Slintchen/AgencyOS-HarmonyOS) host.
 
 ## Quick start
 

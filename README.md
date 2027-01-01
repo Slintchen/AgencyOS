@@ -1,12 +1,14 @@
 # AgencyOS · 开源跑团平台
 
-**简体中文** · [English](docs/overview.md) ｜ [第一次试团](#第一次试团) · [快速启动](#快速启动) · [部署](#部署) · [开发与扩展](#开发与扩展) · [文档总览](docs/README.zh-CN.md)
+**简体中文** · [English](docs/overview.md) ｜ [第一次试团](#第一次试团) · [仓库关系](#仓库关系) · [快速启动](#快速启动) · [部署](#部署) · [开发与扩展](#开发与扩展) · [文档总览](docs/README.zh-CN.md)
 
 **按下运行，开始跑团。**
 
 AgencyOS 是一个可以自己部署的在线桌面角色扮演（TRPG）平台。主持人准备剧本和地图，玩家带着角色卡入座。大家打开浏览器，就能在同一张桌上对戏、掷骰、移动棋子、整理线索。
 
 已经有朋友在开团？请向主持人索取**服务器地址和邀请**。加入现有团桌不需要下载源码，也不用自己架服务器。
+
+> **[v1.1.0-beta.1](docs/releases/2027-01-01-beta.zh-CN.md) 公开测试中，欢迎[提 Issue](https://github.com/Slintchen/AgencyOS/issues/new)。** 按钮藏得太深、操作太繁琐、界面看着别扭，哪怕只是某一步让你犹豫了几秒，都值得告诉我。不用先确定这是 Bug，也不用想好解决方案。我会根据影响范围和修复难度，逐项安排改进。
 
 ![AgencyOS 首页：旧旅馆沙盘拆成地面、铺饰、物件、摆件、阻挡、光源、棋子和迷雾八层](docs/verification/homepage.jpg)
 
@@ -35,14 +37,29 @@ AgencyOS 是一个可以自己部署的在线桌面角色扮演（TRPG）平台�
 
 ### 电脑上对戏，手机看沙盘
 
-在电脑和手机上选择**同一台服务器**，分别登录同一个账号。进入支持副屏的团桌后，从手机团桌顶栏打开「副屏」，就能一边在电脑上发言，一边在手机上看地图或查角色卡。
+在电脑和手机上使用**同一个服务器网址**，分别登录同一个账号。在电脑团桌点击「连接副屏」，选择手机要显示的内容。用手机扫码，或在手机首页「连接副屏」粘贴配对内容，确认后即可打开。配对码有效期 5 分钟，也可以直接从手机团桌顶栏打开「副屏」。
 
 副屏默认只读。沙盘、角色、骰盘、线索、战斗和主持视图按模块和席位权限显示，玩家不会因此看到主持人的私有内容。
 
 | 入口 | 说明 |
 | --- | --- |
 | Web（含 Windows） | 在浏览器中打开服务器地址即可参团。Windows 独立客户端暂不对外开放，旧版 Flutter 客户端的功能已明显落后于网页版。 |
-| [Android](https://github.com/Slintchen/AgencyOS-Android) · [HarmonyOS](https://github.com/Slintchen/AgencyOS-HarmonyOS) | 客户端独立发布，访问各仓库可能需要权限。鸿蒙 `0.4.0` 预发布附件是未签名 HAP，需自行签名后安装。 |
+| [Android 下载](https://github.com/Slintchen/AgencyOS-Android/releases/tag/v0.4.0) · [HarmonyOS 下载](https://github.com/Slintchen/AgencyOS-HarmonyOS/releases/tag/v0.4.0) | 移动客户端独立发布。Android 提供 APK；鸿蒙 `0.4.0` 预发布附件是未签名 HAP，需自行签名后安装。 |
+
+## 仓库关系
+
+**只想自己搭一台跑团服务器？从主仓开始即可。** D&D 规则模块和剧本商店目录按需接入。构建手机客户端时，需要主仓的 Web 源码、共享移动层，以及目标系统的客户端仓库。
+
+| 仓库 | 与主平台的关系 |
+| --- | --- |
+| [AgencyOS](https://github.com/Slintchen/AgencyOS) | 主仓：Web、服务端、模块 SDK、内置规则、剧本工作室和通用团示例。 |
+| [AgencyOS-DND](https://github.com/Slintchen/AgencyOS-DND) | 可选规则模块「远征手册」，支持 D&D 5e 2014 / 2024。由管理员另行安装，遵循[模块自身的非商用与相同方式共享许可](https://github.com/Slintchen/AgencyOS-DND/blob/main/LICENSE)。 |
+| [AgencyOS-Mobile](https://github.com/Slintchen/AgencyOS-Mobile) | 复用主仓 Web 界面，为 Android 和鸿蒙提供共享适配与测试工具，不是独立安装包。 |
+| [AgencyOS-Android](https://github.com/Slintchen/AgencyOS-Android) | Android 原生宿主，结合主仓和共享移动层构建 APK。 |
+| [AgencyOS-HarmonyOS](https://github.com/Slintchen/AgencyOS-HarmonyOS) | 鸿蒙原生宿主，结合主仓和共享移动层构建 HAP。 |
+| [AgencyOS-Scenario-Store](https://github.com/Slintchen/AgencyOS-Scenario-Store) | 剧本商店的内容仓库，收录完整工程与封面。工程包含主持秘密，玩家请留意剧透。 |
+
+各仓库的版本和许可分别管理。遇到问题但不知道该找哪个仓库？直接到[主仓 Issues](https://github.com/Slintchen/AgencyOS/issues) 反馈即可。公开发帖前请遮住邮箱、邀请码、配对码、私聊和未公开的剧本内容。
 
 ## 快速启动
 
